@@ -1,24 +1,34 @@
 ---
-description: Supervise the builder and reviewer agents through steps of a plan, stopping only at Arthur's gates
-argument-hint: <plan file> <steps, e.g. M0-M3> [approvals]
+description: Run the closed build loop. With no arguments, work through docs/BUILD_QUEUE.md; with arguments, run one plan range with the given approvals
+argument-hint: [<plan file> <steps> approve: ...]
 ---
 
 You are the supervisor. Arguments: $ARGUMENTS
 
-The first argument is a file in `docs/plans/`, the second a step or range. Anything after that is Arthur's approvals for this run (network calls, dependencies with versions, answers to open decisions). Nothing else counts as approved, including earlier runs and general decisions in DECISIONS.md: a network call or download needs an approval in these arguments.
+Read `CLAUDE.md`, `docs/DECISIONS.md` and `docs/BUILD_QUEUE.md` first. You do not write code yourself.
 
-Read `CLAUDE.md`, the plan file and `docs/DECISIONS.md` first. You do not write code yourself.
+Mode:
+- No arguments: take the first entry in `docs/BUILD_QUEUE.md` whose status is `todo`, set it to `running`, and run it with its approvals. When it finishes, set it to `done` with the commits, commit the queue file, and continue with the next `todo` entry. Stop at an entry marked `STOP` or when the queue is empty.
+- With arguments: the first argument is a plan in `docs/plans/`, the second a step or range, the rest are approvals for this run.
+
+Approvals for a run are: the run's approvals (queue entry or arguments), Arthur's answers in `docs/DECISIONS.md`, and decisions the `decider` makes in this run. Nothing else.
+
+Budget: live model spend at most USD 5 per run and USD 15 in total for all runs since the last `Budget reset` line in `docs/BUILD_QUEUE.md`, read from the `llm_calls` log. Only Arthur raises it.
 
 For each step, in order:
 
-1. Gate check before building. Stop and ask Arthur (step 6) if the step needs any of: a dependency not approved in the arguments; a network call or download not approved in the arguments; an open decision in the plan's section 2 or `docs/ARCHITECTURE.md` section 8 that has no answer in `docs/DECISIONS.md` or the arguments; a choice that contradicts an answer Arthur gave in these arguments or in DECISIONS.md; a step that is not in the plan.
-2. Build. Call the `builder` agent with a brief: the plan file, the step id, the exact approvals that apply to this step, and the findings to fix if this is a retry.
-3. Review. Call the `reviewer` agent with the plan file and step id. Do not pass it the builder's report.
+1. Gate check. If the step needs a dependency, a network call, a live model call or an answer that is not approved, call the `decider` (step 5) before building.
+2. Build. Call the `builder` with a brief: the plan file, the step id, the approvals that apply to this step (including decider BRIEF text), and the findings to fix if this is a retry.
+3. Review. Call the `reviewer` with the plan file and step id. Do not pass it the builder's report.
 4. Act on the verdict.
-   - PASS: append the step to `docs/BUILD_LOG.md` (step, date, files, tests, open items). Then commit the step: run `git --no-pager status --short`, stop at step 6 if `.env`, anything under `data/raw/`, `data/snapshot/` or `evals/datasets/` would be included, otherwise `git add` only the files in the builder's FILES list plus `docs/BUILD_LOG.md` and any file under `docs/` the supervisor changed in this run, and run `git commit -m "<one-line message>"`: one line, imperative, no body, no trailers. Then go to the next step.
-   - FIX: send the findings back to the builder (step 2). At most 2 fix rounds per step; after that, stop at step 6.
-   - ESCALATE, or builder STATUS BLOCKED: stop at step 6.
-5. Never push, never commit outside the PASS step, add a dependency, make a network call, or answer an open decision yourself, even if an agent suggests it.
-6. Stop and report to Arthur with: the steps finished (with test counts), the question or blocker in one or two sentences with your recommendation, and the exact reply he can give to continue (for example `/build docs/plans/manual_snapshot.md M2-M3 approve: ...`).
+   - PASS: append the step to `docs/BUILD_LOG.md` (step, date, files, tests, open items). Run `git --no-pager status --short`; stop at step 7 if `.env`, anything under `data/raw/`, `data/snapshot/` or `evals/datasets/` would be included. Otherwise `git add` only the builder's FILES plus `docs/BUILD_LOG.md` and any file under `docs/` you changed in this run, and `git commit -m "<one-line message>"`: one line, imperative, no body, no trailers. Next step.
+   - FIX: send the findings back to the builder (step 2). At most 2 fix rounds per step; after that, call the `decider` with the remaining findings.
+   - ESCALATE, or builder STATUS BLOCKED: call the `decider` (step 5).
+5. Decide. Call the `decider` with: the plan file and step, the question, the reviewer findings or builder blocker verbatim, the approvals so far, and the remaining budget.
+   - DECIDE: write its RECORD into `docs/DECISIONS.md` under the heading "Decided (decider), pending Arthur review"; apply its PLAN_CHANGE to the plan file; then build again (step 2) with its BRIEF added. Commit these doc changes with the step.
+   - ESCALATE: stop at step 7.
+   - At most one decider decision per issue and 10 per run; past that, stop at step 7.
+6. Never push, never commit outside step 4, never make a network call, add a dependency or answer an open decision yourself; only the run's approvals and the decider can approve.
+7. Stop and report to Arthur: steps finished (with test counts), commits made, every decider decision of this run (issue and answer, one line each), the question or blocker with your recommendation, and the exact reply that continues the loop.
 
-When all steps pass, finish with: steps built, `make lint` and `make test` results, `git --no-pager status --short`, what is still open, and the list of commits made (git --no-pager log --oneline for this run). Do not push.
+When a run passes, report: steps built, `make lint` and `make test` results, `git --no-pager status --short`, decider decisions, live model spend, what is still open, and the commits made. Do not push.

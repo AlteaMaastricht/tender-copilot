@@ -25,7 +25,7 @@ Module responsibilities are in `docs/ARCHITECTURE.md` section 2.1.
 - **Evals run on the frozen snapshot** (`data/snapshot/`), never on live data.
 - **Eval labels are mine.** Never create or edit files in `evals/datasets/`. Those are hand-made ground truth. You may write the runners that read them.
 - **Secrets.** Keys only from `.env` (git-ignored). The Anthropic key for the app is `APP_ANTHROPIC_API_KEY`. Never print, log or commit a key.
-- **Open decisions.** Section 8 of `docs/ARCHITECTURE.md` lists questions I still have to answer. Do not decide them yourself. Ask me first.
+- **Open decisions.** Section 8 of `docs/ARCHITECTURE.md` and section 2 of each plan list open questions. Only I or the `decider` agent (within the mandate in `.claude/agents/decider.md`) may answer them. The decider's answers are recorded as "Decided (decider), pending Arthur review". No other agent decides them.
 - **Tests.** Every module gets tests. Use saved XML and PDF fixtures in `tests/fixtures/`, not live downloads.
 - **Dependencies.** Ask before adding one.
 - **Commits.** Small commits with one-line messages. Commit only when I ask, or when the /build supervisor commits a step the reviewer passed. Never push.

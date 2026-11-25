@@ -1,0 +1,34 @@
+# Build queue
+
+The `/build` supervisor runs these entries in order (status `todo` → `running` → `done`). Arthur edits this file to add, reorder or approve runs. An entry marked `STOP` halts the loop for Arthur.
+
+Budget reset: 25 Nov 2026 (USD 5 per run, USD 15 total).
+
+## 1. P0: shared pipeline inputs — todo
+Plan: docs/plans/pipeline.md, steps P0.
+Approvals: no dependencies, no network.
+Record in DECISIONS.md as "Pipeline decisions (25 Nov 2026)" (Arthur's answers):
+- PD1, PD3, PD4, PD5, PD7-PD15 as recommended in section 2; the five decisions taken without asking are accepted.
+- PD2 changed: no empty extraction over the limit. Read key documents in priority order (guideline, then requirements, then Q&A newest first, then other key types) until 400,000 characters; skip the rest, warning token_budget_reached with the skipped document IDs, confidence low, skipped documents listed in the memo limitations.
+- PD6 changed: kb/ with TOML front matter as recommended; the builder drafts the KB files from docs/COMPANY.md only, each marked draft = true, for Arthur's review.
+- S0 made one Hugging Face metadata call beyond the approved download, to read the commit hash for the pin; accepted after the fact.
+
+## 2. S1-S5: search, lexical-only for now — todo
+Plan: docs/plans/search.md, steps S1-S5.
+Approvals:
+- S1 imports DocView, DocsView and is_readable from pipeline/inputs.py (no local copies) and fixes the four reviewer findings: MAX_CHARS carry-over, dropped blank lines (chunks stay exact page text), a page-split property test that catches it, long sheet rows split under 2,000 characters.
+- SD2 amendment (record in DECISIONS.md): torch 2.14.1 has no wheel for this Intel Mac on macOS 12, so v1 search runs lexical-only. The SD1 ranker runs with BM25 alone when no embedder is available and reports mode = lexical in results and in the retrieval eval. The BGE-M3 path stays built and pinned; its model test is skipped here with a reason. No new versions, no Docker, no downloads.
+- S4 builds the snapshot index lexical-only from snapshot v1-manual-2026-11-25; the embedding index is added later on Linux (open item in BUILD_LOG.md).
+- Report a sample search_tender_docs result for 410334.
+
+## 3. P1-P12: pipeline and the first live memo — todo
+Plan: docs/plans/pipeline.md, steps P1-P12.
+Approvals:
+- Extra, not in the plan: build docs/plans/database.md B7 (pipeline/memo_render.py, Markdown in the MEMO_TEMPLATE.md layout) if it has no database dependency; add scripts/run_tender.py (one tender from the snapshot: screening, extraction, matching, memo; writes Memo JSON and rendered Markdown to data/eval_memos/<id>/; prints cost by stage from llm_calls; refuses to run without --max-cost-usd); the make evals dry run prints the snapshot version, tender count and each skipped suite with its reason.
+- Before P3: measure key-document characters per tender over the snapshot (no model calls) and report the 20 numbers.
+- Builds and tests: fakes only, no live model calls.
+- After P12 is committed: one live run of scripts/run_tender.py --id 410334 --max-cost-usd 3. Model calls through the gateway only; no other network calls.
+- Report: key-document characters per tender, the KB draft files, live cost by stage, recommendation and confidence for 410334, the path of the rendered memo.
+
+## 4. STOP — Arthur reviews
+Review the 410334 memo, the KB drafts in kb/, and every "Decided (decider)" entry in DECISIONS.md. Write the first labels in evals/datasets/. Then add the next runs (first eval run, database, daily job, fetcher, UI, CRM, deployment) below and raise the budget if needed.

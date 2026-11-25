@@ -111,3 +111,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Fix round: B8 page shape; exact deadline with offset; a test that page text loses both contact canaries through the gateway `Redactor` (page text is redacted in the gateway, ARCHITECTURE.md 2.8).
 - Sample `get_tender` keys for 410334: buyer_name, cpv_codes, currency, deadline_at, deadline_has_time, deadline_source, estimated_value, lots, main_nature, procedure_type, tender_id, title; no contact keys.
 - Open: KB tools and `FileKb` (P5); the match, chat and memo eval targets stay `not_built` (queue entry 3, after P5, P6, P9, P11); the knock-out suite test with the real `match`; when wiring targets, the caller must build `Redactor(tender.contact_names, organisations=[buyer])`.
+
+### P1 pipeline: notice description in the parser (25 Nov 2026), PASS
+- Files: `ingest/ted.py`, `tests/test_ted.py`.
+- Tests: 1602 passed, 2 skipped (`model` test; KB placeholder until P5); lint clean. No network, no dependencies, no model calls; fixtures unchanged.
+- `TedNotice.description` and `TedLot.description` (BT-24, confirm) from the direct `cac:ProcurementProject/cbc:Description`, language picked like the title; missing gives `None` with no warning. `TedLot.description` defaults to `None` so hand-built lots in `tests/test_filter.py` still work.
+- Open: nothing.

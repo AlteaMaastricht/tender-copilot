@@ -84,6 +84,9 @@ class TedLot:
     participation_deadline: datetime | None  # BT-1311 (confirm); None if missing or a placeholder
     place_country: str | None  # BT-5141 (confirm) as ISO alpha-2; None if unrecognised
     place_country_raw: str | None  # the value in the notice, e.g. NLD
+    # BT-24 (confirm) (lot): cac:ProcurementProject/cbc:Description. Last, with a default, so
+    # existing callers that build a TedLot by hand keep working.
+    description: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +103,7 @@ class TedNotice:
     issue_date: date | None  # BT-05 (confirm)
     publication_date: date | None  # OPP-012 (confirm)
     title: str | None  # BT-21 (confirm)
+    description: str | None  # BT-24 (confirm): cac:ProcurementProject/cbc:Description
     buyers: tuple[TedBuyer, ...]
     buyer_name: str | None  # first buyer
     country: str | None  # first buyer's country, ISO alpha-2 (`tenders.country`), e.g. NL
@@ -323,6 +327,9 @@ def _parse_lot(
     record = TedLot(
         lot_id=_find_text(lot, "cbc:ID") or "",
         title=_pick_language([] if project is None else project.findall("cbc:Name", NS), language),
+        description=_pick_language(
+            [] if project is None else project.findall("cbc:Description", NS), language
+        ),
         cpv_main=cpv_main,
         cpv_additional=cpv_additional,
         estimated_value=value,
@@ -474,6 +481,9 @@ def parse_notice(xml: bytes) -> TedNotice:
 
     buyers = _parse_buyers(root, language)
     title = _pick_language([] if project is None else project.findall("cbc:Name", NS), language)
+    description = _pick_language(
+        [] if project is None else project.findall("cbc:Description", NS), language
+    )
     procedure_type = _find_text(root, "cac:TenderingProcess/cbc:ProcedureCode")
 
     changed = _find_text(root, f"{EXT}/efac:Changes/efbc:ChangedNoticeIdentifier")
@@ -503,6 +513,7 @@ def parse_notice(xml: bytes) -> TedNotice:
         issue_date=issue_date,
         publication_date=publication_date,
         title=title,
+        description=description,
         buyers=buyers,
         buyer_name=buyers[0].name if buyers else None,
         country=buyers[0].country if buyers else None,

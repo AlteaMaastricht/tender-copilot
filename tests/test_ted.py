@@ -623,3 +623,60 @@ def test_fetch_notice_xml_rejects_html_and_bad_numbers() -> None:
     with pytest.raises(ValueError):
         fetch_notice_xml(http, "../etc/passwd")
     assert len(transport.urls) == 1  # the bad number made no request
+
+
+# --- notice and lot descriptions (BT-24 (confirm)) -----------------------------
+
+_DESC_RE = re.compile(r'<cbc:Description languageID="NLD">[^<]*</cbc:Description>', re.DOTALL)
+
+
+def _drop_description_after(text: str, marker: str) -> str:
+    """Remove the first project-level Description that follows `marker` (a Name text)."""
+    head, found, tail = text.partition(marker)
+    assert found
+    return head + found + _DESC_RE.sub("", tail, count=1)
+
+
+def test_notice_and_lot_descriptions_are_returned(notices: dict[str, TedNotice]) -> None:
+    notice = notices["688608-2026"]
+    assert notice.description == "Zie inschrijvingsleidraad."
+    assert all(lot.description for lot in notice.lots)
+    assert notices["642990-2026"].description
+    assert notices["642990-2026"].lots[0].description
+
+
+def test_multi_lot_notice_has_one_description_per_lot(notices: dict[str, TedNotice]) -> None:
+    lots = notices["688608-2026"].lots
+    assert [lot.lot_id for lot in lots] == ["LOT-0001", "LOT-0002", "LOT-0003"]
+    assert lots[0].description is not None
+    assert lots[0].description.startswith("Eenvoudige opmaak van huisstijldocumenten.")
+    assert lots[1].description is not None
+    assert lots[1].description.startswith("Grafische vormgeving van illustraties en animaties.")
+    assert lots[2].description is not None
+    assert lots[2].description.startswith("Het vertalen van complexe materie")
+    assert len({lot.description for lot in lots}) == 3
+
+
+def test_missing_descriptions_are_none_without_a_new_warning(
+    notices: dict[str, TedNotice],
+) -> None:
+    text = _xml("688608-2026")
+    text = _drop_description_after(
+        text, '<cbc:Name languageID="NLD">Grafische vormgeving</cbc:Name>'
+    )
+    text = _drop_description_after(
+        text, "Perceel 2 - Grafische vormgeving van illustraties en animatie</cbc:Name>"
+    )
+    parsed = _parse_text(text)
+    assert parsed.description is None
+    assert [lot.description is None for lot in parsed.lots] == [False, True, False]
+    assert parsed.warnings == notices["688608-2026"].warnings
+
+
+def test_description_with_an_email_is_returned_as_written() -> None:
+    text = _xml("688608-2026").replace(
+        "Zie inschrijvingsleidraad.</cbc:Description><cbc:ProcurementTypeCode",
+        "Vragen naar inkoop@kanariestad.example sturen.</cbc:Description><cbc:ProcurementTypeCode",
+        1,
+    )
+    assert _parse_text(text).description == "Vragen naar inkoop@kanariestad.example sturen."

@@ -25,7 +25,7 @@ Approvals:
 - S5: build only SnapshotToolBackend with get_tender, search_tender_docs and read_document_pages; the match, chat and memo eval targets stay not_built.
 - The uncommitted DECISIONS.md edits go in with the S1 commit.
 
-## 3. P1-P12: pipeline and the first live memo — todo
+## 3. P1-P12: pipeline and the first live memo — running
 Plan: docs/plans/pipeline.md, steps P1-P12.
 Approvals:
 - Extra, not in the plan: build docs/plans/database.md B7 (pipeline/memo_render.py, Markdown in the MEMO_TEMPLATE.md layout) if it has no database dependency; add scripts/run_tender.py (one tender from the snapshot: screening, extraction, matching, memo; writes Memo JSON and rendered Markdown to data/eval_memos/<id>/; prints cost by stage from llm_calls; refuses to run without --max-cost-usd); the make evals dry run prints the snapshot version, tender count and each skipped suite with its reason.

@@ -117,3 +117,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 1602 passed, 2 skipped (`model` test; KB placeholder until P5); lint clean. No network, no dependencies, no model calls; fixtures unchanged.
 - `TedNotice.description` and `TedLot.description` (BT-24, confirm) from the direct `cac:ProcurementProject/cbc:Description`, language picked like the title; missing gives `None` with no warning. `TedLot.description` defaults to `None` so hand-built lots in `tests/test_filter.py` still work.
 - Open: nothing.
+
+### P2 pipeline: screening (25 Nov 2026), PASS
+- Files: `pipeline/screen.py`, `tests/test_screen.py`.
+- Tests: 1616 passed, 2 skipped; lint clean. FakeProvider only; no network, no dependencies, no live model calls. `evals.run --dry-run` output unchanged.
+- Seven data blocks in the planned order (description cut at 4,000 characters, CPV labels per PD12, lot values before the procedure value); one gateway call with `screen_v1`; `status_after_screening` per Q13. Tests cover the contact-name and email redaction, an injection line leaving the system prompt byte-identical, and the schema rejecting `["none", ...]` exclusion flags.
+- Open: `evals/targets.py` wiring is P12.

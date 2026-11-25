@@ -73,3 +73,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - `StepEnv` moved to `pipeline/env.py` (re-exported from `evals/targets.py`); `TenderDocs.readable` = `not documents_missing`; `KEY_DOC_TYPES` and `READABLE` now come from `pipeline.inputs`. A superseded `qa` document is tagged (follows the `tagged_documents` rule).
 - Decisions: PD1-PD15 recorded in DECISIONS.md "Pipeline decisions (25 Nov 2026)" (PD2 and PD6 changed by Arthur).
 - Open: search.md S1 (uncommitted) must switch `rag/chunk.py` to `pipeline.inputs` and fix the four S1 review findings.
+
+### S1 search: chunking (25 Nov 2026), PASS after 1 fix round
+- Files: `rag/chunk.py`, `tests/test_chunk.py`, `docs/plans/search.md`, `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`.
+- Tests: 1542 passed, 1 skipped (`model` test, SD2 amendment); lint clean. No network, no dependencies, no model calls.
+- Approved changes: imports from `pipeline.inputs`; no chunk over `MAX_CHARS`; blank lines kept so each page's part is exact page text; long sheet rows split; rule 1 amended (heading lines are never running lines, "Artikel 1/2/3" test); wide sheet header cut at the last white space before 400 characters, the rest going into the first block as rows. SD2 amendment (lexical-only v1) recorded.
+- Fix round 1: the page-split property test now ties each part to the page edges and rejects empty parts; two mutations (blank lines dropped at page edges, first line of later pages dropped) now fail it.
+- Decider (from a concurrent second build session, accepted by Arthur): rule 2 needs a letter after the clause number, and page-number lines ("12 van 40", "3 / 40") are never headings; a page of only running lines adds one empty part.
+- Open: nothing for S1.

@@ -150,8 +150,8 @@ def chunk_tender(docs: DocsView) -> list[ChunkDraft]    # every searchable docum
 - `chunk_tender` chunks every document with `is_readable(doc)` (pipeline.md P0) that is current or `qa`. Superseded versions are not chunked; when a new version arrives the old chunks stay in the database but are filtered out at query time (S6).
 - By `page_kind`:
   - `page` (PDF) and `section` (DOCX): heading-based.
-    1. Drop running headers and footers: a line among the first or last `EDGE_LINES` non-empty lines of a page that occurs (after collapsing digits to `#`, so "Pagina 3 van 40" matches "Pagina 4 van 40") on at least `REPEAT_SHARE` of the pages. Only edge lines are dropped, so the rest of each page stays one contiguous piece of the stored text.
-    2. A heading is a line of at most 120 characters matching one of: a clause number `^\d{1,2}(\.\d{1,2}){0,3}\.?\s+\S` (depth = number of parts), `^(hoofdstuk|chapter|paragraaf|bijlage|annex|artikel|article)\s+\S` (depth 1, `artikel` depth 2), and not ending in a sentence full stop after more than 8 words (that is a numbered sentence, not a heading).
+    1. Drop running headers and footers: a line among the first or last `EDGE_LINES` non-empty lines of a page that occurs (after collapsing digits to `#`, so "Pagina 3 van 40" matches "Pagina 4 van 40") on at least `REPEAT_SHARE` of the pages. A line matching the heading pattern (rule 2) is never a running line (amended by Arthur, 25 Nov 2026: "Artikel 1/2/3" at the top of consecutive pages are headings, not a header). Only edge lines are dropped, so the rest of each page stays one contiguous piece of the stored text.
+    2. A heading is a line of at most 120 characters matching one of: a clause number followed by a word that starts with a letter, `^\d{1,2}(\.\d{1,2}){0,3}\.?\s+[^\W\d_]` (depth = number of parts), `^(hoofdstuk|chapter|paragraaf|bijlage|annex|artikel|article)\s+\S` (depth 1, `artikel` depth 2), and not ending in a sentence full stop after more than 8 words (that is a numbered sentence, not a heading). A line that is only a page number, `^\d{1,4}\s*(/|van|of|uit)\s*\d{1,4}$` ignoring case ("12 van 40", "3 / 40"), is never a heading, so rule 1 removes it as a running line (decider, 25 Nov 2026, pending Arthur review).
     3. A section runs from one heading to the next, across pages; `page_start`/`page_end` are the pages of its first and last line. `section_path` joins the open headings by depth with ` > `.
     4. A section over `MAX_CHARS` is split at blank lines, then at sentence ends (`. ` followed by a capital), into pieces near `TARGET_CHARS`; each piece keeps the `section_path`. A piece never contains a page break in the middle of a sentence it cannot keep: pieces end at line ends.
     5. Sections under `MIN_CHARS` are merged with the following section that has the same parent, while the result stays under `TARGET_CHARS`.
@@ -159,7 +159,7 @@ def chunk_tender(docs: DocsView) -> list[ChunkDraft]    # every searchable docum
   - `slide`: one chunk per slide; consecutive slides under `MIN_CHARS` merged; `section_path` = the slide's first line.
   - `sheet`: the first non-empty line of the sheet is the header; chunks are blocks of whole rows up to `TARGET_CHARS`, each starting with the header line (2.10: "header row repeated"); `section_path = "sheet <page_no>"`; `chunk_method = "fixed"`.
 - `chunk_index` runs 0, 1, ... per document in reading order. `language` = the document's.
-- `content` is always made of whole lines of one page or of consecutive pages joined with `\n` (so a quote inside one page's part is a substring of that page; a quote that spans the join fails the check, as designed: B5).
+- `content` is always made of whole lines of one page or of consecutive pages joined with `\n` (so a quote inside one page's part is a substring of that page; a quote that spans the join fails the check, as designed: B5). A page whose lines are all removed by rule 1 still adds one empty part, so a chunk has exactly one part per page from `page_start` to `page_end`.
 
 **Tests** (`tests/test_chunk.py`, synthetic page texts in the test):
 
@@ -172,6 +172,8 @@ def chunk_tender(docs: DocsView) -> list[ChunkDraft]    # every searchable docum
 - Every chunk's text, split at the page joins, is a substring of its page's stored text (property-style loop over all fixtures).
 - A notice document and a superseded guideline produce no chunks; a superseded `qa` version does.
 - Fixture snapshot tender 9001: chunks exist for both documents; none for 9004 (scanned).
+- Page-number footers "N van 3" and "N / 3" under "Artikel N" headings are removed and start no sections; `headings` rejects "12 van 40", "3 / 40", "1 of 12" and "12 15 20".
+- A middle page with only running lines and blanks keeps the per-page split of a chunk that spans it.
 
 **Done when.** Tests pass. No model needed.
 

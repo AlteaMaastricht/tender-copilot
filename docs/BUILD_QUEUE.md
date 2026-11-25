@@ -4,7 +4,7 @@ The `/build` supervisor runs these entries in order (status `todo` → `running`
 
 Budget reset: 25 Nov 2026 (USD 5 per run, USD 15 total).
 
-## 1. P0: shared pipeline inputs — todo
+## 1. P0: shared pipeline inputs — done (a87ea51)
 Plan: docs/plans/pipeline.md, steps P0.
 Approvals: no dependencies, no network.
 Record in DECISIONS.md as "Pipeline decisions (25 Nov 2026)" (Arthur's answers):
@@ -13,13 +13,17 @@ Record in DECISIONS.md as "Pipeline decisions (25 Nov 2026)" (Arthur's answers):
 - PD6 changed: kb/ with TOML front matter as recommended; the builder drafts the KB files from docs/COMPANY.md only, each marked draft = true, for Arthur's review.
 - S0 made one Hugging Face metadata call beyond the approved download, to read the commit hash for the pin; accepted after the fact.
 
-## 2. S1-S5: search, lexical-only for now — todo
+## 2. S1-S5: search, lexical-only for now — running
 Plan: docs/plans/search.md, steps S1-S5.
 Approvals:
 - S1 imports DocView, DocsView and is_readable from pipeline/inputs.py (no local copies) and fixes the four reviewer findings: MAX_CHARS carry-over, dropped blank lines (chunks stay exact page text), a page-split property test that catches it, long sheet rows split under 2,000 characters.
 - SD2 amendment (record in DECISIONS.md): torch 2.14.1 has no wheel for this Intel Mac on macOS 12, so v1 search runs lexical-only. The SD1 ranker runs with BM25 alone when no embedder is available and reports mode = lexical in results and in the retrieval eval. The BGE-M3 path stays built and pinned; its model test is skipped here with a reason. No new versions, no Docker, no downloads.
 - S4 builds the snapshot index lexical-only from snapshot v1-manual-2026-11-25; the embedding index is added later on Linux (open item in BUILD_LOG.md).
 - Report a sample search_tender_docs result for 410334.
+- S1 rule 1 amended: a line matching the heading pattern is never a running line (add a test with "Artikel 1/2/3" at the top of consecutive pages).
+- Fix the sheet-header 400-character cut (the rest of the header goes into the first block as rows) and tighten the page-split property test to check each page's part strictly.
+- S5: build only SnapshotToolBackend with get_tender, search_tender_docs and read_document_pages; the match, chat and memo eval targets stay not_built.
+- The uncommitted DECISIONS.md edits go in with the S1 commit.
 
 ## 3. P1-P12: pipeline and the first live memo — todo
 Plan: docs/plans/pipeline.md, steps P1-P12.
@@ -28,6 +32,7 @@ Approvals:
 - Before P3: measure key-document characters per tender over the snapshot (no model calls) and report the 20 numbers.
 - Builds and tests: fakes only, no live model calls.
 - After P12 is committed: one live run of scripts/run_tender.py --id 410334 --max-cost-usd 3. Model calls through the gateway only; no other network calls.
+- After P5, P6, P9 and P11: finish the S5 eval targets (match, chat and memo in evals/targets.py, docs/plans/search.md S5).
 - Report: key-document characters per tender, the KB draft files, live cost by stage, recommendation and confidence for 410334, the path of the rendered memo.
 
 ## 4. STOP — Arthur reviews

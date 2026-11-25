@@ -402,6 +402,8 @@ Decided by Arthur on 23 Nov 2026, accepting every recommendation in section 2 of
 
 Dependencies listed in section 1 of each plan are not approved by this entry; each is approved separately, after checking its upload date in `uv.lock`.
 
+SD2 amendment (25 Nov 2026, Arthur): torch 2.14.1 has no wheel for the development machine (Intel Mac, macOS 12), so v1 search runs lexical-only for now. The SD1 ranker runs with BM25 alone when no embedder is available and reports `mode = "lexical"` in its results and in the retrieval eval. The BGE-M3 path stays built and pinned; the `model` test is skipped on this machine with a clear reason. No new versions, no Docker, no downloads for this. The snapshot index is built lexical-only from `v1-manual-2026-11-25`; the embedding index is added later on Linux (Docker or the deployment VM).
+
 ## Manual snapshot (24 Nov 2026)
 
 Decided by Arthur on 24 Nov 2026 (answers to section 1 of `docs/plans/manual_snapshot.md`).
@@ -490,3 +492,9 @@ Decided by Arthur on 25 Nov 2026 for `docs/plans/pipeline.md` section 2. Details
 | PD15 | Cancelled tenders | Decided | As recommended: the store never returns a cancelled tender and the job never calls a model for one. |
 
 The five decisions the plan took without asking (citation identity, flattened award criteria, knock-out row citation, one document-tag function, `memos.prompt_version` format) are accepted.
+
+## Decided (decider), pending Arthur review
+
+S1 chunking, heading pattern and empty pages (25 Nov 2026). Decided (decider), pending Arthur review. (1) Plan S1 rule 2 changed: a clause-number heading must have a letter right after the number (`^\d{1,2}(\.\d{1,2}){0,3}\.?\s+[^\W\d_]`), and a line that is only a page number (`^\d{1,4}\s*(/|van|of|uit)\s*\d{1,4}$`, ignoring case) is never a heading. Reason: under Arthur's rule 1 change (heading-pattern lines are never running lines), footers like "12 van 40" and "3 / 40" matched the heading pattern, so they were never removed and started a new section on every page. Requiring a letter alone would not exclude "12 van 40" because "van" starts with a letter, so the page-number pattern is needed too. Arthur's rule 1 change is unchanged. (2) A page whose lines are all removed as running lines still adds one empty part to a chunk that spans it, so "one part per page from page_start to page_end" holds. (3) S1 got one fix round beyond the loop's two, because the remaining finding was a new bug against an approved property with a known fix.
+
+Accepted by Arthur on 25 Nov 2026: the S1 rule 2 change (letter after the clause number, page-number lines never headings) and the empty part for a page of only running lines. The decision was made by a second build session running at the same time; `/build` now takes a lock (`.claude/build.lock`) so that only one loop runs.

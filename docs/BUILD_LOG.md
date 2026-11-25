@@ -88,3 +88,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Decider SD6 (pending Arthur review): the module owns `STOP_WORDS` (Dutch and English function words only) instead of D6's `NL_WORDS`/`EN_WORDS`, which are not built and include tender words; documents with unknown language (all 403 snapshot documents today) get both stems; stem test uses eisen/eis and weging/wegingen.
 - Fix rounds: removed cross-language content words from `STOP_WORDS` (die, van, met, door, hem, hoe, as, been, over, op, er, al, are, tot, at, these, have) and "it", so "IT" in Dutch IT tenders is kept; tests guard all of them.
 - Open (low): "a" and "i" are stop words, so lot and annex letters ("perceel A", "bijlage I") are not matched lexically; "no" drops the abbreviation "No."; criterium/criteria are not joined by Snowball (known gap of lexical-only search). For Arthur's SD6 review.
+
+### S3 search: ranking, fusion and result shaping (25 Nov 2026), PASS after 2 fix rounds
+- Files: `rag/search.py`, `tests/test_search.py`.
+- Tests: 1569 passed, 1 skipped (`model` test, SD2 amendment); lint clean. No network, no dependencies, no model calls.
+- SD2 amendment applied: `Mode` includes `"lexical"`; `rank` and `Searcher` accept no embedder; without an embedder, or over chunks without embeddings, every requested mode (including `vector_only`) runs as `"lexical"` and results carry a top-level `"mode"` with the mode used. Passage keys equal `FakeBackend`'s; no contact keys.
+- Fix rounds (tests only): hybrid finds the "artikel 4.2" chunk when its vector rank is last; exact RRF values; hybrid tie-break by vector rank (a chunk_id-only tie is unreachable in hybrid); `top_k` cut; section falls back to the tag.
+- Open (low): `effective_mode` passes an unknown mode string through when an embedder is present; reject it once S4 takes the mode from a command line. `evals/targets.py` `SearchMode` lacks `"lexical"` (S4).

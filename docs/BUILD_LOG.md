@@ -153,3 +153,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - `match_all`: one hand-written loop per knock-out that needs matching, in input order, one shared `CallContext`, `award_notes=[]`; no citation check here (`recommend` does it).
 - Fix round (tests only): the formal knock-out is shown not sent through both backend calls and provider requests; a contact-canary test with the env redactor; all log records share one run ID.
 - Open: nothing.
+
+### P7 pipeline: memo input (25 Nov 2026), PASS
+- Files: `pipeline/memo_input.py`, `tests/test_memo_input.py`.
+- Tests: 1697 passed, 2 skipped; lint clean. No model calls, no network, no dependencies.
+- `MemoInputs`, `HumanScores`, `AwardItem`, `tenderned_url`, `eu_procedure`, `tender_facts(_from_notice)`, `flatten_award`, `knockout_rows`, `draft_blocks`. Blocks `tender_facts`, `extraction`, `knockouts`, `company_kb` in the `memo_v1` order; no `submission_deadline`, no contact fields, no `tenderned_detail`, no human scores (tested with `contact_keys` and a canary). The TenderNed URL form and the `nationaalOfEuropeesCode` values are built as written and marked "(confirm)" (not checked online).
+- Builder choices accepted by the reviewer: `published_at` is the notice date at midnight Amsterdam time; `estimated_value_eur` is a JSON number.
+- Open (low, to the P8 brief): lot values in the `extraction` block are strings while `tender_facts` uses a number; `published_at` does not fall back to `issue_date` like `pipeline/filter.py` and has no test.

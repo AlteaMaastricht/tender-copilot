@@ -150,7 +150,7 @@ The two SDKs added 13 transitive packages to `uv.lock` (14 Nov 2026), all upload
 
 Search plan S0 (25 Nov 2026): the `embed` extra and the two main dependencies resolved as approved, with no version changed. `uv.lock` gained 32 package entries (77 instead of 45) (numpy 2.5.4, snowballstemmer 3.1.1, sentence-transformers 6.2.0, torch 2.14.1 and 2.14.1+cpu, transformers 5.22.0, huggingface-hub 2.4.0, tokenizers 0.23.3, safetensors 0.8.0, scikit-learn 1.9.1, scipy 1.18.1, sympy 1.14.0, networkx 3.7, jinja2 3.1.6, fsspec 2026.9.0, filelock 4.2.4, hf-xet 1.7.1, regex 2026.9.29, tqdm 4.70.1, typer 0.27.3, rich 15.0.0 and others, all transitive) and one line changed (`provides-extras`). The macOS wheel of torch 2.14.1 exists only for Apple silicon with macOS 14 or newer, so `uv sync --extra embed` fails on an Intel Mac with macOS 12; the real model runs on the worker VM or an Apple-silicon machine.
 
-Model weights: `BAAI/bge-m3` downloaded once on 25 Nov 2026 into `data/models/` (git-ignored, about 2.1 GB, ONNX copy, images and the colbert and sparse heads left out), revision `5617a9f61b028005a4858fdac845db406aefb181`, pinned in `rag/embed.py`. `intfloat/multilingual-e5-large` has a `ModelSpec` with no revision; it is pinned when it is downloaded for SD4.
+Model weights: `BAAI/bge-m3` downloaded once on 25 Nov 2026 into `data/models/` (git-ignored, about 2.1 GB, ONNX copy, images and the colbert and sparse heads left out), revision `5617a9f61b028005a4858fdac845db406aefb181`, pinned in `rag/embed.py`. `intfloat/multilingual-e5-large` has a `ModelSpec` with no revision; it is pinned when it is downloaded for SD4. Beyond the approved download, S0 made one Hugging Face metadata call (`model_info`) to read the commit hash for the pin; accepted by Arthur after the fact (25 Nov 2026).
 
 Lock file: `uv.lock` is approved and generated. Commit it with the skeleton, not separately. The Dockerfile still installs with pip and does not use the lock yet.
 
@@ -466,3 +466,27 @@ Snapshot v1-manual-2026-11-25 (frozen 25 Nov 2026, live run approved by Arthur):
 - 403 documents, 4,158 pages. Status: 392 ok, 3 scanned (413590, 417896, 430137), 8 unsupported (409553: 3 `.csv`, 1 `.png`, 3 `.xlsb`; 422544: 1 file without an extension). Format: 234 pdf, 104 docx, 57 xlsx, 8 other.
 - Type: annex 89, form 63, contract 54, qa 51, notice 47, requirements 26, pricing 23, guideline 22, other 28 (source `default`); 375 by rule.
 - 5 ZIPs unpacked (413464: 1, 427033: 1, 409553: 3); 58 duplicate files skipped (430966: 26, 430137: 32); 1 Office lock file skipped (409553).
+
+## Pipeline decisions (25 Nov 2026)
+
+Decided by Arthur on 25 Nov 2026 for `docs/plans/pipeline.md` section 2. Details and trade-offs are in that plan.
+
+| # | Topic | Status | Decision |
+|---|---|---|---|
+| PD1 | Map unit in extraction | Decided | As recommended: page windows of one document up to 12,000 characters, never splitting a page. |
+| PD2 | Key-document budget | Decided (changed) | No empty extraction over the limit. Key documents are read in priority order (guideline, then requirements, then Q&A newest first, then other key types) until 400,000 characters; the rest are skipped with the warning `token_budget_reached` listing the skipped document IDs, confidence `low`, and the skipped documents listed in the memo limitations. |
+| PD3 | Failed map call | Decided | As recommended: continue with warning `map_failed:<document_id>:<first>-<last>`; a provider error fails the extraction; a truncated window is split in two once. |
+| PD4 | Notice-only memo | Decided | As recommended: no model call; summary from the redacted notice, `needs_review` with `documents_missing`. |
+| PD5 | Failed draft call | Decided | As recommended: build the memo without a draft, limitation `draft_not_written`; a provider error fails the step. |
+| PD6 | Company KB files | Decided (changed) | `kb/` at the repo root, one Markdown file per KB document with TOML front matter between `+++` lines, facts with verbatim quotes, as recommended. The builder drafts the KB files from `docs/COMPANY.md` only, each marked `draft = true`, for Arthur's review. |
+| PD7 | Notice data in match and chat eval signatures | Decided | As recommended: add the parsed notice and TenderNed detail; the snapshot backend answers `get_tender` like production. |
+| PD8 | `Memo.limitations` | Decided | As recommended: fixed codes with an optional `:` suffix; the UI maps codes to sentences. |
+| PD9 | Confidence rule | Decided | As recommended: built as proposed, `CONFIDENCE_UNVERIFIED_SHARE = 0.25`. |
+| PD10 | Stage 2 cost cap while Q12 is open | Decided | As recommended: no default; `DAILY_STAGE2_CAP_USD` and `DAILY_STAGE2_MAX_TENDERS` from the environment; unset cap means Stage 2 does not run. |
+| PD11 | Deadline passes while waiting for Stage 2 | Decided | As recommended: re-apply the deadline rule before step 4. |
+| PD12 | CPV labels | Decided | As recommended: codes with labels only where a table has one; the table starts empty. |
+| PD13 | KB evidence check | Decided | As recommended: a `KbEvidence` counts only when its `kb_id` and `doc_slug` belong to a pre-fetched passage. |
+| PD14 | Date-only deadlines | Decided | As recommended: store `deadline_has_time`; limitation `deadline_date_only`. |
+| PD15 | Cancelled tenders | Decided | As recommended: the store never returns a cancelled tender and the job never calls a model for one. |
+
+The five decisions the plan took without asking (citation identity, flattened award criteria, knock-out row citation, one document-tag function, `memos.prompt_version` format) are accepted.

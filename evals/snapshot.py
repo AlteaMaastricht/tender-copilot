@@ -26,10 +26,10 @@ from ingest.parsing import is_placeholder_deadline, parse_sluitingsdatum
 from ingest.ted import TedNotice, parse_notice
 from ingest.tenderned import effective_sluitingsdatum
 from pipeline.citations import PageText
+from pipeline.inputs import documents_missing
 
 MANIFEST = "manifest.json"
 TENDERS = "tenders"
-READABLE = "ok"
 
 
 class SnapshotError(Exception):
@@ -74,9 +74,7 @@ class TenderDocs:
     @property
     def readable(self) -> bool:
         """False when the documents are elsewhere, or every one is scanned or unsupported."""
-        return self.documents_access == "tenderned" and any(
-            doc.extraction_status == READABLE and doc.pages for doc in self.documents
-        )
+        return not documents_missing(self)
 
     def doc_key(self, document_id: int) -> str | None:
         return next((d.doc_key for d in self.documents if d.document_id == document_id), None)

@@ -66,3 +66,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Dependencies (approved): snowballstemmer 3.1.1, numpy 2.5.4 (main); sentence-transformers 6.2.0, torch 2.14.1 (CPU index), transformers 5.22.0, huggingface-hub 2.4.0 (extra `embed`); lock 45 → 77 packages.
 - Network: one Hugging Face metadata call to read the commit hash, one download of BAAI/bge-m3 at revision `5617a9f61b028005a4858fdac845db406aefb181` (about 2.1 GB, `data/models/`, git-ignored). No e5 download.
 - Open: torch 2.14.1 has no wheel for Intel macOS 12, so the extra does not install on this Mac and the real-model path has never run (`pytest -m model` on Apple silicon or the Linux VM). Low: a half-finished download folder counts as cached and would fail with an error that is not `EmbeddingUnavailable` (`rag/embed.py:157`).
+
+### P0 pipeline: shared inputs and the step environment (25 Nov 2026), PASS
+- Files: `pipeline/env.py`, `pipeline/inputs.py`, `evals/targets.py`, `evals/snapshot.py`, `evals/budget.py`, `tests/test_pipeline_inputs.py`.
+- Tests: 1532 passed, 1 skipped (`model` test); lint clean. No network, no dependencies.
+- `StepEnv` moved to `pipeline/env.py` (re-exported from `evals/targets.py`); `TenderDocs.readable` = `not documents_missing`; `KEY_DOC_TYPES` and `READABLE` now come from `pipeline.inputs`. A superseded `qa` document is tagged (follows the `tagged_documents` rule).
+- Decisions: PD1-PD15 recorded in DECISIONS.md "Pipeline decisions (25 Nov 2026)" (PD2 and PD6 changed by Arthur).
+- Open: search.md S1 (uncommitted) must switch `rag/chunk.py` to `pipeline.inputs` and fix the four S1 review findings.

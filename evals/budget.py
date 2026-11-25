@@ -21,13 +21,14 @@ from typing import Any
 from agent.loop import CHAT_MAX_STEPS, CHAT_TOKEN_BUDGET, MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET
 from evals.labels import Labels
 from evals.metrics import FORMAL
-from evals.snapshot import READABLE, Snapshot, SnapshotTender, as_of_date, load_tender
+from evals.snapshot import Snapshot, SnapshotTender, as_of_date, load_tender
 from ingest.parsing import start_of_day
 from llm.log import CallLog, LlmCallRecord
 from llm.prices import PRICES, ModelPrice
 from llm.prompts import PromptRef, schema_json
 from llm.providers.base import Usage
 from pipeline.filter import apply_hard_filter
+from pipeline.inputs import KEY_DOC_TYPES, READABLE
 from pipeline.prompt_specs import ALL, PromptSpec, company_sections
 
 # --- cost cap ------------------------------------------------------------------
@@ -59,7 +60,6 @@ CHARS_PER_TOKEN = 3  # conservative for Dutch text; no tokenizer dependency
 GATEWAY_BLOCK_CHARS = 1_500  # the data rule and schema instructions around every prompt
 SCREEN_NOTICE_ALLOWANCE_CHARS = 2_000  # description and CPV labels, not parsed yet
 SCREEN_OUTPUT_TOKENS = 300
-KEY_DOC_TYPES = frozenset({"guideline", "requirements", "qa"})  # read in full (2.5)
 MAP_SECTION_CHARS = 12_000  # until rag/chunk.py gives real sections
 MAP_OUTPUT_TOKENS = 1_500
 REDUCE_OUTPUT_TOKENS = 3_000

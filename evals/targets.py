@@ -17,9 +17,7 @@ from typing import Literal
 from evals.labels import Rubric
 from evals.snapshot import TenderDocs
 from ingest.ted import TedNotice
-from llm.client import CallContext, Gateway
-from llm.prompts import PromptRef
-from llm.redact import Redactor
+from pipeline.env import StepEnv
 from pipeline.filter import FilterResult
 from pipeline.schemas import (
     ChatAnswer,
@@ -31,17 +29,6 @@ from pipeline.schemas import (
 
 SearchMode = Literal["hybrid", "vector_only"]
 SEARCH_MODES: tuple[SearchMode, ...] = ("hybrid", "vector_only")
-
-
-@dataclass(frozen=True, slots=True)
-class StepEnv:
-    """What a step needs to call a model: always through the gateway."""
-
-    gateway: Gateway
-    model: str
-    prompts: Mapping[str, PromptRef]  # prompt name -> the version this run uses
-    context: CallContext
-    redactor: Redactor
 
 
 @dataclass(frozen=True, slots=True)

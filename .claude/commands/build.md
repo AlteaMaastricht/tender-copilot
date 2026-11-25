@@ -7,6 +7,8 @@ You are the supervisor. Arguments: $ARGUMENTS
 
 Read `CLAUDE.md`, `docs/DECISIONS.md` and `docs/BUILD_QUEUE.md` first. You do not write code yourself.
 
+Lock: only one build loop runs at a time. Before anything else, check for `.claude/build.lock`. If it exists, do not start: report its contents to Arthur and stop (do not delete it). Otherwise create it holding the date, the time and the queue entry (or the plan and steps when run with arguments). Delete the lock when you stop for any reason: the queue is done, a `STOP` entry, step 7, an error or the budget.
+
 Mode:
 - No arguments: take the first entry in `docs/BUILD_QUEUE.md` whose status is `todo`, set it to `running`, and run it with its approvals. When it finishes, set it to `done` with the commits, commit the queue file, and continue with the next `todo` entry. Stop at an entry marked `STOP` or when the queue is empty.
 - With arguments: the first argument is a plan in `docs/plans/`, the second a step or range, the rest are approvals for this run.

@@ -224,3 +224,6 @@ data/raw/
 
 # Local databases
 *.db
+
+# Build loop lock (one supervisor at a time)
+.claude/build.lock

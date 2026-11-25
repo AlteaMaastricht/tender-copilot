@@ -18,6 +18,7 @@ python -m evals.run --stage1-model M1 --stage2-model M2 [--judge-model MJ]
     [--max-cost-usd X | --dry-run]  [--suites a,b]  [--limit N]
     [--prompt extract_map=v2]  [--min-precision P]  [--memo-dir DIR]
     [--snapshot data/snapshot] [--datasets evals/datasets] [--results evals/results]
+    [--embedding-model bge-m3]
     [--list-docs PUBLICATION_ID]
 ```
 
@@ -25,6 +26,7 @@ python -m evals.run --stage1-model M1 --stage2-model M2 [--judge-model MJ]
 - `--stage1-model` screens. `--stage2-model` does extraction, matching, memo and chat. `--judge-model` judges memos and should be the same in every compared run.
 - `--prompt NAME=VERSION` replaces a version from `pipeline/prompt_specs.py`, for a before/after measurement. The file must exist.
 - `--limit N` runs the first N cases of each suite.
+- `--embedding-model NAME` (default `bge-m3`) is the embedder for the retrieval suite, recorded in `params.embedding_model`. It is loaded from `data/models/` and never downloaded. When it cannot be loaded (no `embed` extra, or no model on disk), the retrieval suite runs lexical-only, and `params` records `retrieval_mode: "lexical"` and `embedding_unavailable` with the reason (SD2 amendment). Embeddings are cached under `data/embeddings/` (git-ignored).
 - `--list-docs` prints the documents of one tender with their `doc_key`, for labelling.
 - A live run without `--max-cost-usd` is refused. There is no default cap.
 - Exit codes: 0 finished; 2 usage, snapshot or label error (nothing called, nothing written); 3 stopped by the cost cap (results written).
@@ -33,11 +35,11 @@ Every model call goes through `llm/client.py`. The runner has no network or data
 
 ## 2. What runs today
 
-The evals call the real pipeline steps, listed in `evals/targets.py`. A step that does not exist yet is `None` there, and each eval that needs it reports `not_built` with the module it waits for. On 15 November 2026 every step is missing, so every suite reports `not_built`. The runner, the metrics and the loaders are tested with stub steps and the fake provider.
+The evals call the real pipeline steps, listed in `evals/targets.py`. A step that does not exist yet is `None` there, and each eval that needs it reports `not_built` with the module it waits for. On 25 November 2026 only search exists (`rag/search.py` over the snapshot through `rag/snapshot_index.py`, search plan S4): the retrieval suite runs, lexical-only on the development machine (SD2 amendment), and every other suite reports `not_built`. The runner, the metrics and the loaders are tested with stub steps and the fake provider.
 
 | Suite | Needs |
 |---|---|
-| retrieval | `rag/search.py` |
+| retrieval | `rag/search.py`, `rag/snapshot_index.py`; an embedder for the `hybrid` and `vector_only` modes, else `lexical` only |
 | screening | `pipeline/screen.py` |
 | extraction | `pipeline/extract.py` |
 | knockout | `pipeline/extract.py`; match accuracy also needs a tool backend over the snapshot |
@@ -126,7 +128,7 @@ For question q the label gives answer pages `A_q` as (doc_key, page) pairs. The 
 - `hit@5 = (1/|Q|) · Σ_q 1[rank_q ≤ 5]`
 - `MRR@10 = (1/|Q|) · Σ_q (1/rank_q if rank_q ≤ 10 else 0)`
 
-Reported for `hybrid` and `vector_only`, and per question language. No model calls. The composite uses hybrid `hit@5`.
+Reported per mode and per question language. With an embedder the modes are `hybrid` and `vector_only`. Without one (SD2 amendment) the only mode is `lexical`, BM25 alone. No model calls. The composite uses `hit@5` of `hybrid` when it ran, else of `lexical`. `overall.retrieval_mode` says which (SD7).
 
 ### 4.4 Knock-out recall
 
@@ -160,9 +162,10 @@ A case with a `question` runs the chat step only. Any other case runs the hard f
 
 ### 4.7 Composite and gate
 
-- `overall = Σ_e w_e · s_e`, weights summing to 1, with `s_e`: knockout `recall`; extraction `extraction_score`; screening `F2`; retrieval `hit@5` (hybrid); memo `judge_score`; edge cases `pass_rate`.
+- `overall = Σ_e w_e · s_e`, weights summing to 1, with `s_e`: knockout `recall`; extraction `extraction_score`; screening `F2`; retrieval `hit@5` (hybrid, or lexical when the run had no embedder; 4.3); memo `judge_score`; edge cases `pass_rate`.
 - The weights are in `evals/weights.toml`: knockout 0.30, extraction 0.20, screening 0.20, retrieval 0.10, memo 0.10, edge_cases 0.10.
 - `overall` is `null` unless all six suites are `ok`. `overall_partial = Σ_ok w_e·s_e / Σ_ok w_e`, stored with the suites it covers, so a partial run is never read as a full one.
+- `overall.retrieval_mode` is `hybrid`, `lexical`, or null when retrieval is not in `suites_included`. Compare `overall` and `overall_partial` only between runs with the same `retrieval_mode` (SD7).
 - Gate: `pass` when `knockout.recall ≥ min_knockout_recall`, else `fail`. `not_set` while the value is absent from `weights.toml`; `not_evaluated` when the knockout suite is not `ok`. A failed gate sets `not_recommended: true` on the run, whatever `overall` is.
 
 ### 4.8 Cost and latency

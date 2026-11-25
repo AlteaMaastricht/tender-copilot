@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import Literal
 
 from evals.labels import Rubric
-from evals.snapshot import TenderDocs
+from evals.snapshot import Snapshot, TenderDocs
 from ingest.ted import TedNotice
 from pipeline.env import StepEnv
 from pipeline.filter import FilterResult
@@ -26,9 +27,11 @@ from pipeline.schemas import (
     Memo,
     ScreeningOutput,
 )
+from rag.embed import Embedder
 
-SearchMode = Literal["hybrid", "vector_only"]
-SEARCH_MODES: tuple[SearchMode, ...] = ("hybrid", "vector_only")
+SearchMode = Literal["hybrid", "vector_only", "lexical"]
+SEARCH_MODES: tuple[SearchMode, ...] = ("hybrid", "vector_only")  # with an embedder
+LEXICAL_MODES: tuple[SearchMode, ...] = ("lexical",)  # BM25 alone, no embedder (SD2 amendment)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +60,7 @@ JudgeStep = Callable[[Memo, Rubric, StepEnv], Mapping[str, int]]  # criterion id
 @dataclass(frozen=True, slots=True)
 class Targets:
     search: SearchStep | None = None
+    search_modes: tuple[SearchMode, ...] = SEARCH_MODES  # the modes the retrieval suite reports
     screen: ScreenStep | None = None
     extract: ExtractStep | None = None
     match: MatchStep | None = None
@@ -78,9 +82,26 @@ WAITING_FOR: dict[str, str] = {
     "chat": "a chat step with a tool backend over the snapshot",
     "judge": "prompts/judge_v1.md and a judge step",
 }
-assert set(WAITING_FOR) == {f.name for f in fields(Targets)}
+assert set(WAITING_FOR) == {f.name for f in fields(Targets)} - {"search_modes"}
 
 
-def default_targets() -> Targets:
-    """The steps that exist today. None yet: see WAITING_FOR."""
-    return Targets()
+def default_targets(
+    embedder: Embedder | None = None,
+    snapshot: Snapshot | None = None,
+    cache_dir: Path | None = None,
+) -> Targets:
+    """The steps that exist today: search over the snapshot when a snapshot is given.
+
+    Without an embedder the search runs BM25 alone and the retrieval suite reports "lexical".
+    """
+    if snapshot is None:
+        return Targets()
+    from rag.snapshot_index import (  # avoids an import cycle
+        EMBED_CACHE_DIR,
+        SnapshotChunkSource,
+        snapshot_search,
+    )
+
+    source = SnapshotChunkSource(snapshot, embedder, None, cache_dir or Path(EMBED_CACHE_DIR))
+    modes = LEXICAL_MODES if embedder is None else SEARCH_MODES
+    return Targets(search=snapshot_search(source), search_modes=modes)

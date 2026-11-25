@@ -275,7 +275,7 @@ class Searcher:
 **Functions.**
 
 ```python
-EMBED_CACHE_DIR = "data/embeddings"      # git-ignored
+EMBED_CACHE_DIR = "data/embeddings"      # git-ignored (data/.gitignore, tested)
 
 class SnapshotChunkSource:                # implements ChunkSource over the frozen snapshot
     def __init__(self, snapshot: Snapshot, embedder: Embedder, kb: FileKb | None,
@@ -287,14 +287,14 @@ def snapshot_search(source: SnapshotChunkSource) -> SearchStep   # for evals/tar
 
 - `tender_chunks(publication_id)`: `chunk_tender(load_tender(...).docs)`; `chunk_id = document_id * 10_000 + chunk_index`; embeddings from the cache file `<cache_dir>/<embedder.name>/<sha256 of the embedded text>.npy`, computed and written when missing. The cache is keyed by text and model, so a chunking change re-embeds only changed chunks.
 - `snapshot_search(source)` returns `step(docs, question, top_k, mode) -> list[SearchHit]`: `rank(...)` over `source.tender_chunks(docs.tender_id)`, mapped to `SearchHit(document_id, page_start, page_end)`.
-- `evals/run.py`: new option `--embedding-model` (default `bge-m3`), recorded in `params`. When the retrieval suite is selected and not a dry run, the runner builds the embedder (`load_embedder`, no download); `EmbeddingUnavailable` makes the retrieval suite `not_built` with the message, the other suites run. `evals/targets.py` `default_targets()` gets `search` when an embedder is given (signature: `default_targets(embedder=None, snapshot=None)`).
+- `evals/run.py`: new option `--embedding-model` (default `bge-m3`), recorded in `params`. When the retrieval suite is selected and not a dry run, the runner builds the embedder (`load_embedder`, no download); `EmbeddingUnavailable` makes the retrieval suite run lexical-only (mode `lexical`, SD2 amendment), with `retrieval_mode` and `embedding_unavailable` recorded in `params`; the other suites run. `evals/targets.py` `default_targets()` gets `search` when a snapshot is given, with modes `hybrid`/`vector_only` when an embedder is given, else `lexical` (signature: `default_targets(embedder=None, snapshot=None, cache_dir=None)`). The composite uses hybrid hit@5, else lexical, and records `overall.retrieval_mode` (SD7, decider, pending Arthur review).
 - The dry run is unchanged (retrieval makes no model call and no cost).
 
 **Tests** (`tests/test_snapshot_index.py`, fixture snapshot, `FakeEmbedder`, `tmp_path` cache):
 
 - Chunks for 9001; the cache holds one file per distinct chunk text; a second source over the same snapshot reads from the cache (count `embed_passages` calls: zero).
 - `snapshot_search` on 9001 with the question "Gunningscriteria en wegingen" returns document 1 page 3 first; the existing retrieval metrics compute hit@5 = 1 for that synthetic label (a test label in `tests/fixtures/evals/`, never `evals/datasets/`).
-- The runner with `--suites retrieval` and the fake embedder injected: suite `ok`, both modes reported, `embedding_model` in `params`. Without the extra: `not_built`.
+- The runner with `--suites retrieval` and the fake embedder injected: suite `ok`, both modes reported, `embedding_model` in `params`, `overall.retrieval_mode == "hybrid"`. Without the extra: suite `ok`, mode `lexical` only, `embedding_unavailable` in `params`, `overall.retrieval_mode == "lexical"`, `overall.suites_included == ["retrieval"]`, nothing cached.
 - No page text and no question text in the case rows (existing E7 check still passes).
 
 **Done when.** Tests pass; `make evals ARGS="--suites retrieval"` runs live once the labels exist (no cost; Arthur runs it).

@@ -21,6 +21,7 @@ RRF_K = 60
 CANDIDATES = 50
 RESULT_TEXT_BUDGET = 15_000
 Mode = Literal["hybrid", "vector_only", "lexical"]
+MODES: tuple[Mode, ...] = ("hybrid", "vector_only", "lexical")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +74,8 @@ def effective_mode(
     mode: Mode, embedder: Embedder | None, items: Sequence[IndexedChunk | IndexedKb]
 ) -> Mode:
     """The mode that will really run: lexical when vectors are not available."""
+    if mode not in MODES:
+        raise ValueError(f"unknown search mode: {mode!r}")
     if embedder is None or any(item.embedding is None for item in items):
         return "lexical"
     return mode
@@ -90,9 +93,9 @@ def rank(
     items: list[IndexedChunk | IndexedKb] = [
         c for c in chunks if not doc_types or c.doc_type in doc_types
     ]
+    used = effective_mode(mode, embedder, items)
     if not items or top_k <= 0:
         return []
-    used = effective_mode(mode, embedder, items)
 
     lexical_rank: dict[int, int] = {}
     lexical_score: dict[int, float] = {}

@@ -22,8 +22,9 @@ from evals.run import (
     main,
     run_evals,
 )
-from evals.suites import SUITE_ORDER
+from evals.suites import SUITE_ORDER, SuiteResult, suite_score
 from evals.targets import WAITING_FOR, Targets, default_targets
+from rag.embed import EmbeddingUnavailable
 from tests.evals_stubs import (
     COMMIT,
     CONTACT_CANARY,
@@ -103,6 +104,33 @@ def test_retrieval_scores(full):
     # Vector only: ranks 2, none, 1 and none.
     assert values["vector_only"]["mrr_at_10"] == pytest.approx(0.375)
     assert values["hybrid"]["latency_ms"]["n"] == 4
+
+
+def test_the_composite_uses_hybrid_hit_at_5_and_names_the_mode(full):
+    overall = full.last["overall"]
+    assert overall["retrieval_mode"] == "hybrid"
+    assert "retrieval" in overall["suites_included"]
+
+
+def test_suite_score_reads_hybrid_then_lexical_then_none():
+    def result(**modes):
+        return SuiteResult(
+            "ok", 1, {mode: {"hit_at_5": {"value": value}} for mode, value in modes.items()}
+        )
+
+    assert suite_score("retrieval", result(hybrid=0.9, vector_only=0.4, lexical=0.1)) == 0.9
+    assert suite_score("retrieval", result(lexical=0.1)) == 0.1
+    assert suite_score("retrieval", result(vector_only=0.4)) is None
+
+
+def test_an_unknown_embedding_model_is_refused(tmp_path):
+    ran = run(tmp_path, embedding_model="nope")
+    assert ran.code == 2 and "unknown embedding model" in ran.out[0]
+
+
+def test_a_run_without_the_retrieval_suite_has_no_retrieval_mode(tmp_path):
+    ran = run(tmp_path, suites=("screening",))
+    assert ran.last["overall"]["retrieval_mode"] is None
 
 
 def test_extraction_scores(full):
@@ -324,19 +352,30 @@ def test_knockout_recall_runs_without_the_matching_step(tmp_path):
     assert values["match_accuracy"] == {"status": "not_built", "detail": WAITING_FOR["match"]}
 
 
-def test_today_every_suite_is_not_built_and_the_run_still_writes_a_valid_file(tmp_path):
-    assert default_targets() == Targets()  # no pipeline step is wired in yet
-    ran = run(tmp_path, targets=None)
+def unavailable(key):
+    raise EmbeddingUnavailable("install the embed extra")
+
+
+def test_today_every_suite_but_retrieval_is_not_built_and_the_run_still_writes_a_valid_file(
+    tmp_path,
+):
+    assert default_targets() == Targets()  # no snapshot given: nothing wired in
+    ran = run(tmp_path, targets=None, embedder_loader=unavailable, embed_cache_dir=tmp_path / "e")
     assert ran.code == 0
-    assert {name: suite["status"] for name, suite in ran.last["suites"].items()} == dict.fromkeys(
-        SUITE_ORDER, "not_built"
-    )
+    assert {name: suite["status"] for name, suite in ran.last["suites"].items()} == {
+        name: "ok" if name == "retrieval" else "not_built" for name in SUITE_ORDER
+    }  # the injected loader raises EmbeddingUnavailable, so retrieval runs lexical-only
     assert ran.suite("screening")["detail"] == "pipeline/screen.py"
-    assert ran.suite("retrieval")["detail"] == "rag/search.py"
     assert ran.provider.requests == []
     assert ran.last["cost"]["total_usd"] == "0.000000"
-    assert ran.last["overall"]["partial"] is None
-    assert ran.cases() == []
+    overall = ran.last["overall"]
+    assert overall["suites_included"] == ["retrieval"]
+    assert overall["retrieval_mode"] == "lexical"
+    assert overall["value"] is None
+    lexical = ran.suite("retrieval")["metrics"]["lexical"]["hit_at_5"]["value"]
+    assert overall["partial"] == pytest.approx(lexical)
+    assert {row["suite"] for row in ran.cases()} == {"retrieval"}
+    assert not (tmp_path / "e").exists()  # nothing embedded, nothing cached
 
 
 # --- 36: the memo slot ----------------------------------------------------------

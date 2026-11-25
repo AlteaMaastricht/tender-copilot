@@ -11,3 +11,5 @@ snapshot.prev/
 snapshot_report.json
 # Embedding model weights (MODEL_CACHE_DIR, SD2).
 models/
+# Embedding cache for the snapshot index (EMBED_CACHE_DIR, search S4).
+embeddings/

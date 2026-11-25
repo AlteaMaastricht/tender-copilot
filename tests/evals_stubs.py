@@ -408,6 +408,7 @@ def run(
     *,
     provider: FakeProvider | None = None,
     targets: Targets | None = STUBS,
+    embedder_loader: Any = None,
     **changes: Any,
 ) -> Ran:
     """One eval run on the fixture snapshot with the fake provider."""
@@ -423,6 +424,7 @@ def run(
         git=lambda: (COMMIT, False),
         now=lambda: NOW,
         out=out.append,
+        **({} if embedder_loader is None else {"embedder_loader": embedder_loader}),
     )
     return Ran(code, provider, out, config.results_dir)
 

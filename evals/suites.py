@@ -29,7 +29,7 @@ from evals.metrics import (
     TenderKnockouts,
 )
 from evals.snapshot import Snapshot, SnapshotTender, as_of_date, ground_truth, load_tender
-from evals.targets import SEARCH_MODES, WAITING_FOR, StepEnv, Targets
+from evals.targets import WAITING_FOR, StepEnv, Targets
 from ingest.parsing import start_of_day
 from llm.client import CallContext, Gateway
 from llm.prompts import PromptRef
@@ -75,13 +75,23 @@ def predicted_facts(output: ExtractionOutput) -> ExtractionFacts:
     )
 
 
+def retrieval_mode(result: SuiteResult) -> str | None:
+    """The mode the retrieval score comes from: hybrid when reported, else lexical (SD7)."""
+    metrics_ = result.metrics or {}
+    for mode in ("hybrid", "lexical"):
+        if mode in metrics_:
+            return mode
+    return None
+
+
 def suite_score(name: str, result: SuiteResult) -> float | None:
     """The one number a suite contributes to the composite. None unless the suite is ok."""
     if result.status != "ok":
         return None
     values = result.metrics
     if name == "retrieval":
-        return values["hybrid"]["hit_at_5"]["value"]
+        mode = retrieval_mode(result)
+        return None if mode is None else values[mode]["hit_at_5"]["value"]
     if name == "screening":
         return values["f2"]
     if name == "extraction":
@@ -281,9 +291,10 @@ class Runner:
         if blocked := self._not_built(["search"]):
             return blocked
         assert self.targets.search is not None
-        ranks: dict[str, list[int | None]] = {mode: [] for mode in SEARCH_MODES}
-        by_language: dict[str, dict[str, list[int | None]]] = {mode: {} for mode in SEARCH_MODES}
-        latency: dict[str, list[float]] = {mode: [] for mode in SEARCH_MODES}
+        modes = self.targets.search_modes
+        ranks: dict[str, list[int | None]] = {mode: [] for mode in modes}
+        by_language: dict[str, dict[str, list[int | None]]] = {mode: {} for mode in modes}
+        latency: dict[str, list[float]] = {mode: [] for mode in modes}
         count = 0
         for question in self._cases(file.rows):
             count += 1
@@ -291,7 +302,7 @@ class Runner:
             answers: dict[str, set[int]] = {}
             for answer in question.answers:
                 answers.setdefault(answer.doc_key, set()).update(answer.pages)
-            for mode in SEARCH_MODES:
+            for mode in modes:
                 rank, error = None, None
                 started = self._clock()
                 try:
@@ -323,7 +334,7 @@ class Runner:
                 },
                 "latency_ms": metrics.p50_p95(latency[mode]),
             }
-            for mode in SEARCH_MODES
+            for mode in modes
         }
         return SuiteResult(self._status(), count, values)
 

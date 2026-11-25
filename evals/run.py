@@ -38,13 +38,15 @@ from evals.report import (
     write_cases,
 )
 from evals.snapshot import Snapshot, SnapshotError, load_tender, open_snapshot
-from evals.suites import SUITE_ORDER, Runner, SuiteResult, suite_score
+from evals.suites import SUITE_ORDER, Runner, SuiteResult, retrieval_mode, suite_score
 from evals.targets import Targets, default_targets
 from llm.client import Gateway
 from llm.log import CallLog, JsonlCallLog
 from llm.prices import PRICES, ModelPrice
 from llm.prompts import PROMPTS_DIR, PromptError, PromptRef
 from pipeline.prompt_specs import prompt_refs
+from rag.embed import DEFAULT_MODEL as DEFAULT_EMBEDDING_MODEL
+from rag.embed import MODELS, Embedder, EmbeddingUnavailable, load_embedder
 
 ROOT = Path(__file__).resolve().parent.parent
 EXIT_OK, EXIT_USAGE, EXIT_COST_CAP = 0, 2, 3
@@ -76,6 +78,8 @@ class RunConfig:
     results_dir: Path = RESULTS_DIR
     weights_path: Path = WEIGHTS_PATH
     memo_dir: Path | None = None  # generated memos are saved only when this is given
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    embed_cache_dir: Path | None = None  # default data/embeddings
 
 
 # --- inputs ---------------------------------------------------------------------
@@ -186,11 +190,13 @@ def run_evals(
     git: Callable[[], tuple[str, bool]] = git_state,
     now: Callable[[], datetime] = datetime.now,
     out: Callable[[str], None] = print,
+    embedder_loader: Callable[[str], Embedder] = load_embedder,
 ) -> int:
     try:
         return _run(
             config,
-            targets=default_targets() if targets is None else targets,
+            targets=targets,
+            embedder_loader=embedder_loader,
             gateway_factory=gateway_factory,
             sink=sink,
             prices=prices,
@@ -207,7 +213,8 @@ def run_evals(
 def _run(
     config: RunConfig,
     *,
-    targets: Targets,
+    targets: Targets | None,
+    embedder_loader: Callable[[str], Embedder],
     gateway_factory: Callable[[CallLog], Gateway],
     sink: CallLog | None,
     prices: Mapping[str, ModelPrice],
@@ -221,6 +228,10 @@ def _run(
     if not config.dry_run and config.max_cost_usd is None:
         raise UsageError("a live run needs --max-cost-usd; use --dry-run for an estimate")
     check_models(config, prices)
+    if config.embedding_model not in MODELS:
+        raise UsageError(
+            f"unknown embedding model {config.embedding_model!r}; known: {', '.join(MODELS)}"
+        )
     prompts = resolve_prompts(config.prompt_overrides, prompts_dir)
     weights, minimum_recall = load_weights(config.weights_path)
     snapshot = open_snapshot(config.snapshot_dir)
@@ -243,6 +254,17 @@ def _run(
         out("dry run: no model is called and no results file is written")
         out(json.dumps(estimate.to_json(), indent=2))
         return EXIT_OK
+
+    retrieval_note: dict[str, Any] = {}
+    if targets is None:
+        embedder = None
+        if "retrieval" in config.suites:
+            try:
+                embedder = embedder_loader(config.embedding_model)  # never downloads
+            except EmbeddingUnavailable as exc:
+                retrieval_note = {"embedding_unavailable": str(exc), "retrieval_mode": "lexical"}
+        targets = default_targets(embedder, snapshot, config.embed_cache_dir)
+    retrieval_note["embedding_model"] = config.embedding_model
 
     started = now()
     run_id = uuid4()
@@ -275,6 +297,11 @@ def _run(
         ),
         "min_knockout_recall": minimum_recall,
     }
+    overall["retrieval_mode"] = (
+        retrieval_mode(results["retrieval"])
+        if "retrieval" in overall["suites_included"] and "retrieval" in results
+        else None
+    )
     entry: dict[str, Any] = {
         "run_id": str(run_id),
         "started_at": started.isoformat(timespec="seconds"),
@@ -294,6 +321,7 @@ def _run(
             "limit": config.limit,
             "min_precision": config.min_precision,
             "as_of_rule": AS_OF_RULE,
+            **retrieval_note,
         },
         "prompt_versions": {name: ref.version for name, ref in sorted(prompts.items())},
         "snapshot": snapshot.summary(),
@@ -376,6 +404,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--memo-dir", type=Path, default=MEMO_DIR, help="where generated memos are saved"
     )
+    parser.add_argument(
+        "--embedding-model",
+        default=DEFAULT_EMBEDDING_MODEL,
+        help="embedder for retrieval; without it the retrieval suite runs lexical only",
+    )
     parser.add_argument("--list-docs", type=int, metavar="PUBLICATION_ID")
     return parser
 
@@ -408,6 +441,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         datasets_dir=args.datasets,
         results_dir=args.results,
         memo_dir=args.memo_dir,
+        embedding_model=args.embedding_model,
     )
     return run_evals(config, sink=None if config.dry_run else JsonlCallLog())
 

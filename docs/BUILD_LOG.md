@@ -146,3 +146,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - KB drafts (doc_type, passages, facts): profile-datalink (profile, 3, 3); financial-turnover (financial, 1, 1); insurance-liability (insurance, 1, 1); certifications (certification, 2, 5); reference-overview (reference, 1, 0); reference-rivierwaarde, -noorderzijl, -zuidhoek, -oosterland, -heldervaart, -lichtnet (reference, 1, 1 each); policy-bid (policy, 3, 0); cv-sanne-de-vries, cv-joris-bakker, cv-femke-jansen, cv-mohamed-el-idrissi, cv-lotte-hendriks (cv, 1, 0 each). 17 files, 22 passages, 16 facts, all seven fact topics.
 - Fix round: the memo pre-fetch leaves out facts from CV passages (plan line updated); a single-value topic declared twice and a non-table fact entry are `KbError`s naming the file.
 - Open for Arthur: review every `kb/` file and remove `draft = true`; no Dutch KB files (COMPANY.md section 10 asks for some); COMPANY.md gives no exact ISO validity dates, turnover years, insurance date or reference contacts; `policy-bid.md` (hourly rates, bid effort) is pre-fetched into the memo input; the profile opens with a summary sentence not in COMPANY.md; the `kb/` layout line in CLAUDE.md. For P8: turnover and insurance facts point to passages outside the pre-fetch, so memo evidence citing their `kb_id` would be dropped by the P8 rule. Low: the non-list `facts` branch has no test.
+
+### P6 pipeline: matching over all knock-outs (25 Nov 2026), PASS after 1 fix round
+- Files: `pipeline/match.py`, `tests/test_match.py`.
+- Tests: 1684 passed, 2 skipped; lint clean. FakeProvider and FakeBackend only; no network, no dependencies, no live model calls.
+- `match_all`: one hand-written loop per knock-out that needs matching, in input order, one shared `CallContext`, `award_notes=[]`; no citation check here (`recommend` does it).
+- Fix round (tests only): the formal knock-out is shown not sent through both backend calls and provider requests; a contact-canary test with the env redactor; all log records share one run ID.
+- Open: nothing.

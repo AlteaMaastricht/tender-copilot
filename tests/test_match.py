@@ -7,11 +7,13 @@ import pytest
 from agent.fakes import FakeBackend
 from llm.providers.base import ToolCall, Usage
 from llm.redact import Redactor
-from pipeline.match import match_requirement
+from pipeline.env import StepEnv
+from pipeline.match import match_all, match_requirement
 from pipeline.memo import compute_fit, decide_recommendation
-from pipeline.schemas import KnockoutCriterion, RequirementMatch
+from pipeline.prompt_specs import MATCH
+from pipeline.schemas import ExtractionOutput, KnockoutCriterion, RequirementMatch
 from tests.fakes import CONTEXT, SONNET, FakeProvider, http_error, make_gateway, reply
-from tests.test_schemas import citation, knockout, match
+from tests.test_schemas import citation, extraction, knockout, match
 
 SEARCH = ToolCall("c1", "search_tender_docs", {"tender_id": 42, "query": "ISO 27001"})
 BAD = ToolCall("bad", "get_tender", {})
@@ -106,3 +108,69 @@ def test_a_stopped_run_makes_the_tender_needs_review(tmp_path, script, reason, c
     )
     assert decision.recommendation == "needs_review"
     assert "knockout_unclear" in decision.reasons
+
+
+def run_all(tmp_path, *script, kinds=("minimum_requirement", "formal", "suitability"), **fields):
+    provider = FakeProvider(*script)
+    gateway, log = make_gateway(tmp_path, provider)
+    env = StepEnv(
+        gateway=gateway,
+        model=SONNET,
+        prompts={"match": MATCH.ref},
+        context=CONTEXT,
+        redactor=fields.pop("redactor", Redactor()),
+    )
+    criteria = [
+        knockout(requirement_id=f"KO-{i + 1:02d}", kind=kind, **fields)
+        for i, kind in enumerate(kinds)
+    ]
+    backend = FakeBackend()
+    out = match_all(
+        ExtractionOutput.model_validate(extraction(knockout_criteria=criteria)),
+        backend=backend,
+        env=env,
+    )
+    return out, provider, backend, log
+
+
+def test_match_all_skips_formal_keeps_order_and_has_no_award_notes(tmp_path):
+    out, provider, backend, _ = run_all(
+        tmp_path,
+        tools(SEARCH),
+        reply(match(requirement_id="X", reasoning="first")),
+        tools(SEARCH),
+        reply(match(requirement_id="Y", reasoning="second")),
+    )
+    # Two loops of two model calls each, one tool call each; the formal one is not sent.
+    assert len(provider.requests) == 4 and len(backend.calls) == 2
+    sent = " ".join(r.messages[0].text for r in provider.requests)
+    assert "KO-01" in sent and "KO-03" in sent and "KO-02" not in sent
+    assert [m.requirement_id for m in out.matches] == ["KO-01", "KO-03"]
+    assert [m.reasoning for m in out.matches] == ["first", "second"]
+    assert out.award_notes == []
+
+
+def test_match_all_one_loop_at_the_step_limit_is_unclear(tmp_path):
+    out, _, backend, _ = run_all(tmp_path, *[tools(SEARCH)] * 6, reply(match(requirement_id="Z")))
+    assert len(backend.calls) == 6
+    first, second = out.matches
+    assert (first.requirement_id, first.status, first.unclear_reason) == (
+        "KO-01",
+        "unclear",
+        "step_limit",
+    )
+    assert (second.requirement_id, second.status) == ("KO-03", "met")
+
+
+def test_match_all_redacts_with_the_env_redactor_and_shares_one_run_id(tmp_path):
+    _, provider, _, log = run_all(
+        tmp_path,
+        reply(match()),
+        reply(match()),
+        redactor=Redactor(["Kanariepiet Jansen"]),
+        text="Contact Kanariepiet Jansen, inkoop@kanariestad.example",
+    )
+    sent = provider.sent_text()
+    assert "Contact" in sent  # the criterion text was sent, with the canaries removed
+    assert "Kanariepiet Jansen" not in sent and "inkoop@kanariestad.example" not in sent
+    assert log.records and {r.run_id for r in log.records} == {CONTEXT.run_id}

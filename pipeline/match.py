@@ -12,8 +12,16 @@ from agent.tools import MATCHING_TOOLS, ToolBackend
 from llm.client import CallContext, Gateway
 from llm.prompts import PromptRef, UntrustedText
 from llm.redact import Redactor
+from pipeline.env import StepEnv
 from pipeline.prompt_specs import MATCH
-from pipeline.schemas import UNMATCHED_KINDS, KnockoutCriterion, RequirementMatch, UnclearReason
+from pipeline.schemas import (
+    UNMATCHED_KINDS,
+    ExtractionOutput,
+    KnockoutCriterion,
+    MatchingOutput,
+    RequirementMatch,
+    UnclearReason,
+)
 
 MATCH_PROMPT = MATCH.ref
 # The message of the RequirementMatch validator for `met` without evidence (decision B8).
@@ -82,3 +90,23 @@ def unclear_match(criterion: KnockoutCriterion, result: LoopResult) -> Requireme
         mitigation="none",
         unclear_reason=reason,
     )
+
+
+def match_all(
+    extraction: ExtractionOutput, *, backend: ToolBackend, env: StepEnv
+) -> MatchingOutput:
+    """One loop per matchable knock-out, in input order. Formal ones are not sent."""
+    matches = [
+        match_requirement(
+            criterion,
+            gateway=env.gateway,
+            backend=backend,
+            model=env.model,
+            redactor=env.redactor,
+            context=env.context,
+            prompt=env.prompts["match"],
+        )
+        for criterion in extraction.knockout_criteria
+        if needs_matching(criterion)
+    ]
+    return MatchingOutput(matches=matches, award_notes=[])

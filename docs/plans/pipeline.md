@@ -58,7 +58,7 @@ Each has a recommendation. The steps are written for the recommendation; a diffe
 | # | Question | Recommendation | Consequence of each option | Step |
 |---|---|---|---|---|
 | PD1 | What is a map unit in extraction: a window of whole pages, or a heading section from `rag/chunk.py` (ARCHITECTURE 2.5 says "section")? | Page windows: consecutive pages of one document up to 12,000 characters, never splitting a page. | **Windows:** extraction does not wait for the chunker, every block is a whole page so citations line up with `document_pages`, and the size matches the dry-run constant (`MAP_SECTION_CHARS`). A requirement table cut at a window edge is still read, in two calls. **Sections:** better topic boundaries, but extraction waits for `search.md`, a section can start mid-page, and a chunker change changes extraction results. Needs a line in `ARCHITECTURE.md` 2.5 either way. | P3 |
-| PD2 | Token budget for key documents, and what "marked `needs_review`" means. | Limit 400,000 characters of key-document text (about 133k tokens). Over it: no model call; code returns an empty `ExtractionOutput` with the warning `token_budget_reached`, the assessment row gets `needs_review = true`, and the memo is built (it becomes `needs_review` by rule 2, confidence `low`). | **Recommended:** the tender still reaches the inbox with a clear reason, cost is bounded (about USD 0.30 of input per tender at the Sonnet price row). **Fail the tender instead:** it never reaches the inbox and retries three times for nothing. **Higher limit:** more tenders read, higher worst-case cost per tender. | P4 |
+| PD2 | Token budget for key documents, and what "marked `needs_review`" means. | Limit 400,000 characters of key-document text (about 133k tokens). Over it: no model call; code returns an empty `ExtractionOutput` with the warning `token_budget_reached`, the assessment row gets `needs_review = true`, and the memo is built (it becomes `needs_review` by rule 2, confidence `low`). **Changed by Arthur (DECISIONS PD2); built as PD2a (decider, pending Arthur review):** read in priority order up to the limit, skip the rest with `token_budget_reached:<ids>`; no empty output. | **Recommended:** the tender still reaches the inbox with a clear reason, cost is bounded (about USD 0.30 of input per tender at the Sonnet price row). **Fail the tender instead:** it never reaches the inbox and retries three times for nothing. **Higher limit:** more tenders read, higher worst-case cost per tender. | P4 |
 | PD3 | A map call fails after its retry (invalid twice, refusal, truncated twice). Fail the tender, or continue? | Continue: record the warning `map_failed:<document_id>:<first>-<last>` and go on. A provider error (network, after the gateway's 3 retries) fails the whole extraction, so the next run retries it. A truncated window is split in two once before it counts as failed. | **Continue:** a memo is still produced; the warning makes confidence `low` and the reader sees which pages were not read; knock-outs on those pages are missed. **Fail:** no memo until a run succeeds, three attempts at most. | P3 |
 | PD4 | Notice-only memo (documents missing): call the model for a summary, or no model call? | No model call. Code writes the summary from the redacted notice title and description; recommendation `needs_review` with `documents_missing`; the reason sentence is the fixed one. | **No call:** cost 0, deterministic, testable with `max_model_calls: 0` in edge cases. Summary is plain notice text, not a judgement. **Call:** a nicer summary, one more call per unreadable tender, and fit scores without a citable source are null anyway. | P10 |
 | PD5 | The draft call (`memo_v1`) fails after its retry. Fail the tender, or build the memo without a draft? | Build it: summary from the notice, the four copilot dimensions unscored, no risks or questions, limitation `draft_not_written`. A provider error fails the step (retried next run). | **Build:** the knock-out table and recommendation still reach the reader; the fit range stays wide, so the result is mostly `needs_review`. **Fail:** nothing in the inbox until a retry works. | P9 |
@@ -225,7 +225,7 @@ DOC_TYPE_ORDER = {"guideline": 0, "requirements": 1, "qa": 2}
 @dataclass(frozen=True, slots=True)
 class Selection:
     read: tuple[DocView, ...]      # in reading order
-    skipped: tuple[int, ...]       # key documents that should be read but cannot be
+    skipped: tuple[int, ...]       # key documents not read: unreadable or over the budget, in priority order
     warnings: tuple[str, ...]
 
 @dataclass(frozen=True, slots=True)
@@ -241,7 +241,9 @@ class MapResult:
     partial: ExtractionPartial | None   # None when the call failed
     warning: str | None
 
-def select_documents(docs: DocsView) -> Selection
+DOC_TYPE_OTHER_RANK = 3            # KEY_DOC_TYPES entries not in DOC_TYPE_ORDER (PD2a)
+
+def select_documents(docs: DocsView, max_chars: int = EXTRACT_MAX_KEY_CHARS) -> Selection
 def key_chars(selection: Selection) -> int
 def windows(selection: Selection, tags: Mapping[int, str], max_chars: int = MAP_WINDOW_CHARS) -> list[Window]
 def map_blocks(window: Window) -> list[UntrustedText]
@@ -251,6 +253,7 @@ def map_window(window: Window, env: StepEnv) -> list[MapResult]
 **Rules.**
 
 - `select_documents`: a document is a key document when its `doc_type` is in `KEY_DOC_TYPES` and (`is_current` or `doc_type == "qa"`). Readable key documents go to `read`, ordered by `DOC_TYPE_ORDER`, then `(published_at or "", document_id)` (qa oldest first, ARCHITECTURE 2.5). Unreadable key documents go to `skipped` with the warning `key_document_unreadable:<document_id>:<extraction_status>`. Superseded guideline and requirements versions are neither read nor skipped. `notice` documents are never read. No guideline among the readable documents adds the warning `no_guideline`.
+- Budget (PD2, PD2a): walk the readable key documents in priority order (guideline, requirements, then qa newest first, i.e. `(published_at or "", document_id)` descending, then other `KEY_DOC_TYPES` by rank 3) with a running total of page-text characters. Read a document while total + its characters <= `max_chars`. At the first that does not fit, it and every later readable document are skipped (strict prefix, whole documents). If the first readable document alone is over `max_chars` it is read alone. Unreadable documents count 0 characters and never stop the walk. Over-budget documents add one warning `token_budget_reached:<id>,<id>,...` in skip order. `read` then keeps the reading order above (qa oldest first).
 - `windows`: walk the pages of each read document in page order; add pages to the current window while the sum of page text lengths stays at or under `max_chars`; a single page longer than `max_chars` is a window on its own. A window never mixes documents. Empty pages are skipped.
 - `map_blocks`: first block label `document`, text `{"document_id": .., "doc_type": .., "tag": ..}` as compact JSON; then one block per page with label `doc:<document_id> page:<page_no>` and the page text unchanged (labels are what `extract_map_v1` describes).
 - `map_window`: `env.gateway.call(task="extraction_map", prompt=env.prompts["extract_map"], data=map_blocks(window), schema=ExtractionPartial, model=env.model, redactor=env.redactor, context=env.context, max_tokens=MAP_MAX_TOKENS)`. No variables (extraction gets no company sections).
@@ -272,6 +275,7 @@ def map_window(window: Window, env: StepEnv) -> list[MapResult]
 - Invalid JSON twice: failed result with warning, no exception.
 - `ProviderError` (non-retryable 400): raised.
 - Privacy: a page holding `Kanariepiet` and `inkoop@kanariestad.example` with the fixture Redactor: neither in `sent_text()`; the page holds `[NAME]` and `[EMAIL]` when sent.
+- Budget (PD2a, small `max_chars`): everything fits, no budget warning; a total exactly equal to `max_chars` is read; the cut stops at the first document that does not fit and also skips a later smaller one; qa priority is newest first while `read` lists qa oldest first; qa without `published_at` order by `document_id`; the first document over the limit is read alone and the rest skipped; an unreadable document between readable ones does not stop the walk and keeps its own warning; exact warning string and `skipped` order; `key_chars(selection) <= max_chars` except in the first-document case.
 
 **Done when.** Tests pass. `evals/budget.py` imports `MAP_WINDOW_CHARS` as its `MAP_SECTION_CHARS` value (same number, one definition).
 
@@ -298,13 +302,12 @@ def needs_review(output: ExtractionOutput) -> bool
 **Rules.**
 
 - `extract`:
-  1. `selection = select_documents(docs)`; `tags = document_tags(docs)`.
+  1. `selection = select_documents(docs, max_chars=EXTRACT_MAX_KEY_CHARS)` (the module constant read at call time); `tags = document_tags(docs)`. Over-budget documents are already cut there (PD2a).
   2. Nothing readable to read: return `empty_output(selection, selection.warnings)`; no model call.
-  3. `key_chars(selection) > EXTRACT_MAX_KEY_CHARS`: return `empty_output(selection, [..., WARN_TOKEN_BUDGET])`, with every read document moved to `documents_skipped`; no model call (PD2).
-  4. Map every window in order (P3).
-  5. Keep the results whose partial is not `None` and not `is_empty`. None left: return `empty_output` with `no_findings` and the map warnings; no reduce call.
-  6. Reduce: `env.gateway.call(task="extraction_reduce", prompt=env.prompts["extract_reduce"], data=reduce_blocks(...), schema=ExtractionOutput, ..., max_tokens=REDUCE_MAX_TOKENS)`. All gateway errors propagate (a failed reduce fails the extraction step; the daily job retries it).
-  7. Return `finish(...)`.
+  3. Map every window in order (P3).
+  4. Keep the results whose partial is not `None` and not `is_empty`. None left: return `empty_output` with `no_findings` and the map warnings; no reduce call.
+  5. Reduce: `env.gateway.call(task="extraction_reduce", prompt=env.prompts["extract_reduce"], data=reduce_blocks(...), schema=ExtractionOutput, ..., max_tokens=REDUCE_MAX_TOKENS)`. All gateway errors propagate (a failed reduce fails the extraction step; the daily job retries it).
+  6. Return `finish(...)`.
 - `is_empty`: every list empty, `framework` and `award_basis` null, every key date null and `qa_publications` empty.
 - `reduce_blocks`: first block label `documents`, text: JSON list of `{"document_id", "doc_type", "published", "tag"}` for `selection.read`. Then one block per non-empty partial, in map order, label `partial doc:<document_id> pages:<first>-<last>`, text `partial.model_dump_json(exclude_none=False)` with every `verified` field removed (dump, then delete the key recursively) so the reduce model sees no flags.
 - `finish` (code owns these fields, ARCHITECTURE 5.2):
@@ -313,7 +316,7 @@ def needs_review(output: ExtractionOutput) -> bool
   3. Every naive `datetime` in `key_dates` gets `tzinfo=AMSTERDAM` (the prompt asks for local time without an offset). An aware one is converted to Amsterdam.
   4. Warnings = model warnings + `selection.warnings` + every map warning + `no_time:<field>` for each `KeyDateTime` whose local time is 00:00, de-duplicated, order kept.
   5. Citations: `verify_citations(output, pages, redactor)`, then set `verified = False` on every citation whose triple is not among the citations of the kept partials (the reduce step may only copy, DECISIONS "Citations"). Use `llm.verified.map_models` with `set_verified`.
-- `needs_review(output)`: `WARN_TOKEN_BUDGET in output.warnings`. The daily job writes it to `assessments.needs_review`.
+- `needs_review(output)`: any warning equal to `WARN_TOKEN_BUDGET` or starting with `WARN_TOKEN_BUDGET + ":"` (PD2a). The daily job writes it to `assessments.needs_review`.
 
 **Plugs into.** `evals/targets.py` `extract=extract` (P12): the extraction and knock-out suites run. Daily job step 6.
 
@@ -322,7 +325,7 @@ def needs_review(output: ExtractionOutput) -> bool
 - Full run on a synthetic two-document tender with a scripted provider: two map replies, one reduce reply. Assert call order and stages; `documents_read` overwritten even when the model returned `[999]`; IDs renumbered from a model's `KO-07, KO-02` to `KO-01, KO-02`.
 - Reduce input: block labels; the `documents` JSON; a partial with `verified: true` arrives without any `verified` key; empty partials are not sent.
 - All partials empty: no reduce call (the provider script holds only map replies); output has `no_findings`.
-- Over the character limit: zero model calls, `token_budget_reached`, `needs_review` true, all key documents in `documents_skipped`.
+- Over the limit (constant monkeypatched small, PD2a): map calls only for read documents, reduce runs, `documents_skipped` = over-budget IDs, warning `token_budget_reached:<ids>`, `needs_review` true.
 - Only scanned key documents: zero calls; warning `key_document_unreadable:...`.
 - A reduce citation that copies a partial's quote exactly and is on the page: `verified True`. A reduce citation with a quote that is on the page but in no partial: `verified False`. A partial citation whose quote is not on the page: `verified False`.
 - Dates: `2027-03-12T12:00:00` naive becomes 12:00 Amsterdam; `T00:00:00` adds `no_time:submission_deadline`; an aware UTC value is converted.
@@ -639,7 +642,7 @@ def build_memo(inputs: MemoInputs, *, kb: KbSource, env: StepEnv) -> MemoResult
 - Confidence: one test per `low` trigger, one `high` case, one `medium` case; the 25% boundary (1 of 4 unverified → low; 1 of 5 → not low on that ground).
 - Human scores given for all three: `fit.total` not `None`; recommendation from the band.
 - Privacy: the contact canary on a page and in `notice_description` never in `sent_text()`; `HumanScores.rationale` text never in `sent_text()`.
-- Extraction warning `token_budget_reached` with an empty extraction: memo `needs_review` (`no_knockouts_found`), limitation `extraction_warning:token_budget_reached`, confidence `low`.
+- Extraction with knock-outs and warning `token_budget_reached:9003,9002` (PD2a): limitation `extraction_warning:token_budget_reached:9003,9002`, confidence `low`, recommendation from the rules (not forced).
 
 **Done when.** Tests pass.
 
@@ -906,7 +909,7 @@ def main(argv: Sequence[str] | None = None) -> int
 | B9 | Citation union built by code. | P9 `collect_citations` |
 | B12 | Documents missing, including scanned-only and notice-copy-only tenders. | P0 `documents_missing` |
 | 2.5 | Nota van Inlichtingen read oldest first and allowed to override. | P3 order; reduce prompt handles overrides |
-| 2.5 | Over the token budget: never truncate silently. | P4, PD2 |
+| 2.5 | Over the token budget: never truncate silently. | P3 (cut), P4, PD2, PD2a |
 | 2.2 | Failure retries from the failed step, three attempts at most. | P13, P14 |
 | 2.2 | Budget cap stops Stage 2. | P14, PD10 |
 | Q12 open | No silent default cap. | PD10 |

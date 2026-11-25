@@ -27,6 +27,7 @@ from llm.log import CallLog, LlmCallRecord
 from llm.prices import PRICES, ModelPrice
 from llm.prompts import PromptRef, schema_json
 from llm.providers.base import Usage
+from pipeline.extract import MAP_WINDOW_CHARS
 from pipeline.filter import apply_hard_filter
 from pipeline.inputs import KEY_DOC_TYPES, READABLE
 from pipeline.prompt_specs import ALL, PromptSpec, company_sections
@@ -60,7 +61,7 @@ CHARS_PER_TOKEN = 3  # conservative for Dutch text; no tokenizer dependency
 GATEWAY_BLOCK_CHARS = 1_500  # the data rule and schema instructions around every prompt
 SCREEN_NOTICE_ALLOWANCE_CHARS = 2_000  # description and CPV labels, not parsed yet
 SCREEN_OUTPUT_TOKENS = 300
-MAP_SECTION_CHARS = 12_000  # until rag/chunk.py gives real sections
+MAP_SECTION_CHARS = MAP_WINDOW_CHARS  # one definition, in pipeline/extract.py (PD1)
 MAP_OUTPUT_TOKENS = 1_500
 REDUCE_OUTPUT_TOKENS = 3_000
 DEFAULT_KNOCKOUTS = 10  # per tender without knock-out labels

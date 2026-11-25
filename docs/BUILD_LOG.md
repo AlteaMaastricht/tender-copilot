@@ -59,3 +59,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Snapshot `v1-manual-2026-11-25`: 20 tenders, 403 documents, 4,158 pages; 49 requests, no failures, 801 s. Details in DECISIONS.md.
 - Opened with `open_snapshot`; all 20 tenders load with `load_tender`. Nothing under `data/` shows in `git status`.
 - Open: `make evals` dry run on the snapshot (plan section 7) not yet run.
+
+### S0 search: embedders (25 Nov 2026), PASS
+- Files: `rag/embed.py`, `tests/test_embed.py`, `pyproject.toml`, `uv.lock`, `data/.gitignore`, `docs/DECISIONS.md`.
+- Tests: 1513 passed, 1 skipped (`model` test: embed extra not installed); lint clean.
+- Dependencies (approved): snowballstemmer 3.1.1, numpy 2.5.4 (main); sentence-transformers 6.2.0, torch 2.14.1 (CPU index), transformers 5.22.0, huggingface-hub 2.4.0 (extra `embed`); lock 45 → 77 packages.
+- Network: one Hugging Face metadata call to read the commit hash, one download of BAAI/bge-m3 at revision `5617a9f61b028005a4858fdac845db406aefb181` (about 2.1 GB, `data/models/`, git-ignored). No e5 download.
+- Open: torch 2.14.1 has no wheel for Intel macOS 12, so the extra does not install on this Mac and the real-model path has never run (`pytest -m model` on Apple silicon or the Linux VM). Low: a half-finished download folder counts as cached and would fail with an error that is not `EmbeddingUnavailable` (`rag/embed.py:157`).

@@ -9,3 +9,5 @@ eval_memos/
 snapshot.tmp/
 snapshot.prev/
 snapshot_report.json
+# Embedding model weights (MODEL_CACHE_DIR, SD2).
+models/

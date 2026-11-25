@@ -139,8 +139,18 @@ Rule applied: new dependencies need Arthur's approval; releases must be at least
 | uv | 0.13.6 | Approved (tool) | Creates `.venv` from `uv.lock`. Installed on Arthur's Mac and in CI. |
 | anthropic | 2.3.0 | Approved | Anthropic provider SDK for the LLM gateway, imported only in `llm/providers/anthropic.py`. Uploaded 23 Oct 2026; newest release before the lock cutoff. Sends API version `2026-10-21`. Approved 14 Nov 2026. |
 | mistralai | 3.6.0 | Approved | Mistral provider SDK for the LLM gateway, imported only in `llm/providers/mistral.py`. Uploaded 28 Oct 2026; newest release before the lock cutoff. Approved 14 Nov 2026. |
+| snowballstemmer | 3.1.1 | Approved | Dutch and English stemming for the lexical ranker (SD1). Main dependency. Approved 25 Nov 2026. |
+| numpy | 2.5.4 | Approved | Vectors in the ranker and embedders. Main dependency. Approved 25 Nov 2026. |
+| sentence-transformers | 6.2.0 | Approved (extra `embed`) | Runs BGE-M3 locally (SD2, SD3). Uploaded 21 Oct 2026. Approved 25 Nov 2026. |
+| torch | 2.14.1 | Approved (extra `embed`) | Runtime for the models, from the PyTorch CPU index (`[tool.uv.sources]`; `2.14.1+cpu` on Linux and Windows, `2.14.1` on macOS). Approved 25 Nov 2026. |
+| transformers | 5.22.0 | Approved (extra `embed`) | Pulled in by sentence-transformers; pinned in the extra. Approved 25 Nov 2026. |
+| huggingface-hub | 2.4.0 | Approved (extra `embed`) | Model download at a pinned revision. Approved 25 Nov 2026. |
 
 The two SDKs added 13 transitive packages to `uv.lock` (14 Nov 2026), all uploaded before the 30 October 2026 cutoff.
+
+Search plan S0 (25 Nov 2026): the `embed` extra and the two main dependencies resolved as approved, with no version changed. `uv.lock` gained 32 package entries (77 instead of 45) (numpy 2.5.4, snowballstemmer 3.1.1, sentence-transformers 6.2.0, torch 2.14.1 and 2.14.1+cpu, transformers 5.22.0, huggingface-hub 2.4.0, tokenizers 0.23.3, safetensors 0.8.0, scikit-learn 1.9.1, scipy 1.18.1, sympy 1.14.0, networkx 3.7, jinja2 3.1.6, fsspec 2026.9.0, filelock 4.2.4, hf-xet 1.7.1, regex 2026.9.29, tqdm 4.70.1, typer 0.27.3, rich 15.0.0 and others, all transitive) and one line changed (`provides-extras`). The macOS wheel of torch 2.14.1 exists only for Apple silicon with macOS 14 or newer, so `uv sync --extra embed` fails on an Intel Mac with macOS 12; the real model runs on the worker VM or an Apple-silicon machine.
+
+Model weights: `BAAI/bge-m3` downloaded once on 25 Nov 2026 into `data/models/` (git-ignored, about 2.1 GB, ONNX copy, images and the colbert and sparse heads left out), revision `5617a9f61b028005a4858fdac845db406aefb181`, pinned in `rag/embed.py`. `intfloat/multilingual-e5-large` has a `ModelSpec` with no revision; it is pinned when it is downloaded for SD4.
 
 Lock file: `uv.lock` is approved and generated. Commit it with the skeleton, not separately. The Dockerfile still installs with pip and does not use the lock yet.
 
@@ -237,6 +247,8 @@ Open:
 - Mistral model IDs and prices are unconfirmed (Q4, Phase 3). Read on 14 Nov 2026: Mistral Large 4 at USD 0.50 in and 1.50 out; Mistral Small 4 at 0.15 and 0.60, order not labelled.
 - Q15 (best-effort name redaction) is still Proposed; the gateway follows it.
 - Gateway prompt blocks live in `prompts/gateway_*_v1.md`. Their version is not logged per call; only the task prompt's is.
+
+Live gateway path confirmed (25 Nov 2026, Arthur): `scripts/smoke_llm.py` with `claude-haiku-5-5`, status `ok`, 563 input and 68 output tokens, USD 0.000090; redaction verified before send.
 
 ---
 

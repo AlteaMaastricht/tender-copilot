@@ -103,3 +103,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Decider SD7 (pending Arthur review): the composite's retrieval value is hybrid hit@5, else lexical hit@5; `overall.retrieval_mode` records which; compare composites only at the same mode. EVALS.md 1, 2, 4.3, 4.7 and plan S4 updated.
 - Sample `search_tender_docs` on 410334 (lexical, 186 chunks, "gunningscriteria en weging", top 3): doc 107 qa sheet 1 p.1; doc 105 guideline "1. ALGEMEEN > 1.3.2 De gewenste situatie" p.10; doc 107 qa sheet 1 p.1. Q&A sheet rows dominate and no award-criteria section ranks first: a tuning signal for the retrieval eval.
 - Open: the embedding index is added later on Linux (Docker or the deployment VM); KB chunks wait for `FileKb` (pipeline P5); `docs/ARCHITECTURE.md` section 7 still says retrieval is "hybrid versus vector-only" (for Arthur to align with the SD2 amendment and SD7). Low: the unknown-model test does not run in dry-run mode.
+
+### S5 search: snapshot tool backend (25 Nov 2026), PASS after 1 fix round
+- Files: `agent/snapshot_backend.py`, `tests/test_snapshot_backend.py`.
+- Tests: 1598 passed, 2 skipped (`model` test; KB contract placeholder until P5); lint clean. No network, no dependencies, no model calls.
+- Built only what Arthur approved: `SnapshotToolBackend` with `get_tender` (PD7: notice plus TenderNed deadline via `deadline_truth`, `deadline_source` "TenderNed API", B8 keys, no contacts), `search_tender_docs` (Searcher, mode `lexical` without an embedder) and `read_document_pages` (B8 shape, `label` null; other tenders' and notice documents refused). KB tools return a ToolError until `FileKb` (P5).
+- Fix round: B8 page shape; exact deadline with offset; a test that page text loses both contact canaries through the gateway `Redactor` (page text is redacted in the gateway, ARCHITECTURE.md 2.8).
+- Sample `get_tender` keys for 410334: buyer_name, cpv_codes, currency, deadline_at, deadline_has_time, deadline_source, estimated_value, lots, main_nature, procedure_type, tender_id, title; no contact keys.
+- Open: KB tools and `FileKb` (P5); the match, chat and memo eval targets stay `not_built` (queue entry 3, after P5, P6, P9, P11); the knock-out suite test with the real `match`; when wiring targets, the caller must build `Redactor(tender.contact_names, organisations=[buyer])`.

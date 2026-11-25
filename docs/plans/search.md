@@ -188,6 +188,8 @@ K1 = 1.2
 B = 0.75
 TOKEN = re.compile(r"\d+(?:[.,]\d+)+|[^\W_]+", re.UNICODE)   # keeps "4.2" and "1.000.000" whole
 
+STOP_WORDS: frozenset[str]   # Dutch + English function words only (SD6)
+
 def terms(text: str, language: str | None) -> list[str]
 def query_terms(query: str) -> list[str]
 class Bm25:
@@ -195,9 +197,9 @@ class Bm25:
     def scores(self, query: Sequence[str]) -> list[float]
 ```
 
-**Rules.** `terms`: NFKC, case-folded tokens; stop words from `ingest/language.py` (`NL_WORDS`, `EN_WORDS`) removed; each remaining token gives itself and its Snowball stem in the document's language (`dutch` for `nl`, `english` for `en`, none otherwise). `query_terms`: each token gives itself, its Dutch stem and its English stem (the query language is not known; a Dutch or English question must both hit Dutch documents). Clause numbers and amounts are never stemmed or split. BM25 standard formula with `K1`, `B`, IDF `ln(1 + (N - n + 0.5)/(n + 0.5))`.
+**Rules.** `terms`: NFKC, case-folded tokens; `STOP_WORDS` (function words only, no tender words; owned by this module, not D6's detection lists, SD6) removed from documents and queries; each remaining token gives the deduplicated set of itself and its Snowball stem(s): `dutch` for `nl`, `english` for `en`, both for unknown language (`None`), none for `other`. `query_terms`: each token gives itself, its Dutch stem and its English stem (the query language is not known; a Dutch or English question must both hit Dutch documents). Clause numbers and amounts are never stemmed or split. BM25 standard formula with `K1`, `B`, IDF `ln(1 + (N - n + 0.5)/(n + 0.5))`.
 
-**Tests** (`tests/test_lexical.py`): `terms("Gunningscriteria en wegingen", "nl")` contains `gunningscriteria` and its stem, not `en`; `"artikel 4.2"` keeps `4.2`; `EUR 1.000.000` keeps `1.000.000`; a query "gunningscriterium" matches a document with "gunningscriteria" through the stem; BM25 ranks the document with the rare term first; a document repeating a term 50 times does not beat a short exact one by more than the saturation allows (check `K1` effect); empty query → all zeros.
+**Tests** (`tests/test_lexical.py`): `terms("Gunningscriteria en wegingen", "nl")` contains `gunningscriteria` and its stem, not `en`; `"artikel 4.2"` keeps `4.2`; `EUR 1.000.000` keeps `1.000.000`; a query "eisen" matches a document with "eis", and "weging" matches "Gunningscriteria en wegingen" (language `nl` and `None`) through the Dutch stem; `terms(x, None)` has both stems, `terms(x, "other")` none; `STOP_WORDS` has no tender words; BM25 ranks the document with the rare term first; a document repeating a term 50 times does not beat a short exact one by more than the saturation allows (check `K1` effect); empty query → all zeros.
 
 **Done when.** Tests pass.
 
@@ -394,6 +396,7 @@ class DbKb:                                # implements KbSource over company_kb
 | 2.10 | Superseded versions must stay for audit but not be searched; every qa version is searched. | S1 (not chunked), S6 query filter |
 | 3 | Approximate index with a filter can return fewer than k rows. | No HNSW; exact scan per tender (rule 1) |
 | B5 | A quote across a page break fails the check. | S1 keeps page joins at line ends; documented false negatives |
+| Irregular plurals | Snowball leaves criterium/criteria (and gunningscriterium/gunningscriteria) unchanged. | Known gap of lexical-only v1 (SD2 amendment); the BGE-M3 path covers it when embeddings are added (SD6, decider, pending Arthur review) |
 | Tool limit | A result over 20,000 characters is an error. | S3 `fit_budget` |
 | Clause queries | "artikel 4.2" must hit exactly. | S2 tokeniser keeps `4.2`; S3 hybrid test |
 | Cross-language | An English question over Dutch documents. | BGE-M3 is multilingual; S2 stems the query in both languages |

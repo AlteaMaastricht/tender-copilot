@@ -81,3 +81,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Fix round 1: the page-split property test now ties each part to the page edges and rejects empty parts; two mutations (blank lines dropped at page edges, first line of later pages dropped) now fail it.
 - Decider (from a concurrent second build session, accepted by Arthur): rule 2 needs a letter after the clause number, and page-number lines ("12 van 40", "3 / 40") are never headings; a page of only running lines adds one empty part.
 - Open: nothing for S1.
+
+### S2 search: lexical ranker (25 Nov 2026), PASS after 2 fix rounds
+- Files: `rag/lexical.py`, `tests/test_lexical.py`, `docs/plans/search.md`, `docs/plans/documents.md`, `docs/DECISIONS.md`.
+- Tests: 1554 passed, 1 skipped (`model` test, SD2 amendment); lint clean. No network, no new dependency (snowballstemmer 3.1.1 from S0), no model calls.
+- Decider SD6 (pending Arthur review): the module owns `STOP_WORDS` (Dutch and English function words only) instead of D6's `NL_WORDS`/`EN_WORDS`, which are not built and include tender words; documents with unknown language (all 403 snapshot documents today) get both stems; stem test uses eisen/eis and weging/wegingen.
+- Fix rounds: removed cross-language content words from `STOP_WORDS` (die, van, met, door, hem, hoe, as, been, over, op, er, al, are, tot, at, these, have) and "it", so "IT" in Dutch IT tenders is kept; tests guard all of them.
+- Open (low): "a" and "i" are stop words, so lot and annex letters ("perceel A", "bijlage I") are not matched lexically; "no" drops the abbreviation "No."; criterium/criteria are not joined by Snowball (known gap of lexical-only search). For Arthur's SD6 review.

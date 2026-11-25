@@ -559,7 +559,7 @@ MIN_HITS = 20
 def detect_language(pages: Sequence[ExtractedPage]) -> Literal["nl", "en", "other"] | None
 ```
 
-**Rules.** Lower-case word tokens from the first `SAMPLE_CHARS` characters of all pages together. `nl` when Dutch hits ≥ `MIN_HITS` and ≥ 2 × English hits; `en` the other way round; `other` when hits exist but neither wins; `None` for scanned, unsupported or empty documents. Word lists exclude words that are the same in both languages (`in`, `is`, `op`...). Used for `documents.language`, the FTS configuration in `search.md`, and the snapshot.
+**Rules.** Lower-case word tokens from the first `SAMPLE_CHARS` characters of all pages together. `nl` when Dutch hits ≥ `MIN_HITS` and ≥ 2 × English hits; `en` the other way round; `other` when hits exist but neither wins; `None` for scanned, unsupported or empty documents. Word lists exclude words that are the same in both languages (`in`, `is`, `op`...). Used for `documents.language`, the FTS configuration in `search.md`, and the snapshot. These lists are language markers only; the lexical ranker has its own stop words (search.md S2, SD6).
 
 **Tests.** A Dutch paragraph → `nl`; an English one → `en`; a 50/50 bilingual page → `other`; a page of numbers and a price table → `None` when below `MIN_HITS`; German text → `other`.
 

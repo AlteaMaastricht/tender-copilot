@@ -13,7 +13,7 @@ Record in DECISIONS.md as "Pipeline decisions (25 Nov 2026)" (Arthur's answers):
 - PD6 changed: kb/ with TOML front matter as recommended; the builder drafts the KB files from docs/COMPANY.md only, each marked draft = true, for Arthur's review.
 - S0 made one Hugging Face metadata call beyond the approved download, to read the commit hash for the pin; accepted after the fact.
 
-## 2. S1-S5: search, lexical-only for now — running
+## 2. S1-S5: search, lexical-only for now — done (c822d75, 53ca387, f6e34a3, ab44f47, e26a59d)
 Plan: docs/plans/search.md, steps S1-S5.
 Approvals:
 - S1 imports DocView, DocsView and is_readable from pipeline/inputs.py (no local copies) and fixes the four reviewer findings: MAX_CHARS carry-over, dropped blank lines (chunks stay exact page text), a page-split property test that catches it, long sheet rows split under 2,000 characters.

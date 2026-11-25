@@ -134,6 +134,10 @@ def test_tender_facts_from_notice_on_fixture_9001():
     facts = tender_facts_from_notice(tender.notice, tender.tenderned, "tenderned")
     assert facts.buyer_name == tender.notice.buyer_name and facts.title == tender.notice.title
     assert facts.tenderned_id == "9001"
+    day = tender.notice.publication_date or tender.notice.issue_date
+    assert day is not None and facts.published_at == datetime(
+        day.year, day.month, day.day, tzinfo=AMSTERDAM
+    )
     assert facts.tenderned_url == tenderned_url("9001")
     assert facts.eu_procedure is True and facts.documents_access == "tenderned"
     assert "tenderned_detail" not in facts.model_dump()
@@ -222,3 +226,11 @@ def test_draft_blocks_labels_content_and_privacy():
 def test_deadline_is_null_when_unknown():
     facts = json.loads(blocks_for(None)[0].text)
     assert facts["deadline_at"] is None and facts["deadline_has_time"] is None
+
+
+def test_lot_values_are_numbers_like_the_tender_facts():
+    inputs, ext = make_inputs(closing=None)
+    prefetch = Prefetch(UntrustedText("company_kb", "{}"), (), 0)
+    blocks = draft_blocks(inputs, ext, [], flatten_award(ext.award_criteria), prefetch)
+    lot = json.loads(blocks[1].text)["lots"][0]
+    assert lot["estimated_value_eur"] == 750000.5 and lot["ceiling_value_eur"] is None

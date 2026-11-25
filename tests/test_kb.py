@@ -193,3 +193,25 @@ def test_cv_passages_are_not_prefetched_from_the_drafted_kb() -> None:
     assert result.dropped == 0 and result.passages
     assert all(p.doc_type != "cv" for p in result.passages)
     assert "Sanne de Vries" not in result.block.text
+
+
+def test_fact_keys_hold_a_financial_fact_and_no_cv_fact(tmp_path: Path) -> None:
+    write(
+        tmp_path, "cv-x.md", doc("cv-x", "cv", facts=fact("headcount", "Jan V", "1"), body="Jan V")
+    )
+    write(
+        tmp_path,
+        "fin.md",
+        doc("fin", "financial", facts=fact("turnover", "EUR 6M", "6"), body="EUR 6M turnover"),
+    )
+    write(tmp_path, "p.md", doc("p", body="Profile text."))
+    kb = load_kb(tmp_path)
+    result = prefetch_kb(kb)
+    fin_id = kb.facts(["turnover"])["turnover"]["kb_id"]
+    cv_id = kb.facts(["headcount"])["headcount"]["kb_id"]
+    assert result.fact_keys == {(fin_id, "fin")}
+    assert (cv_id, "cv-x") not in result.evidence_keys()
+    # The financial passage is not a memo passage type, so only its fact makes it citable.
+    assert [p.doc_slug for p in result.passages] == ["p"]
+    passage_keys = {(p.kb_id, p.doc_slug) for p in result.passages}
+    assert result.evidence_keys() == passage_keys | result.fact_keys

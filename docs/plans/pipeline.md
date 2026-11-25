@@ -392,6 +392,8 @@ Body text in Markdown. Sections start with "## ".
       block: UntrustedText          # label "company_kb"
       passages: tuple[KbPassage, ...]
       dropped: int                  # passages left out by the size cap
+      fact_keys: frozenset[tuple[int, str]] = frozenset()   # (kb_id, doc_slug) of facts in the block, CV facts excluded (PD13a)
+      def evidence_keys(self) -> frozenset[tuple[int, str]]  # passages plus fact_keys
 
   def prefetch_kb(kb: KbSource) -> Prefetch
   ```
@@ -400,7 +402,7 @@ Body text in Markdown. Sections start with "## ".
 
 - Loader: files sorted by name; front matter between the first two `+++` lines, parsed with `tomllib`; `doc_slug` must equal the file stem; `doc_type` from the list; body split into passages on lines starting with `## ` (the text before the first heading is passage 0); `kb_id` = position in the sorted list of all passages, starting at 1. Every fact's `quote` must occur verbatim in exactly one passage of its file (`KbError` otherwise); the fact gets that passage's `kb_id` and `text`. `facts(topics)` returns, per topic, one fact dict `{"value", "kb_id", "doc_slug", "text"}`, or a list of them for `certifications` and `references` (the shape `agent/fakes.FakeBackend` returns). A topic with no fact is absent from the dict.
 - Names of fictional staff appear in CV files (`COMPANY.md` section 7). CV passages are never pre-fetched for the memo. Matching and chat reach them only through `search_company_kb`.
-- `prefetch_kb`: passages of `MEMO_KB_DOC_TYPES` in that type order, then `doc_slug`, then `chunk_index`; add while the running length of `text` stays within `MEMO_KB_MAX_CHARS`; count the rest as `dropped`. Block text: compact JSON `{"passages": [{"kb_id", "doc_slug", "doc_type", "text"}], "facts": kb.facts(FACT_TOPICS)}`, leaving out any fact whose passage is a `cv` passage (P5 review, 25 Nov 2026), so no CV text reaches the memo block.
+- `prefetch_kb`: passages of `MEMO_KB_DOC_TYPES` in that type order, then `doc_slug`, then `chunk_index`; add while the running length of `text` stays within `MEMO_KB_MAX_CHARS`; count the rest as `dropped`. Block text: compact JSON `{"passages": [{"kb_id", "doc_slug", "doc_type", "text"}], "facts": kb.facts(FACT_TOPICS)}`, leaving out any fact whose passage is a `cv` passage (P5 review, 25 Nov 2026), so no CV text reaches the memo block. `fact_keys` holds `(kb_id, doc_slug)` of every fact entry kept in the block (PD13a).
 
 **Plugs into.** P7 (memo input), P12 (eval: `data/snapshot/kb/` via `load_kb`), `search.md` (embeds the same passages; must keep `kb_id` assignment or replace it with `company_kb.id` and say so).
 
@@ -413,6 +415,7 @@ Body text in Markdown. Sections start with "## ".
 - `kb_version` changes when one byte of one file changes, and not when files are listed in another order.
 - `prefetch_kb`: no CV passage; type order; cap: with a 10-character cap only whole passages fit and `dropped` counts the rest; block label `company_kb`.
 - The `FakeBackend` facts shape and `FileKb.facts` shape are equal for the same topics (compare keys and types).
+- `prefetch_kb.fact_keys` includes a non-memo-type fact passage (e.g. financial) and no CV fact; `evidence_keys()` = passage keys plus `fact_keys` (PD13a).
 
 **Done when.** Tests pass. No KB content is committed in this step (PD6: Arthur writes `kb/`).
 
@@ -526,7 +529,7 @@ def allowed_citations(extraction: ExtractionOutput, rows: Sequence[KnockoutRow],
 def call_draft(blocks: Sequence[UntrustedText], env: StepEnv) -> MemoDraft
 def check_draft(draft: MemoDraft, *, allowed: set[tuple[int, int, str]], award: Sequence[AwardItem],
                 lots: Sequence[LotScope], rows: Sequence[KnockoutRow], prefetch: Prefetch) -> CheckedDraft
-def draft_fallback(inputs: MemoInputs, award: Sequence[AwardItem]) -> CheckedDraft
+def draft_fallback(inputs: MemoInputs, award: Sequence[AwardItem], env: StepEnv) -> CheckedDraft   # env for env.redactor (P8 review)
 ```
 
 **Rules.**
@@ -534,7 +537,7 @@ def draft_fallback(inputs: MemoInputs, award: Sequence[AwardItem]) -> CheckedDra
 - `allowed_citations`: the triples of every citation in the checked extraction and in the knock-out rows and matches **whose `verified` is `True`** (ARCHITECTURE 5.4: "A draft citation counts only when it equals a verified citation in the memo input").
 - `call_draft`: `env.gateway.call(task="memo", prompt=env.prompts["memo"], data=blocks, schema=MemoDraft, ..., variables={"company_profile": company_sections(MEMO.company_sections)})`.
 - `check_draft`:
-  - Fit: for each `FitDraft`, a citation whose triple is not in `allowed` becomes `None`. `kb_evidence` items whose `(kb_id, doc_slug)` is not a pre-fetched passage are dropped (PD13). If the score is set and neither a citation nor evidence is left, the score becomes `None` (a `FitDimension` with a copilot score and no source fails validation). Build `FitDimension(name, weight_pct=FIT_WEIGHTS[name][0], scored_by="copilot", score, rationale, citation, kb_evidence)`.
+  - Fit: for each `FitDraft`, a citation whose triple is not in `allowed` becomes `None`. `kb_evidence` items whose `(kb_id, doc_slug)` is not in `prefetch.evidence_keys()` (pre-fetched passages plus the passages of pre-fetched facts) are dropped (PD13, PD13a, decider, pending Arthur review). If the score is set and neither a citation nor evidence is left, the score becomes `None` (a `FitDimension` with a copilot score and no source fails validation). Build `FitDimension(name, weight_pct=FIT_WEIGHTS[name][0], scored_by="copilot", score, rationale, citation, kb_evidence)`.
   - Award rows: for each `AwardItem`, a `AwardRow(name=<"Parent / Sub" for subcriteria, else name>, kind, weight_pct, max_points, scoring_method, position, win_theme, evidence, citation)` with position, win theme and evidence from the `AwardPosition` with the same `criterion_id` (else `None`, `None`, `[]`). Positions with unknown IDs are ignored. A price criterion keeps whatever the model wrote (the prompt asks for null; no code rule).
   - Risks: renumber `R-01`, ... in draft order, keeping a map old ID → new ID. A risk citation not in `allowed` stays on the row; P9 marks it unverified.
   - Questions: renumber `Q-01`, ...; `linked_to` entries are mapped through the risk map; `KO-..` entries kept only when a row has that ID; others dropped; duplicates removed.
@@ -550,6 +553,7 @@ def draft_fallback(inputs: MemoInputs, award: Sequence[AwardItem]) -> CheckedDra
 - Risk renumbering `R-03, R-01` → `R-01, R-02`; a question linked to `R-03` is linked to `R-01`; a link to `KO-07` that does not exist is dropped.
 - `target_lots` keeps `LOT-0001`, drops `LOT-0009`.
 - `draft_fallback` text is redacted (description with a contact canary).
+- Evidence pointing to a fact-only passage keeps the score; invented `kb_id`, wrong `doc_slug` and CV `kb_id` are dropped (PD13a).
 
 **Done when.** Tests pass.
 

@@ -114,11 +114,8 @@ def tender_facts_from_notice(
     notice: TedNotice, detail: Mapping[str, Any] | None, documents_access: str
 ) -> TenderFacts:
     publicatie_id = detail.get("publicatieId") if detail else None
-    published = (
-        datetime.combine(notice.publication_date, time.min, tzinfo=AMSTERDAM)
-        if notice.publication_date
-        else None
-    )
+    day = notice.publication_date or notice.issue_date  # as pipeline/filter.py does
+    published = datetime.combine(day, time.min, tzinfo=AMSTERDAM) if day else None
     return tender_facts(
         buyer_name=notice.buyer_name,
         title=notice.title,
@@ -224,7 +221,14 @@ def draft_blocks(
     key_dates = extraction.key_dates.model_dump(mode="json")
     key_dates.pop("submission_deadline", None)  # a memo never shows it
     extracted = {
-        "lots": [lot.model_dump(mode="json") for lot in extraction.lots],
+        "lots": [
+            {
+                **lot.model_dump(mode="json"),
+                "estimated_value_eur": _number(lot.estimated_value_eur),
+                "ceiling_value_eur": _number(lot.ceiling_value_eur),
+            }
+            for lot in extraction.lots
+        ],
         "framework": extraction.framework,
         "key_dates": key_dates,
         "award_basis": extraction.award_basis,

@@ -160,3 +160,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - `MemoInputs`, `HumanScores`, `AwardItem`, `tenderned_url`, `eu_procedure`, `tender_facts(_from_notice)`, `flatten_award`, `knockout_rows`, `draft_blocks`. Blocks `tender_facts`, `extraction`, `knockouts`, `company_kb` in the `memo_v1` order; no `submission_deadline`, no contact fields, no `tenderned_detail`, no human scores (tested with `contact_keys` and a canary). The TenderNed URL form and the `nationaalOfEuropeesCode` values are built as written and marked "(confirm)" (not checked online).
 - Builder choices accepted by the reviewer: `published_at` is the notice date at midnight Amsterdam time; `estimated_value_eur` is a JSON number.
 - Open (low, to the P8 brief): lot values in the `extraction` block are strings while `tender_facts` uses a number; `published_at` does not fall back to `issue_date` like `pipeline/filter.py` and has no test.
+
+### P8 pipeline: memo draft call and its checks (25 Nov 2026), PASS after decider PD13a
+- Files: `pipeline/memo_build.py`, `tests/test_memo_draft.py`, `pipeline/kb_prefetch.py`, `tests/test_kb.py`, `pipeline/memo_input.py`, `tests/test_memo_input.py`, `docs/plans/pipeline.md`, `docs/DECISIONS.md`.
+- Tests: 1712 passed, 2 skipped; lint clean. FakeProvider only; no network, no dependencies, no live model calls.
+- `allowed_citations` takes only verified citations from the extraction, knock-out rows and matches; a fit citation counts only when it equals one; KB evidence counts only when in `prefetch.evidence_keys()`; a score with no source left becomes `None`. Award rows join by `criterion_id`; risks and questions renumbered with links remapped; `target_lots` filtered; `draft_fallback` redacted (PD5). `draft_fallback` takes `env` for the redactor (plan signature updated).
+- Gate check before building: decider PD13a (pending Arthur review): facts in the pre-fetch block count as pre-fetched for PD13, so turnover and insurance evidence is kept; `Prefetch.fact_keys` and `evidence_keys()` added to P5 code.
+- P7 low items fixed: lot values are numbers in the extraction block; `published_at` falls back to `issue_date`.
+- Open: the PD13 check covers fit evidence only, not award-row evidence (question for Arthur, PD13a). Low: the `issue_date` fallback has no test of its own.

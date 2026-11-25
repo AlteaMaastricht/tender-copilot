@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 
 import pytest
@@ -26,7 +27,7 @@ from pipeline.extract import (
     select_documents,
     windows,
 )
-from pipeline.prompt_specs import prompt_refs
+from pipeline.prompt_specs import company_sections, prompt_refs
 from tests.fakes import CONTEXT, FakeProvider, http_error, reply
 from tests.test_schemas import partial
 
@@ -197,8 +198,13 @@ def test_other_key_types_rank_after_qa(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_default_limit_is_the_pd2_constant() -> None:
     assert EXTRACT_MAX_KEY_CHARS == 400_000 and MAP_WINDOW_CHARS == 12_000
-    sel = select_documents(FakeDocs([FakeDoc(9001, "guideline", 399_999)]))
-    assert sel.warnings == ()
+    fits = FakeDocs([FakeDoc(9001, "guideline", 200_000), FakeDoc(9002, "requirements", 200_000)])
+    sel = select_documents(fits)
+    assert ids(sel) == [9001, 9002] and sel.warnings == ()
+    cut = FakeDocs([FakeDoc(9001, "guideline", 200_000), FakeDoc(9002, "requirements", 200_001)])
+    sel = select_documents(cut)
+    assert ids(sel) == [9001] and sel.skipped == (9002,)
+    assert sel.warnings == ("token_budget_reached:9002",)
 
 
 def test_the_dry_run_estimate_uses_the_same_window_constant() -> None:
@@ -286,7 +292,9 @@ def test_a_valid_reply_gives_one_result_and_no_company_profile() -> None:
         "extract_map",
         "v1",
     )
-    assert "## 2. Services" not in provider.requests[0].system
+    system = provider.requests[0].system
+    assert company_sections((2, 4, 5)) not in system
+    assert not re.search(r"^## \d+\. ", system, re.MULTILINE)
 
 
 def test_a_truncated_window_is_split_once() -> None:
@@ -315,6 +323,13 @@ def test_invalid_json_twice_is_a_failed_result_not_an_exception() -> None:
     results, _, _ = run(reply("not json"), reply("still not json"))
     assert len(results) == 1 and results[0].partial is None
     assert results[0].warning == "map_failed:9001:1-3"
+
+
+def test_a_refusal_is_a_failed_result() -> None:
+    results, provider, _ = run(reply("", stop="refusal"))
+    assert len(results) == 1 and results[0].partial is None
+    assert results[0].warning == "map_failed:9001:1-3"
+    assert len(provider.requests) == 1
 
 
 def test_a_provider_error_is_raised() -> None:

@@ -1,27 +1,46 @@
-"""Extraction, part 1: which documents to read, the windows, and the map calls (P3).
+"""Extraction: which documents to read, the map calls, the reduce call and what code owns.
+
+Part 1 (P3): select the key documents within the character budget, cut them into windows and
+run one map call per window. Part 2 (P4): merge the partial results in one reduce call, then
+`finish` sets what code owns (documents read, KO numbers, time zones, warnings, citation checks).
 
 Document text is untrusted: it goes to the gateway as data blocks, never into a prompt
-variable. Reduce and post-processing come in a later step (P4).
+variable.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import time
+from typing import Any
 
+from ingest.parsing import AMSTERDAM
 from llm.client import ModelRefusal, OutputTruncated, SchemaValidationError
 from llm.prompts import UntrustedText
-from pipeline.citations import PageText
+from llm.redact import Redactor
+from llm.verified import VERIFIED_FIELD, map_models, set_verified
+from pipeline.citations import PageLookup, PageText, verify_citations
 from pipeline.env import StepEnv
-from pipeline.inputs import KEY_DOC_TYPES, DocsView, DocView, is_readable
-from pipeline.schemas import ExtractionPartial
+from pipeline.inputs import (
+    KEY_DOC_TYPES,
+    DocsView,
+    DocView,
+    document_tags,
+    is_readable,
+    page_lookup,
+)
+from pipeline.schemas import Citation, ExtractionOutput, ExtractionPartial, KeyDates, KeyDateTime
 
 MAP_WINDOW_CHARS = 12_000  # evals.budget.MAP_SECTION_CHARS imports this
 EXTRACT_MAX_KEY_CHARS = 400_000  # PD2
 MAP_MAX_TOKENS = 16_000
 DOC_TYPE_ORDER = {"guideline": 0, "requirements": 1, "qa": 2}
 DOC_TYPE_OTHER_RANK = 3  # KEY_DOC_TYPES entries not in DOC_TYPE_ORDER (PD2a)
+REDUCE_MAX_TOKENS = 32_000
+WARN_TOKEN_BUDGET = "token_budget_reached"
+WARN_NO_FINDINGS = "no_findings"
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,3 +221,188 @@ def map_window(window: Window, env: StepEnv) -> list[MapResult]:
         _once(Window(window.document_id, window.doc_type, window.tag, pages), env)
         for pages in halves
     ]
+
+
+# --- part 2: reduce and post-processing (P4) -----------------------------------
+
+
+def is_empty(partial: ExtractionPartial) -> bool:
+    """True when a map call found nothing at all."""
+    dates = partial.key_dates
+    return (
+        not partial.lots
+        and not partial.knockout_criteria
+        and not partial.award_criteria
+        and not partial.contract_risks
+        and partial.framework is None
+        and partial.award_basis is None
+        and not dates.qa_publications
+        and all(
+            getattr(dates, name) is None
+            for name in KeyDates.model_fields
+            if name != "qa_publications"
+        )
+    )
+
+
+def _without_verified(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _without_verified(v) for k, v in value.items() if k != VERIFIED_FIELD}
+    if isinstance(value, list):
+        return [_without_verified(v) for v in value]
+    return value
+
+
+def _kept(results: Sequence[MapResult]) -> list[MapResult]:
+    return [r for r in results if r.partial is not None and not is_empty(r.partial)]
+
+
+def reduce_blocks(
+    selection: Selection, tags: Mapping[int, str], results: Sequence[MapResult]
+) -> list[UntrustedText]:
+    """The documents list, then one block per non-empty partial, with no `verified` flags."""
+    documents = [
+        {
+            "document_id": d.document_id,
+            "doc_type": d.doc_type,
+            "published": d.published_at,
+            "tag": tags.get(d.document_id, ""),
+        }
+        for d in selection.read
+    ]
+    blocks = [UntrustedText("documents", json.dumps(documents, separators=(",", ":")))]
+    for result in _kept(results):
+        assert result.partial is not None
+        pages = result.window.pages
+        label = (
+            f"partial doc:{result.window.document_id} pages:{pages[0].page_no}-{pages[-1].page_no}"
+        )
+        dumped = _without_verified(json.loads(result.partial.model_dump_json(exclude_none=False)))
+        blocks.append(UntrustedText(label, json.dumps(dumped, ensure_ascii=False)))
+    return blocks
+
+
+def empty_output(selection: Selection, warnings: Sequence[str]) -> ExtractionOutput:
+    return ExtractionOutput(
+        key_dates=KeyDates(submission_deadline=None, questions_deadline=None),
+        lots=[],
+        framework=None,
+        knockout_criteria=[],
+        award_basis=None,
+        award_criteria=[],
+        contract_risks=[],
+        documents_read=[d.document_id for d in selection.read],
+        documents_skipped=list(selection.skipped),
+        warnings=list(dict.fromkeys(warnings)),
+    )
+
+
+def _citation_triples(results: Sequence[MapResult]) -> set[tuple[int, int, str]]:
+    found: set[tuple[int, int, str]] = set()
+
+    def note(model: Any) -> Any:
+        if isinstance(model, Citation):
+            found.add((model.document_id, model.page, model.quote))
+        return model
+
+    for result in _kept(results):
+        map_models(result.partial, note)
+    return found
+
+
+def _local(key_dates: KeyDates) -> tuple[KeyDates, list[str]]:
+    """Naive times are Amsterdam local time; aware ones are converted. Midnight is flagged."""
+    updates: dict[str, KeyDateTime] = {}
+    warnings: list[str] = []
+    for name in KeyDates.model_fields:
+        item = getattr(key_dates, name)
+        if not isinstance(item, KeyDateTime):
+            continue
+        value = item.value
+        value = (
+            value.replace(tzinfo=AMSTERDAM) if value.tzinfo is None else value.astimezone(AMSTERDAM)
+        )
+        updates[name] = item.model_copy(update={"value": value})
+        if value.timetz().replace(tzinfo=None) == time(0):
+            warnings.append(f"no_time:{name}")
+    return key_dates.model_copy(update=updates), warnings
+
+
+def finish(
+    output: ExtractionOutput,
+    *,
+    selection: Selection,
+    results: Sequence[MapResult],
+    pages: PageLookup,
+    redactor: Redactor,
+) -> ExtractionOutput:
+    """Set the fields that code owns: documents, KO numbers, time zones, warnings, citations."""
+    key_dates, no_time = _local(output.key_dates)
+    criteria = [
+        criterion.model_copy(update={"requirement_id": f"KO-{number:02d}"})
+        for number, criterion in enumerate(output.knockout_criteria, 1)
+    ]
+    warnings = [
+        *output.warnings,
+        *selection.warnings,
+        *(r.warning for r in results if r.warning),
+        *no_time,
+    ]
+    done = output.model_copy(
+        update={
+            "key_dates": key_dates,
+            "knockout_criteria": criteria,
+            "documents_read": [d.document_id for d in selection.read],
+            "documents_skipped": list(selection.skipped),
+            "warnings": list(dict.fromkeys(warnings)),
+        }
+    )
+    done = verify_citations(done, pages, redactor)
+    copied = _citation_triples(results)
+
+    def only_copies(model: Any) -> Any:
+        if (
+            isinstance(model, Citation)
+            and (model.document_id, model.page, model.quote) not in copied
+        ):
+            return set_verified(model, False)
+        return model
+
+    return map_models(done, only_copies)
+
+
+def extract(docs: DocsView, env: StepEnv) -> ExtractionOutput:
+    """Map every window, then reduce. Errors from the reduce call propagate."""
+    selection = select_documents(docs, max_chars=EXTRACT_MAX_KEY_CHARS)
+    tags = document_tags(docs)
+    if not selection.read:
+        return empty_output(selection, selection.warnings)
+    results: list[MapResult] = []
+    for window in windows(selection, tags):
+        results.extend(map_window(window, env))
+    if not _kept(results):
+        map_warnings = [r.warning for r in results if r.warning]
+        return empty_output(selection, [*selection.warnings, *map_warnings, WARN_NO_FINDINGS])
+    output = env.gateway.call(
+        task="extraction_reduce",
+        prompt=env.prompts["extract_reduce"],
+        data=reduce_blocks(selection, tags, results),
+        schema=ExtractionOutput,
+        model=env.model,
+        redactor=env.redactor,
+        context=env.context,
+        max_tokens=REDUCE_MAX_TOKENS,
+    )
+    return finish(
+        output,
+        selection=selection,
+        results=results,
+        pages=page_lookup(docs),
+        redactor=env.redactor,
+    )
+
+
+def needs_review(output: ExtractionOutput) -> bool:
+    return any(
+        w == WARN_TOKEN_BUDGET or w.startswith(WARN_TOKEN_BUDGET + ":") for w in output.warnings
+    )

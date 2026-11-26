@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from decimal import Decimal
@@ -289,6 +290,32 @@ def test_a_citation_the_model_wrote_itself_is_unverified_even_with_its_own_flag(
     assert result.citations_verified == result.citations_total - 1
 
 
+def _risk(quote: str, *, verified: bool) -> dict:
+    return {
+        "risk_id": "R-01",
+        "text": "Own risk.",
+        "category": "other",
+        "likelihood": "low",
+        "impact": "low",
+        "mitigation": "accept",
+        "citation": cite(quote, verified=verified),
+    }
+
+
+def test_a_risk_citation_copying_an_allowed_triple_ends_verified(tmp_path):
+    draft = {**DRAFT, "risks": [_risk(Q_LIAB, verified=False)]}
+    result, _, _ = run(tmp_path, memo_case(), reply(draft), reply(REASON))
+    assert result.memo.risks[0].citation.verified is True
+    assert "citations_unverified" not in result.memo.limitations
+
+
+def test_a_model_set_verified_flag_on_a_quote_not_on_the_page_ends_false(tmp_path):
+    draft = {**DRAFT, "risks": [_risk("This sentence is not on the page.", verified=True)]}
+    result, _, _ = run(tmp_path, memo_case(), reply(draft), reply(REASON))
+    assert result.memo.risks[0].citation.verified is False
+    assert "citations_unverified" in result.memo.limitations
+
+
 def test_a_lot_specific_knockout_needs_review(tmp_path):
     criteria = [knockout(citation=cite(Q_KO), applies_to_lots=["LOT-0001"])]
     result, _, _ = run(
@@ -400,12 +427,58 @@ def test_deadline_differs(extracted, has_time, expected):
     assert deadline_differs(extracted, closing) is expected
 
 
-def test_reason_blocks_have_no_citations_or_rationale():
-    inputs = memo_case()
-    fit = compute_fit([])
-    blocks = reason_blocks([], fit, [], [])
+def test_reason_blocks_send_no_human_dimension(tmp_path):
+    rationale = "Human rationale must stay out."
+    dims = [
+        FitDimension(
+            name=n, weight_pct=FIT_WEIGHTS[n][0], scored_by="human", score=4, rationale=rationale
+        )
+        for n in ("win_probability", "commercial", "strategic_value")
+    ]
+    blocks = reason_blocks([], compute_fit(dims), [], [])
+    fit = json.loads(blocks[1].text)
+    assert [d["name"] for d in fit["dimensions"]] == list(COPILOT)
+    text = blocks[1].text
+    assert "human" not in text and rationale not in text and "total" in fit
+
+
+def test_human_scores_never_reach_the_reason_request(tmp_path):
+    rationale = "Zoe Secret rationale"
+    human = HumanScores(4, 4, 4, {"win_probability": rationale})
+    _, provider, _ = run(tmp_path, memo_case(human=human), reply(DRAFT), reply(REASON))
+    user = "\n".join(m.text for m in provider.requests[1].messages)
+    for word in ("win_probability", "commercial", "strategic_value", '"scored_by"'):
+        assert word not in user
+    assert rationale not in provider.sent_text()
+
+
+def test_reason_blocks_have_no_citations_or_rationale(tmp_path):
+    result, _, _ = run(
+        tmp_path,
+        memo_case(),
+        reply({**DRAFT, "risks": [_risk(Q_LIAB, verified=True)]}),
+        reply(REASON),
+    )
+    memo = result.memo
+    assert memo.knockout_table[0].tender_citation and memo.risks[0].citation
+    assert memo.award_table[0].citation
+    rationale = "Rationale text that must stay out."
+    dims = [
+        d.model_copy(update={"score": 4, "rationale": rationale, "kb_evidence": []})
+        for d in memo.fit.dimensions
+    ]
+    fit = compute_fit(
+        d.model_copy(update={"kb_evidence": [{"kb_id": 1, "doc_slug": "a", "quote": "kbq"}]})
+        for d in dims
+        if d.scored_by == "copilot"
+    )
+    blocks = reason_blocks(memo.knockout_table, fit, memo.award_table, memo.risks)
     assert [b.label for b in blocks] == ["knockout_table", "fit", "award_table", "risks"]
-    assert "quote" not in "".join(b.text for b in blocks) and inputs
+    text = "".join(b.text for b in blocks)
+    assert "KO-01" in text and "Own risk." in text and "Kwaliteit" in text
+    quotes = [c.quote for c in memo.citations] + ["kbq"]
+    assert not any(q in text for q in quotes)
+    assert "quote" not in text and "citation" not in text and rationale not in text
 
 
 # --- confidence -------------------------------------------------------------------

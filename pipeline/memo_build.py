@@ -1,4 +1,4 @@
-"""The memo draft call and its checks (plan P8). Assembly into `Memo` comes in P9.
+"""The memo draft call and its checks (P8), assembly (P9), notice-only memo and re-scoring (P10).
 
 The model proposes fit scores, award positions, risks and questions. Code keeps only what it can
 tie to a verified citation or to a pre-fetched KB passage, and numbers every identifier itself.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -61,6 +61,7 @@ from pipeline.schemas import (
 from rag.kb import KbSource
 
 FALLBACK_RATIONALE = "Not scored: the memo draft could not be written."
+NOTICE_ONLY_RATIONALE = "Not scored: the tender documents could not be read."
 _FALLBACK_DESCRIPTION_CHARS = 1_000
 _FALLBACK_SUMMARY_CHARS = 1_200
 _COPILOT_NAMES = tuple(name for name, (_w, by) in FIT_WEIGHTS.items() if by == "copilot")
@@ -313,7 +314,11 @@ def reason_blocks(
     award_rows: Sequence[AwardRow],
     risks: Sequence[RiskRow],
 ) -> list[UntrustedText]:
-    """The four blocks `memo_reason_v1` names. No citations, no quotes, no rationale text."""
+    """The four blocks `memo_reason_v1` names. No citations, no quotes, no rationale text.
+
+    Human dimensions are never sent (ARCHITECTURE 3, memo_human_inputs): the fit block lists
+    the copilot dimensions only.
+    """
 
     def block(label: str, value: object) -> UntrustedText:
         return UntrustedText(label, json.dumps(value, ensure_ascii=False))
@@ -337,8 +342,9 @@ def reason_blocks(
             "fit",
             {
                 "dimensions": [
-                    {"name": d.name, "scored_by": d.scored_by, "score": d.score}
+                    {"name": d.name, "score": d.score}
                     for d in fit.dimensions
+                    if d.scored_by == "copilot"
                 ],
                 "provisional_min": fit.provisional_min,
                 "provisional_max": fit.provisional_max,
@@ -482,9 +488,141 @@ def memo_confidence(
     return "medium"
 
 
+def _prompt_version(env: StepEnv) -> str:
+    return f"{env.prompts['memo'].filename[:-3]}+{env.prompts['memo_reason'].filename[:-3]}"
+
+
+def _result(memo: Memo, env: StepEnv) -> MemoResult:
+    return MemoResult(
+        memo=memo,
+        prompt_version=_prompt_version(env),
+        model=env.model,
+        fit_score=memo.fit.total,
+        fit_score_min=memo.fit.provisional_min,
+        fit_score_max=memo.fit.provisional_max,
+        citations_total=len(memo.citations),
+        citations_verified=sum(1 for c in memo.citations if c.verified is True),
+    )
+
+
 def notice_only_memo(inputs: MemoInputs, env: StepEnv) -> MemoResult:
-    # P10 replaces this placeholder: the memo for a tender whose documents are missing.
-    raise NotImplementedError("P10: notice-only memo")
+    """PD4: the documents are missing. No model call; the summary is the redacted notice text."""
+    draft = draft_fallback(inputs, [], env)
+    copilot = [d.model_copy(update={"rationale": NOTICE_ONLY_RATIONALE}) for d in draft.fit]
+    checked = recommend(
+        knockouts=[],
+        matches=[],
+        dimensions=[*copilot, *human_dimensions(inputs.human)],
+        documents_missing=True,
+        pages=page_lookup(inputs.docs),
+        redactor=env.redactor,
+    )
+    reason = fallback_reason(checked.result)
+    limitations = ["documents_not_accessible"]
+    limitations += [f"filter_unknown:{rule}" for rule in inputs.filter_unknown]
+    closing = inputs.closing
+    if closing is None:
+        limitations.append("deadline_unknown")
+    elif not closing.has_time:
+        limitations.append("deadline_date_only")
+    memo = Memo(
+        tender_id=inputs.tender_id,
+        language="en",
+        tender=inputs.facts,
+        summary=draft.summary,
+        lots=[],
+        target_lots=[],
+        framework=None,
+        deadlines=MemoDeadlines(
+            submission_deadline=closing.moment if closing else None, questions_deadline=None
+        ),
+        fit=checked.fit,
+        knockout_table=[],
+        award_basis=None,
+        price_quality_tradeoff=None,
+        award_table=[],
+        risks=[],
+        questions_for_qa=[],
+        recommendation=checked.result.recommendation,
+        recommendation_reason=reason.recommendation_reason,
+        recommendation_reason_codes=list(checked.result.reasons),
+        reasons=reason.reasons,
+        conditions=[],
+        confidence="low",
+        reflects_qa_document_ids=[],
+        documents_reviewed=_reviewed(inputs),
+        citations=[],
+        limitations=limitations,
+    )
+    return _result(memo, env)
+
+
+def rescore(
+    result: MemoResult, inputs: MemoInputs, human: HumanScores, *, env: StepEnv
+) -> MemoResult:
+    """New human scores: recompute the fit and the recommendation; the caller stores the version.
+
+    Callers pass the inputs the memo was built from. The stored copilot dimensions are kept.
+    The reason call runs again only when the
+    recommendation or its codes changed. Human scores and rationales are never sent.
+    """
+    memo = result.memo
+    missing = "documents_not_accessible" in memo.limitations
+    extraction = inputs.extraction
+    if not missing and extraction is None:
+        raise ValueError("rescore needs the extraction the memo was built from")
+    copilot = [d for d in memo.fit.dimensions if d.scored_by == "copilot"]
+    checked = recommend(
+        knockouts=[] if missing or extraction is None else extraction.knockout_criteria,
+        matches=[] if missing or inputs.matching is None else inputs.matching.matches,
+        dimensions=[*copilot, *human_dimensions(human)],
+        documents_missing=missing,
+        pages=page_lookup(inputs.docs),
+        redactor=env.redactor,
+    )
+    codes = list(checked.result.reasons)
+    update: dict[str, Any] = {"fit": checked.fit}
+    stored: dict[str, Any] = {}
+    limitations = list(memo.limitations)
+    if checked.result.recommendation != memo.recommendation or codes != (
+        memo.recommendation_reason_codes
+    ):
+        try:
+            reason = call_reason(
+                checked.result,
+                reason_blocks(memo.knockout_table, checked.fit, memo.award_table, memo.risks),
+                env,
+            )
+            limitations = [x for x in limitations if x != "reason_not_written"]
+        except Exception:  # noqa: BLE001 - any failure gives the fixed sentence
+            reason = fallback_reason(checked.result)
+            if "reason_not_written" not in limitations:
+                limitations.append("reason_not_written")
+        stored = {
+            "prompt_version": result.prompt_version.split("+")[0]
+            + "+"
+            + env.prompts["memo_reason"].filename[:-3],
+            "model": env.model,
+        }
+        update |= {
+            "recommendation": checked.result.recommendation,
+            "recommendation_reason": reason.recommendation_reason,
+            "recommendation_reason_codes": codes,
+            "reasons": reason.reasons,
+            "conditions": reason.conditions
+            if checked.result.recommendation == "bid_conditional"
+            else [],
+            "limitations": limitations,
+        }
+    new_memo = memo.model_copy(update=update)
+    return replace(
+        result,
+        memo=new_memo,
+        **stored,
+        fit_score=new_memo.fit.total,
+        fit_score_min=new_memo.fit.provisional_min,
+        fit_score_max=new_memo.fit.provisional_max,
+    )
 
 
 def _deadlines(inputs: MemoInputs, extraction: ExtractionOutput) -> MemoDeadlines:
@@ -625,13 +763,4 @@ def build_memo(inputs: MemoInputs, *, kb: KbSource, env: StepEnv) -> MemoResult:
         warnings=extraction.warnings,
     )
     memo = memo.model_copy(update={"limitations": limitations, "confidence": confidence})
-    return MemoResult(
-        memo=memo,
-        prompt_version=f"{env.prompts['memo'].filename[:-3]}+{env.prompts['memo_reason'].filename[:-3]}",
-        model=env.model,
-        fit_score=memo.fit.total,
-        fit_score_min=memo.fit.provisional_min,
-        fit_score_max=memo.fit.provisional_max,
-        citations_total=len(memo.citations),
-        citations_verified=sum(1 for c in memo.citations if c.verified is True),
-    )
+    return _result(memo, env)

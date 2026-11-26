@@ -168,3 +168,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Gate check before building: decider PD13a (pending Arthur review): facts in the pre-fetch block count as pre-fetched for PD13, so turnover and insurance evidence is kept; `Prefetch.fact_keys` and `evidence_keys()` added to P5 code.
 - P7 low items fixed: lot values are numbers in the extraction block; `published_at` falls back to `issue_date`.
 - Open: the PD13 check covers fit evidence only, not award-row evidence (question for Arthur, PD13a). Low: the `issue_date` fallback has no test of its own.
+
+### P9 pipeline: recommendation, reason call and memo assembly (26 Nov 2026), PASS
+- Files: `pipeline/memo_build.py`, `tests/test_memo_build.py`, `tests/test_memo_input.py`.
+- Tests: 1750 passed, 2 skipped; lint clean. FakeProvider only; no network, no dependencies, no live model calls.
+- `build_memo` in the plan's 11 steps: the recommendation is decided in code and passed to the reason call only as a variable; a failed draft gives `draft_fallback` and `draft_not_written` (a `ProviderError` is raised); a failed reason gives a fixed sentence and `reason_not_written`; `finalise_citations` re-checks every citation and a citation the model wrote itself never counts (R1); limitations in PD8 order with PD2a prefix matching; confidence per PD9. `notice_only_memo` is a placeholder until P10.
+- Builder choices accepted by the reviewer: `call_reason` never returns `None`; a knock-out without a match stops `high` confidence but does not make it `low`.
+- Open (low, to the P10 brief): no positive test that a model risk citation copying an allowed triple ends verified; the reason-blocks test uses empty inputs, so its "no quote" check cannot fail.

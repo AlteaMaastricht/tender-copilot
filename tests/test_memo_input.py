@@ -145,6 +145,17 @@ def test_tender_facts_from_notice_on_fixture_9001():
     assert bare.tenderned_id is None and bare.tenderned_url is None and bare.eu_procedure is None
 
 
+def test_published_at_falls_back_to_the_issue_date_at_midnight_amsterdam():
+    from dataclasses import replace
+
+    tender = snapshot_tender()
+    notice = replace(tender.notice, publication_date=None)
+    facts = tender_facts_from_notice(notice, tender.tenderned, "tenderned")
+    assert facts.published_at == datetime(2026, 3, 1, tzinfo=AMSTERDAM)
+    none = replace(notice, issue_date=None)
+    assert tender_facts_from_notice(none, None, "none").published_at is None
+
+
 def make_inputs(*, closing, matching=None, human=None):
     tender = snapshot_tender()
     ext = ExtractionOutput.model_validate(

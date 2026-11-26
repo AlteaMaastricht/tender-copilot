@@ -510,6 +510,7 @@ Arthur's answers after the stopped 410334 run (queue entry 3).
 | G1a (b) | Budget check in evals | Decided, 26 Nov 2026 | evals/run.py uses the same budget check as run_tender.py before every call. |
 | G1a (c) | Daily cap in ARCHITECTURE | Decided, 26 Nov 2026 | ARCHITECTURE.md 2.2 (line 84): the daily cap counts `cost_usd` plus `failed_send_estimate_usd`. |
 | L2 | Live run after G2 amended and G3 | Decided, 26 Nov 2026 | After these steps pass review: one live run of `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 2.1`, no force flags. If the earlier map results were not saved, the run pays for them once more. |
+| G1 (amended) | Stream idle timeout | Decided, 27 Nov 2026 | `STREAM_IDLE_TIMEOUT_SECONDS` = 300 in llm/client.py. The 60 s idle limit timed out a 427081 map stream (L2). Then one live run of `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 1.8 --overwrite`, no force flags. |
 
 ## Decided (decider), pending Arthur review
 

@@ -259,3 +259,14 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Fix rounds: the schema was missing from the key; the system-prompt hash was a copy of the gateway code (now one builder plus a real-gateway test).
 - G4 carry-overs closed: `screened` counts only sent calls; case-dropping tests for the knockout and edge-case suites.
 - Open (low): the upfront expected-cost estimate still counts every window as a call.
+
+### Entry 3 live run L2: 427081 (27 Nov 2026), STOPPED
+- Command: `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 2.1 --overwrite` (`--overwrite` needed because the folder held the L1.2 files; the L1.2 run.json kept as `run_l12_truncated.json`). run_id 902695d0-661c-4345-b0b7-d6c31da0659d.
+- Screening unsure (USD 0.000674). Extraction map: 2 calls ok (USD 0.072454, cached in `map/`), then the 3rd window failed with `ProviderError: ReadTimeout` after 61 s: the stream sent nothing for the 60 s idle timeout (G1: not retried). Booked at worst case USD 0.181924. Exit 1, no memo.
+- Total committed USD 0.255052 of 2.1 (logged USD 0.073128). Since the 25 Nov reset: USD 1.636 of 15 (logged plus estimates).
+- Blocker: the 60 s stream idle timeout is too short or the stream stalled. Thinking stays at the model default, so a long silent thinking phase before output is a likely cause. Not retried: the approval was one live run. A rerun reuses the 2 cached windows.
+
+### Entry 3 step G5: stream idle timeout (27 Nov 2026), PASS
+- Files: `llm/client.py`, `tests/test_llm_streaming.py`, `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`.
+- Tests: 1925 passed, 1 skipped; lint clean. No network, no dependencies, no live model calls.
+- G1 amended: `STREAM_IDLE_TIMEOUT_SECONDS` 300 (was 60); the 120 s non-stream default unchanged; a test pins both.

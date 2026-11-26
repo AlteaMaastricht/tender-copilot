@@ -10,6 +10,7 @@ import pytest
 from mistralai.client import models as mistral_models
 
 from llm.client import (
+    DEFAULT_TIMEOUT_SECONDS,
     STREAM_ABOVE_MAX_TOKENS,
     STREAM_IDLE_TIMEOUT_SECONDS,
     BudgetExceeded,
@@ -496,3 +497,8 @@ def test_a_mid_stream_httpx_timeout_is_not_retried_by_the_gateway(tmp_path):
         screen(gateway, max_tokens=8_000)
     assert (log.records[0].failed_sends, log.records[0].network_retries) == (1, 0)
     assert gateway.sleeps == []
+
+
+def test_timeout_constants_are_pinned():
+    assert STREAM_IDLE_TIMEOUT_SECONDS == 300.0
+    assert DEFAULT_TIMEOUT_SECONDS == 120.0

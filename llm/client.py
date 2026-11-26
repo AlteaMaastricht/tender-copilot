@@ -73,9 +73,11 @@ DEFAULT_MAX_TOKENS = 16000
 STREAM_ABOVE_MAX_TOKENS = 4_000
 # `timeout` is a per-read limit, the longest the provider may stay silent, not a total. A plain
 # call is silent until the whole reply is ready, so it keeps the longer limit. A stream sends
-# chunks continuously, so 60 s of silence means it is stuck and should fail early.
+# chunks once output starts, but thinking runs at the model default and can be silent before the
+# first output, so the idle limit is generous (DECISIONS.md G1 amended). A timeout is still never
+# retried and is booked at worst case.
 DEFAULT_TIMEOUT_SECONDS = 120.0
-STREAM_IDLE_TIMEOUT_SECONDS = 60.0
+STREAM_IDLE_TIMEOUT_SECONDS = 300.0
 # Prompt size for the worst-case estimate of a failed send: fewer characters per token than real
 # text, so the estimate is on the high side (the same figure as scripts/run_tender.py).
 ESTIMATE_CHARS_PER_TOKEN = Decimal("2.5")

@@ -284,3 +284,29 @@ def test_a_refused_judge_agreement_call_stops_the_run(tmp_path, monkeypatch):
     assert second.suite("memo")["status"] == "stopped_cost_cap"
     assert second.suite("memo")["n"] == 1
     assert second.suite("memo")["metrics"]["judge_agreement"]["graded_memos_judged"] == 0
+
+
+def test_a_refused_call_in_a_knockout_case_drops_the_case(tmp_path, monkeypatch):
+    _refuse(monkeypatch, {"extraction_map"})
+    ran = run(tmp_path, suites=("knockout",))
+    assert ran.code == 3
+    assert ran.suite("knockout")["status"] == "stopped_cost_cap"
+    assert [r for r in ran.cases() if r["suite"] == "knockout"] == []
+
+
+def test_a_refused_call_in_an_edge_case_drops_the_case(tmp_path, monkeypatch):
+    _refuse(monkeypatch, {"screening"})
+    ran = run(tmp_path, suites=("edge_cases",))
+    assert ran.code == 3
+    assert ran.suite("edge_cases")["status"] == "stopped_cost_cap"
+    # EC-01 fails the filter and makes no call; EC-02 is refused at screening and is dropped.
+    assert ran.suite("edge_cases")["n"] == 1
+    assert [r["case"] for r in ran.cases() if r["suite"] == "edge_cases"] == ["EC-01"]
+
+
+def test_a_refused_screening_call_is_not_counted_as_screened(tmp_path, monkeypatch):
+    _refuse(monkeypatch, {"screening"})
+    ran = run(tmp_path, suites=("screening",))
+    assert ran.code == 3
+    assert ran.last["cost"]["screened"] == 0
+    assert ran.provider.requests == []

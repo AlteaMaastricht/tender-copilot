@@ -241,12 +241,13 @@ class Runner:
             output, error = None, None
             if result.passed:
                 assert self.targets.screen is not None
-                self.screened += 1
                 try:
                     output = self.targets.screen(
                         tender.notice, result, self._env(tender, self.stage1_model)
                     )
+                    self.screened += 1  # a call the budget refused (CostCapReached) is not counted
                 except Exception as exc:
+                    self.screened += 1
                     error = type(exc).__name__
             self._screenings[key] = (result, output, error)
         return self._screenings[key]

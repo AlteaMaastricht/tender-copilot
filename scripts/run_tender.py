@@ -20,12 +20,18 @@ plus the retry's worst case must stay within the cap, or the retry is skipped an
 from everything a model receives.
 The KB folder holds unreviewed drafts (decision SD8); the Markdown says so in its first line.
 
+Map cache (decision G3): each successful map answer is saved in data/eval_memos/<id>/map/, keyed
+by map prompt version, model and a hash of the window text as the model sees it. A rerun reuses
+it and calls the model only for windows without one; cached answers cost 0 and the up-front
+estimate does not account for them. `--overwrite` keeps map/; `--no-map-cache` ignores it.
+
 Exit codes: 0 finished, 1 a step failed, 2 usage or data error, 3 stopped by the cost cap.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -72,17 +78,23 @@ from ingest.parsing import start_of_day  # noqa: E402
 from llm.client import (  # noqa: E402
     CallContext,
     Gateway,
+    build_system_prompt,
 )
 from llm.log import CallLog, JsonlCallLog  # noqa: E402
 from llm.prices import PRICES  # noqa: E402
-from llm.prompts import PROMPTS_DIR  # noqa: E402
+from llm.prompts import (  # noqa: E402
+    PROMPTS_DIR,
+    schema_json,
+)
 from llm.redact import Redactor  # noqa: E402
+from llm.verified import VERIFIED_FIELD, map_models, set_verified  # noqa: E402
 from pipeline.env import StepEnv  # noqa: E402
-from pipeline.extract import extract  # noqa: E402
+from pipeline.extract import Window, extract, window_sha256  # noqa: E402
 from pipeline.filter import apply_hard_filter  # noqa: E402
 from pipeline.match import match_all  # noqa: E402
 from pipeline.memo_render import render_markdown  # noqa: E402
 from pipeline.prompt_specs import prompt_refs  # noqa: E402
+from pipeline.schemas import ExtractionPartial  # noqa: E402
 from pipeline.screen import screen  # noqa: E402
 from rag.embed import DEFAULT_MODEL, Embedder, EmbeddingUnavailable, load_embedder  # noqa: E402
 from rag.kb import FileKb, KbError, load_kb  # noqa: E402
@@ -108,6 +120,88 @@ KNOWN_OUTPUTS = (
 
 class UsageError(Exception):
     pass
+
+
+class FileMapCache:
+    """Map answers of one tender in `<folder>/map/<key>.json` (decision G3).
+
+    The key is the map prompt version (e.g. `extract_map_v1`), the SHA-256 of the output schema
+    and of the system prompt (map prompt file and gateway files, tag excluded), the model and
+    the SHA-256 of the map blocks as the model sees them (`window_sha256`: labels and redacted
+    text), so it changes whenever the model input would. Only answers of a real model call are
+    put here: a failed window, a refusal or a provider error is never stored. The `verified`
+    flag is not stored; citations of a cached answer go through the same checks as fresh ones.
+    """
+
+    def __init__(self, directory: Path, prompts_dir: Path = PROMPTS_DIR) -> None:
+        self.dir = directory
+        self.prompts_dir = prompts_dir
+        self.hits = 0
+        self.misses = 0
+
+    def _system_sha256(self, ref: Any) -> str:
+        """The system prompt of a map call as the gateway builds it (`build_system_prompt`),
+        with a fixed stand-in for the per-run data tag."""
+        text = build_system_prompt(ref, {}, ExtractionPartial, "TAG", self.prompts_dir)
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    def _parts(self, window: Window, env: Any) -> dict[str, str]:
+        ref = env.prompts["extract_map"]
+        return {
+            "prompt": f"{ref.name}_{ref.version}",
+            "schema_sha256": hashlib.sha256(schema_json(ExtractionPartial).encode()).hexdigest(),
+            "system_sha256": self._system_sha256(ref),
+            "model": env.model,
+            "window_sha256": window_sha256(window, env),
+        }
+
+    def _path(self, window: Window, env: Any) -> Path:
+        parts = self._parts(window, env)
+        name = hashlib.sha256("\n".join(parts.values()).encode()).hexdigest()
+        return self.dir / f"{name}.json"
+
+    def _load(self, window: Window, env: Any) -> ExtractionPartial | None:
+        path = self._path(window, env)
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if saved["key"] != self._parts(window, env):
+                return None
+            partial = ExtractionPartial.model_validate(saved["partial"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None  # missing or damaged: the window is sent again
+        return map_models(
+            partial, lambda m: set_verified(m, None) if hasattr(m, VERIFIED_FIELD) else m
+        )
+
+    def has(self, window: Window, env: Any) -> bool:
+        return self._load(window, env) is not None
+
+    def get(self, window: Window, env: Any) -> ExtractionPartial | None:
+        partial = self._load(window, env)
+        if partial is None:
+            self.misses += 1
+        else:
+            self.hits += 1
+        return partial
+
+    def put(self, window: Window, env: Any, partial: ExtractionPartial) -> None:
+        def strip(value: Any) -> Any:
+            if isinstance(value, dict):
+                return {k: strip(v) for k, v in value.items() if k != VERIFIED_FIELD}
+            if isinstance(value, list):
+                return [strip(v) for v in value]
+            return value
+
+        self.dir.mkdir(parents=True, exist_ok=True)
+        _write_json(
+            self._path(window, env),
+            {
+                "key": self._parts(window, env),
+                "document_id": window.document_id,
+                "pages": [page.page_no for page in window.pages],
+                "partial": strip(_dump(partial)),
+            },
+        )
 
 
 def _money(text: str) -> Decimal:
@@ -253,6 +347,7 @@ def run_tender(
     stage2_model: str,
     force: bool = False,
     overwrite: bool = False,
+    use_map_cache: bool = True,
     snapshot_dir: Path = SNAPSHOT_DIR,
     out_dir: Path = OUT_DIR,
     cache_dir: Path = Path(EMBED_CACHE_DIR),
@@ -310,6 +405,9 @@ def run_tender(
         )
 
     folder.mkdir(parents=True, exist_ok=True)
+    map_cache = (
+        FileMapCache(folder / "map", prompts_dir) if use_map_cache else None
+    )  # --overwrite keeps map/
     for name in KNOWN_OUTPUTS:  # only the files a run writes; anything else stays
         (folder / name).unlink(missing_ok=True)
     files, drafts = kb_counts(kb)
@@ -335,6 +433,7 @@ def run_tender(
         "forced": False,  # SD9 (b): the run went on only because of --force-after-screening
         "forced_codes": [],
         "recommendation": None,
+        "map_cache": {"hits": 0, "misses": 0, "dir": str(map_cache.dir) if map_cache else None},
         "files": [],
     }
 
@@ -344,6 +443,8 @@ def run_tender(
 
     def finish(code: int, reason: str | None) -> int:
         report["stop_reason"] = reason
+        if map_cache is not None:
+            report["map_cache"].update(hits=map_cache.hits, misses=map_cache.misses)
         report["cost_by_stage"] = cost_by_stage(run_log)
         report["cost_usd"] = str(run_log.spent)
         report["failed_send_estimate_usd"] = str(run_log.estimated)
@@ -358,6 +459,8 @@ def run_tender(
         out(f"tender {publication_id}: snapshot {snapshot.version}, stop reason: {reason}")
         for cost_line in cost_lines(run_log, max_cost_usd):
             out(cost_line)
+        if map_cache is not None:
+            out(f"map cache: {map_cache.hits} hits, {map_cache.misses} misses ({map_cache.dir})")
         out(f"written: {folder}")
         return code
 
@@ -396,7 +499,7 @@ def run_tender(
 
         extraction = matching = None
         if tender.docs.readable:
-            extraction = extract(tender.docs, env(stage2_model))
+            extraction = extract(tender.docs, env(stage2_model), map_cache=map_cache)
             save("extraction.json", _dump(extraction))
             done("extraction")
             backend = SnapshotToolBackend(tender, searcher, kb)
@@ -461,6 +564,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="replace the files of an earlier run in data/eval_memos/<id>/",
     )
+    parser.add_argument(
+        "--no-map-cache",
+        action="store_true",
+        help="neither read nor write the map cache (data/eval_memos/<id>/map/)",
+    )
     parser.add_argument("--snapshot", type=Path, default=SNAPSHOT_DIR)
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="folder for data/eval_memos")
     return parser
@@ -485,6 +593,7 @@ def main(
             stage2_model=args.stage2_model,
             force=args.force_after_screening,
             overwrite=args.overwrite,
+            use_map_cache=not args.no_map_cache,
             snapshot_dir=args.snapshot,
             out_dir=args.out,
             cache_dir=cache_dir,

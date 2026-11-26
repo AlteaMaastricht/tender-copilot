@@ -251,3 +251,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - G1a (a): 429 and 5xx failed sends counted in `failed_sends` but booked at zero; timeouts, connection errors and cut streams stay at worst case. (b): `CostCapReached`, `worst_case_cost`, `CappedGateway`, `capped_gateway` moved to `evals/budget.py` and shared by run_tender, screen_snapshot and evals; `CostCapReached` is a BaseException so generic handlers cannot swallow it; a refused eval case is dropped and the run stops as at the eval cap. (c): ARCHITECTURE 2.2 daily cap counts cost_usd plus failed_send_estimate_usd.
 - Fix round: refused eval cases were scored as errors; a refused judge-agreement call did not stop the run.
 - Open (low, to the next brief): `screened` counts a refused screening call (per_100_screened_usd off by one in a stopped run); case-dropping in the knockout and edge-case suites has no test of its own. A live eval cap needs headroom above one call's worst case.
+
+### Entry 3 step G3: map cache (26 Nov 2026), PASS after 2 fix rounds
+- Files: `llm/client.py` (public `build_system_prompt`, used by `Gateway._system_prompt`; output unchanged), `pipeline/extract.py` (optional `map_cache` hook; None means no change), `scripts/run_tender.py` (`FileMapCache`, `--no-map-cache`, run.json `map_cache`), `evals/suites.py`, `tests/test_map_cache.py`, `tests/test_evals_budget.py`, `tests/test_run_tender.py`.
+- Tests: 1924 passed, 1 skipped; lint clean. Fakes only; no network, no dependencies, no live model calls.
+- Cache at `data/eval_memos/<id>/map/`, key: prompt version, model, schema SHA-256, system-prompt SHA-256 (from the gateway's own builder, fixed stand-in for the run tag), SHA-256 of the redacted map blocks. Only successful answers are saved; truncation halves under their own keys; `verified` flags stripped; `--overwrite` keeps `map/`; hits cost 0.
+- Fix rounds: the schema was missing from the key; the system-prompt hash was a copy of the gateway code (now one builder plus a real-gateway test).
+- G4 carry-overs closed: `screened` counts only sent calls; case-dropping tests for the knockout and edge-case suites.
+- Open (low): the upfront expected-cost estimate still counts every window as a call.

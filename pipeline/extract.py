@@ -10,11 +10,12 @@ variable.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import time
-from typing import Any
+from typing import Any, Protocol
 
 from ingest.parsing import AMSTERDAM
 from llm.client import ModelRefusal, OutputTruncated, SchemaValidationError
@@ -178,6 +179,25 @@ def map_blocks(window: Window) -> list[UntrustedText]:
     return blocks
 
 
+class MapCache(Protocol):
+    """Optional store of successful map answers (scripts/run_tender.py). `has` counts nothing;
+    `get` counts a hit or a miss. Only answers of a real model call are ever `put`."""
+
+    def has(self, window: Window, env: StepEnv) -> bool: ...
+
+    def get(self, window: Window, env: StepEnv) -> ExtractionPartial | None: ...
+
+    def put(self, window: Window, env: StepEnv, partial: ExtractionPartial) -> None: ...
+
+
+def window_sha256(window: Window, env: StepEnv) -> str:
+    """SHA-256 of the map blocks as the model sees them: label and text of every block, text
+    after redaction. It changes whenever the document, the pages or the redacted text change."""
+    blocks = [[b.label, env.redactor.redact(b.text)] for b in map_blocks(window)]
+    payload = json.dumps(blocks, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def _failed(window: Window) -> MapResult:
     first, last = window.pages[0].page_no, window.pages[-1].page_no
     return MapResult(window, None, f"map_failed:{window.document_id}:{first}-{last}")
@@ -196,31 +216,51 @@ def _call(window: Window, env: StepEnv) -> ExtractionPartial:
     )
 
 
-def _once(window: Window, env: StepEnv) -> MapResult:
+def _called(window: Window, env: StepEnv, cache: MapCache | None) -> MapResult:
+    """The map answer of `window`: from the cache, or from a model call that is then cached."""
+    if cache is not None and (hit := cache.get(window, env)) is not None:
+        return MapResult(window, hit, None)
+    result = MapResult(window, _call(window, env), None)
+    if cache is not None and result.partial is not None:
+        cache.put(window, env, result.partial)
+    return result
+
+
+def _once(window: Window, env: StepEnv, cache: MapCache | None = None) -> MapResult:
     try:
-        return MapResult(window, _call(window, env), None)
+        return _called(window, env, cache)
     except (ModelRefusal, SchemaValidationError, OutputTruncated):
         return _failed(window)
 
 
-def map_window(window: Window, env: StepEnv) -> list[MapResult]:
+def map_window(window: Window, env: StepEnv, cache: MapCache | None = None) -> list[MapResult]:
     """One map call. A truncated multi-page window is split once (PD3).
 
-    `ProviderError` and `UnknownModelError` are not caught.
+    With a `cache`, an answer found there makes no call, and each successful half of a split
+    window is cached on its own. When the whole is not cached but a half is, the whole is known
+    to truncate: it is not sent again. `ProviderError` and `UnknownModelError` are not caught.
     """
+    middle = (len(window.pages) + 1) // 2
+    halves = [
+        Window(window.document_id, window.doc_type, window.tag, pages)
+        for pages in (window.pages[:middle], window.pages[middle:])
+        if pages
+    ]
+    if (
+        cache is not None
+        and len(halves) == 2
+        and not cache.has(window, env)
+        and any(cache.has(half, env) for half in halves)
+    ):
+        return [_once(half, env, cache) for half in halves]
     try:
-        return [MapResult(window, _call(window, env), None)]
+        return [_called(window, env, cache)]
     except (ModelRefusal, SchemaValidationError):
         return [_failed(window)]
     except OutputTruncated:
-        if len(window.pages) < 2:
+        if len(halves) < 2:
             return [_failed(window)]
-    middle = (len(window.pages) + 1) // 2
-    halves = (window.pages[:middle], window.pages[middle:])
-    return [
-        _once(Window(window.document_id, window.doc_type, window.tag, pages), env)
-        for pages in halves
-    ]
+    return [_once(half, env, cache) for half in halves]
 
 
 # --- part 2: reduce and post-processing (P4) -----------------------------------
@@ -371,15 +411,17 @@ def finish(
     return map_models(done, only_copies)
 
 
-def extract(docs: DocsView, env: StepEnv) -> ExtractionOutput:
-    """Map every window, then reduce. Errors from the reduce call propagate."""
+def extract(docs: DocsView, env: StepEnv, map_cache: MapCache | None = None) -> ExtractionOutput:
+    """Map every window, then reduce. Errors from the reduce call propagate.
+
+    `map_cache` is for scripts/run_tender.py; the default None changes nothing."""
     selection = select_documents(docs, max_chars=EXTRACT_MAX_KEY_CHARS)
     tags = document_tags(docs)
     if not selection.read:
         return empty_output(selection, selection.warnings)
     results: list[MapResult] = []
     for window in windows(selection, tags):
-        results.extend(map_window(window, env))
+        results.extend(map_window(window, env, map_cache))
     if not _kept(results):
         map_warnings = [r.warning for r in results if r.warning]
         return empty_output(selection, [*selection.warnings, *map_warnings, WARN_NO_FINDINGS])

@@ -185,6 +185,28 @@ def _bills_nothing(exc: ProviderError) -> bool:
     return code is not None and (code == 429 or code >= 500)
 
 
+def build_system_prompt(
+    prompt: PromptRef,
+    variables: Mapping[str, str],
+    schema: type[BaseModel] | None,
+    tag: str,
+    prompts_dir: Path = PROMPTS_DIR,
+) -> str:
+    """The system prompt of one call: the task prompt, the data rule and the output schema.
+    The one place it is built; the map cache (scripts/run_tender.py) hashes it for its key."""
+
+    def gateway_prompt(name: str, values: Mapping[str, str]) -> str:
+        return load_prompt(PromptRef(name, GATEWAY_PROMPT_VERSION), values, prompts_dir)
+
+    parts = [
+        load_prompt(prompt, variables, prompts_dir),
+        gateway_prompt("gateway_data_rule", {"tag": tag}),
+    ]
+    if schema is not None:
+        parts.append(gateway_prompt("gateway_schema", {"schema": schema_json(schema)}))
+    return "\n\n".join(parts)
+
+
 class Gateway:
     def __init__(
         self,
@@ -486,13 +508,7 @@ class Gateway:
     def _system_prompt(
         self, prompt: PromptRef, variables: Mapping[str, str], schema: type[T] | None, tag: str
     ) -> str:
-        parts = [
-            load_prompt(prompt, variables, self._prompts_dir),
-            self._gateway_prompt("gateway_data_rule", {"tag": tag}),
-        ]
-        if schema is not None:
-            parts.append(self._gateway_prompt("gateway_schema", {"schema": schema_json(schema)}))
-        return "\n\n".join(parts)
+        return build_system_prompt(prompt, variables, schema, tag, self._prompts_dir)
 
     @staticmethod
     def _outbound(message: Message, redactor: Redactor, tag: str) -> Message:

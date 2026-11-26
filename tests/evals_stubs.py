@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from evals.run import WEIGHTS_PATH, RunConfig, run_evals
+from evals.snapshot import build_manifest
 from evals.targets import SearchHit, StepEnv, Targets
 from llm.client import Gateway
 from llm.log import CallLog
@@ -39,6 +40,7 @@ from pipeline.schemas import (
     ScreeningOutput,
     TenderFacts,
 )
+from rag.kb import kb_version as kb_folder_version
 from tests.fakes import HAIKU, SONNET, FakeProvider, reply
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "evals"
@@ -226,7 +228,7 @@ def extract(docs, env: StepEnv) -> ExtractionOutput:
     return ExtractionOutput.model_validate(EXTRACTIONS[docs.tender_id])
 
 
-def match(docs, extraction: ExtractionOutput, env: StepEnv) -> MatchingOutput:
+def match(notice, detail, docs, extraction: ExtractionOutput, env: StepEnv) -> MatchingOutput:
     matches = []
     for criterion in extraction.knockout_criteria:
         if criterion.kind == "formal":
@@ -247,7 +249,7 @@ def match(docs, extraction: ExtractionOutput, env: StepEnv) -> MatchingOutput:
     return MatchingOutput(matches=matches, award_notes=[])
 
 
-def memo(notice, sluitingsdatum, docs, extraction, matching, env: StepEnv) -> Memo:
+def memo(notice, sluitingsdatum, detail, docs, extraction, matching, env: StepEnv) -> Memo:
     _call(env, "memo", env.prompts["memo"], "draft")
     _call(env, "memo", env.prompts["memo_reason"], "reason")
     knockouts = extraction.knockout_criteria if extraction is not None else []
@@ -302,7 +304,7 @@ def memo(notice, sluitingsdatum, docs, extraction, matching, env: StepEnv) -> Me
     )
 
 
-def chat(docs, question: str, env: StepEnv) -> ChatAnswer:
+def chat(notice, detail, docs, question: str, env: StepEnv) -> ChatAnswer:
     _call(env, "chat", env.prompts["chat"], question)
     return ChatAnswer(answer="That is not about this tender.", citations=[], in_scope=False)
 
@@ -435,6 +437,26 @@ def copy_datasets(tmp_path: Path, *, rubric: bool = False) -> Path:
     shutil.copytree(DATASETS, folder)
     if rubric:
         (folder / "memo_rubric.json").write_text(json.dumps(RUBRIC), encoding="utf-8")
+    return folder
+
+
+KB_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "kb"
+
+
+def copy_snapshot_with_kb(tmp_path: Path, *, kb_version: str | None = "") -> Path:
+    """A private copy of the fixture snapshot plus the synthetic KB, with a rebuilt manifest.
+
+    `kb_version` "" means the real version of the KB folder; any other value (or None) is written
+    to the manifest as given. The fixture snapshot itself is never changed.
+    """
+    folder = tmp_path / "snapshot_kb"
+    shutil.copytree(SNAPSHOT, folder)
+    shutil.copytree(KB_FIXTURE, folder / "kb")
+    version = kb_folder_version(KB_FIXTURE) if kb_version == "" else kb_version
+    manifest = build_manifest(
+        folder, snapshot_version="test-fixture-kb-1", frozen_at="2026-11-26", kb_version=version
+    )
+    (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return folder
 
 

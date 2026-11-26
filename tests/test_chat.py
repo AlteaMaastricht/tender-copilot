@@ -116,10 +116,22 @@ def test_a_very_long_earlier_answer_drops_older_turns():
     earlier = [ChatTurn("old", "x" * 5_000), ChatTurn("older", "y" * 5_000)]
     earlier = [ChatTurn("oldest", "z" * 100), *earlier, ChatTurn("long", "w" * 20_000)]
     text = history(chat_blocks("q", earlier))
-    assert text == "none" or len(text) <= CHAT_HISTORY_CHARS
+    assert text == "none"  # the newest turn alone is over the limit: nothing is sent
     mid = [ChatTurn("a", "x" * 5_000), ChatTurn("b", "y" * 5_000), ChatTurn("c", "z" * 100)]
     sent = json.loads(history(chat_blocks("q", mid)))
     assert [t["question"] for t in sent] == ["b", "c"]
+
+
+def test_a_long_turn_in_the_middle_drops_itself_and_everything_older():
+    middle = [
+        ChatTurn("first", "a" * 100),
+        ChatTurn("long", "b" * 20_000),
+        ChatTurn("fourth", "c" * 100),
+        ChatTurn("fifth", "d" * 100),
+    ]
+    text = history(chat_blocks("q", middle))
+    assert [t["question"] for t in json.loads(text)] == ["fourth", "fifth"]
+    assert len(text) <= CHAT_HISTORY_CHARS
 
 
 def test_an_injection_page_cannot_add_a_tool():
@@ -134,17 +146,26 @@ def test_a_tool_error_goes_back_to_the_model_as_a_result():
     bad = ToolCall(
         "bad",
         "read_document_pages",
-        {"tender_id": 42, "document_id": 9, "page_from": 1, "page_to": 1},
+        {"document_id": 9, "page_from": 1, "page_to": 1},
     )
     result, provider = run(tools(bad), final([]))
     assert result.stop == "final"
-    assert provider.requests[1].messages[-1].tool_results[0].is_error
+    refused = provider.requests[1].messages[-1].tool_results[0]
+    assert refused.is_error and "not part of this tender" in refused.content
 
 
 def test_contact_data_is_never_sent():
-    backend = FakeBackend()
-    result, provider = run(tools(SEARCH), final([cite()]), backend=backend)
+    get_tender = ToolCall("g1", "get_tender", {"tender_id": 42})
+    read = ToolCall(
+        "r1",
+        "read_document_pages",
+        {"document_id": 1, "page_from": 1, "page_to": 3},
+    )
+    result, provider = run(tools(SEARCH, get_tender, read), final([cite()]))
     sent = provider.sent_text()
     assert result.stop == "final"
+    answered = provider.requests[1].messages[-1].tool_results
+    assert [r.is_error for r in answered] == [False, False, False]
+    assert "Geschiktheidseisen" in sent and "Dataplatform en dashboards" in sent
     for value in PLANTED_CONTACT.values():
         assert value not in sent

@@ -339,7 +339,8 @@ def test_a_missing_step_gives_not_built_and_the_other_suites_still_run(tmp_path)
     assert ran.suite("extraction") == {"status": "not_built", "detail": WAITING_FOR["extract"]}
     assert ran.suite("knockout")["detail"] == "pipeline/extract.py"
     assert "pipeline/extract.py" in ran.suite("memo")["detail"]
-    assert "memo assembly" in ran.suite("memo")["detail"]
+    assert WAITING_FOR["memo"] in ran.suite("memo")["detail"]
+    assert ran.suite("memo")["detail"].count(WAITING_FOR["memo"]) == 1  # one line per reason
     assert ran.suite("edge_cases")["status"] == "not_built"
     assert len(ran.provider.requests) == 3  # the three screening calls, nothing else
 
@@ -359,14 +360,24 @@ def unavailable(key):
 def test_today_every_suite_but_retrieval_is_not_built_and_the_run_still_writes_a_valid_file(
     tmp_path,
 ):
-    assert default_targets() == Targets()  # no snapshot given: nothing wired in
-    ran = run(tmp_path, targets=None, embedder_loader=unavailable, embed_cache_dir=tmp_path / "e")
+    bare = default_targets()  # no snapshot given: only the document-free steps
+    assert bare.screen is not None and bare.extract is not None and bare.search is None
+    ran = run(
+        tmp_path,
+        targets=None,
+        embedder_loader=unavailable,
+        embed_cache_dir=tmp_path / "e",
+        suites=("retrieval", "memo", "edge_cases"),  # the suites that make no call today
+    )
     assert ran.code == 0
-    assert {name: suite["status"] for name, suite in ran.last["suites"].items()} == {
-        name: "ok" if name == "retrieval" else "not_built" for name in SUITE_ORDER
-    }  # the injected loader raises EmbeddingUnavailable, so retrieval runs lexical-only
-    assert ran.suite("screening")["detail"] == "pipeline/screen.py"
-    assert ran.provider.requests == []
+    # The injected loader raises EmbeddingUnavailable, so retrieval runs lexical-only. The
+    # snapshot has no KB, so match, chat and memo wait for one (SD8).
+    statuses = {name: suite["status"] for name, suite in ran.last["suites"].items()}
+    assert statuses["retrieval"] == "ok" and statuses["memo"] == "not_built"
+    assert statuses["edge_cases"] == "not_built"
+    assert ran.suite("memo")["detail"] == WAITING_FOR["memo"]
+    assert ran.last["params"]["search_mode"] == "lexical"
+    assert ran.last["params"]["kb_version"] is None
     assert ran.last["cost"]["total_usd"] == "0.000000"
     overall = ran.last["overall"]
     assert overall["suites_included"] == ["retrieval"]

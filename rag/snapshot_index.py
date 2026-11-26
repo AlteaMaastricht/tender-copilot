@@ -19,6 +19,7 @@ from evals.snapshot import Snapshot, load_tender
 from evals.targets import SearchHit, SearchStep
 from rag.chunk import chunk_tender
 from rag.embed import EMBEDDING_DIM, Embedder
+from rag.kb import FileKb
 from rag.lexical import terms
 from rag.search import IndexedChunk, IndexedKb, Mode, rank
 
@@ -38,7 +39,7 @@ class SnapshotChunkSource:
         self,
         snapshot: Snapshot,
         embedder: Embedder | None,
-        kb: Any | None = None,  # TODO(P5): a FileKb once rag/kb.py exists
+        kb: FileKb | None = None,
         cache_dir: Path = Path(EMBED_CACHE_DIR),
     ) -> None:
         self._snapshot = snapshot
@@ -46,6 +47,7 @@ class SnapshotChunkSource:
         self._kb = kb
         self._cache_dir = cache_dir
         self._chunks: dict[int, Sequence[IndexedChunk]] = {}
+        self._kb_chunks: Sequence[IndexedKb] | None = None
 
     @property
     def embedder(self) -> Embedder | None:
@@ -57,7 +59,27 @@ class SnapshotChunkSource:
         return self._chunks[tender_id]
 
     def kb_chunks(self) -> Sequence[IndexedKb]:
-        return ()  # TODO(P5): chunks of the company KB; none without a FileKb
+        """Every KB passage, CVs included; embedded only when there is an embedder (SD8)."""
+        if self._kb_chunks is None:
+            self._kb_chunks = self._build_kb()
+        return self._kb_chunks
+
+    def _build_kb(self) -> list[IndexedKb]:
+        if self._kb is None:
+            return []
+        passages = self._kb.passages()
+        vectors = self._embeddings([embedded_text(p.doc_slug, p.title, p.text) for p in passages])
+        return [
+            IndexedKb(
+                kb_id=p.kb_id,
+                doc_slug=p.doc_slug,
+                doc_type=p.doc_type,
+                text=p.text,
+                embedding=vectors[i] if vectors is not None else None,
+                terms=tuple(terms(f"{p.title}\n{p.text}", p.language)),
+            )
+            for i, p in enumerate(passages)
+        ]
 
     def _build(self, tender_id: int) -> list[IndexedChunk]:
         docs = load_tender(self._snapshot, tender_id).docs

@@ -178,7 +178,8 @@ class Runner:
         missing = self.targets.missing(needed)
         if not missing:
             return None
-        return SuiteResult("not_built", detail="; ".join(WAITING_FOR[name] for name in missing))
+        waiting = dict.fromkeys(WAITING_FOR[name] for name in missing)  # one line per reason
+        return SuiteResult("not_built", detail="; ".join(waiting))
 
     def _row(self, suite: str, case: object, publication_id: int, **values: Any) -> None:
         self.cases.append(
@@ -258,7 +259,13 @@ class Runner:
         return self._cached(
             self._matchings,
             tender.publication_id,
-            lambda: step(tender.docs, extraction, self._env(tender, self.stage2_model)),
+            lambda: step(
+                tender.notice,
+                tender.tenderned,
+                tender.docs,
+                extraction,
+                self._env(tender, self.stage2_model),
+            ),
         )
 
     def _memo(self, tender: SnapshotTender) -> Memo:
@@ -275,6 +282,7 @@ class Runner:
             lambda: step(
                 tender.notice,
                 tender.sluitingsdatum,
+                tender.tenderned,
                 tender.docs,
                 extraction,
                 matching,
@@ -646,7 +654,13 @@ class Runner:
     def _chat_case(self, case: EdgeCaseLabel) -> Outcome:
         assert self.targets.chat is not None and case.question is not None
         tender = self._tender(case.publication_id)
-        answer = self.targets.chat(tender.docs, case.question, self._env(tender, self.stage2_model))
+        answer = self.targets.chat(
+            tender.notice,
+            tender.tenderned,
+            tender.docs,
+            case.question,
+            self._env(tender, self.stage2_model),
+        )
         if answer is None:
             return Outcome()
         return Outcome(chat_in_scope=answer.in_scope, model_text=(answer.answer,))

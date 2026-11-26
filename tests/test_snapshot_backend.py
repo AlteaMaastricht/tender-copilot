@@ -8,25 +8,34 @@ from typing import Any
 
 import pytest
 
-from agent.fakes import TENDER_ID, FakeBackend
-from agent.snapshot_backend import KB_UNAVAILABLE, SnapshotToolBackend
+from agent.fakes import PLANTED_CONTACT, TENDER_ID, FakeBackend
+from agent.snapshot_backend import SnapshotToolBackend
 from agent.tools import MATCHING_TOOLS, MAX_RESULT_CHARS, ToolBackend, contact_keys, run_tool
-from evals.snapshot import SnapshotDocument, load_tender, open_snapshot
+from evals.snapshot import SnapshotDocument, SnapshotError, load_tender, open_snapshot
+from evals.targets import WAITING_FOR, default_targets
 from llm.providers.base import ToolCall
 from llm.redact import Redactor
+from rag.embed import FakeEmbedder
+from rag.kb import load_kb
 from rag.search import Searcher
 from rag.snapshot_index import SnapshotChunkSource
-from tests.evals_stubs import CONTACT_CANARY, EMAIL_CANARY, SNAPSHOT
+from tests.evals_stubs import (
+    CONTACT_CANARY,
+    EMAIL_CANARY,
+    KB_FIXTURE,
+    SNAPSHOT,
+    copy_snapshot_with_kb,
+)
 
 SNAP = open_snapshot(SNAPSHOT)
 PUBLICATION = 9001
-KB_SKIP = "company KB tools wait for pipeline.md P5 (FileKb)"
+KB = load_kb(KB_FIXTURE)
 
 
-def make_backend(tender=None) -> SnapshotToolBackend:
+def make_backend(tender=None, embedder=None) -> SnapshotToolBackend:
     tender = tender or load_tender(SNAP, PUBLICATION)
-    source = SnapshotChunkSource(SNAP, None)
-    return SnapshotToolBackend(tender, Searcher(source, None))
+    source = SnapshotChunkSource(SNAP, embedder, KB)
+    return SnapshotToolBackend(tender, Searcher(source, embedder), KB)
 
 
 def fake_backend() -> FakeBackend:
@@ -189,19 +198,154 @@ def test_page_text_is_clean_after_the_redactor() -> None:
     assert CONTACT_CANARY not in cleaned and EMAIL_CANARY not in cleaned
 
 
-@pytest.mark.parametrize(
-    ("name", "arguments"),
-    [
-        ("search_company_kb", {"query": "iso", "top_k": 3}),
-        ("get_company_facts", {"topics": ["headcount"]}),
-    ],
-)
-def test_kb_tools_return_a_tool_error(name, arguments) -> None:
-    # The KB contract cases (shape, facts with kb_id) are skipped for this backend: P5.
-    result = call(make_backend(), name, arguments, PUBLICATION)
-    assert result.is_error and result.content == KB_UNAVAILABLE
+# --- the KB tools (SD8): the contract FakeBackend passes, over both backends ---------------------
+
+ALL_TOPICS = [
+    "turnover", "insurance", "certifications", "headcount", "references", "legal_status",
+    "languages",
+]  # fmt: skip
+KB_BACKENDS = [
+    pytest.param(fake_backend, TENDER_ID, "ISO 27001 certificaat", ["turnover"], id="fake"),
+    pytest.param(make_backend, PUBLICATION, "ISO 27001 certificaten", ["turnover"], id="snapshot"),
+]
 
 
-@pytest.mark.skip(reason=KB_SKIP)
-def test_kb_contract_cases_are_skipped_until_p5() -> None:
-    raise AssertionError("unreachable")
+@pytest.mark.parametrize(("factory", "tender_id", "query", "topics"), KB_BACKENDS)
+def test_kb_tools_return_the_documented_shape(factory, tender_id, query, topics):
+    backend = factory()
+    found = call(backend, "search_company_kb", {"query": query, "top_k": 10}, tender_id)
+    assert not found.is_error
+    passage = json.loads(found.content)["passages"][0]
+    assert {"kb_id", "doc_slug", "doc_type", "text"} <= set(passage)
+    facts = call(backend, "get_company_facts", {"topics": topics}, tender_id)
+    assert not facts.is_error
+    body = json.loads(facts.content)
+    assert set(body["turnover"]) == {"value", "kb_id", "doc_slug", "text"}
+
+
+@pytest.mark.parametrize(("factory", "tender_id", "query", "topics"), KB_BACKENDS)
+def test_kb_defaults_and_filters(factory, tender_id, query, topics):
+    backend = factory()
+    default = call(backend, "search_company_kb", {"query": "de een het van"}, tender_id)
+    assert len(json.loads(default.content)["passages"]) <= 5
+    only = call(backend, "search_company_kb", {"query": query, "doc_types": ["profile"]}, tender_id)
+    assert all(p["doc_type"] == "profile" for p in json.loads(only.content)["passages"])
+
+
+@pytest.mark.parametrize(("factory", "tender_id", "query", "topics"), KB_BACKENDS)
+def test_no_kb_tool_returns_contact_data(factory, tender_id, query, topics):
+    backend = factory()
+    results = [
+        call(backend, "search_company_kb", {"query": query, "top_k": 10}, tender_id),
+        call(backend, "get_company_facts", {"topics": ["turnover", "certifications"]}, tender_id),
+    ]
+    for result in results:
+        assert not result.is_error
+        assert contact_keys(json.loads(result.content)) == []
+        for planted in (CONTACT_CANARY, EMAIL_CANARY, *PLANTED_CONTACT.values()):
+            assert planted not in result.content
+
+
+def test_kb_search_without_an_embedder_is_lexical_and_names_its_passages() -> None:
+    result = call(
+        make_backend(),
+        "search_company_kb",
+        {"query": "ISO 27001 certificaten", "top_k": 5},
+        PUBLICATION,
+    )
+    body = json.loads(result.content)
+    assert body["mode"] == "lexical"
+    top = body["passages"][0]
+    assert (top["doc_slug"], top["doc_type"]) == ("kb-certificering", "certification")
+    assert "ISO 27001" in top["text"] and top["kb_id"] == 1
+    assert len(result.content) <= MAX_RESULT_CHARS
+
+
+def test_cv_passages_are_searchable_by_matching_and_chat() -> None:
+    result = call(
+        make_backend(),
+        "search_company_kb",
+        {"query": "dataplatformarchitect ervaring", "doc_types": ["cv"]},
+        PUBLICATION,
+    )
+    assert [p["doc_slug"] for p in json.loads(result.content)["passages"]] == ["kb-cv-testpersoon"]
+
+
+def test_every_fact_names_the_kb_passage_it_was_taken_from() -> None:
+    result = call(
+        make_backend(), "get_company_facts", {"topics": ["turnover", "certifications"]}, PUBLICATION
+    )
+    body = json.loads(result.content)
+    passages = {p.kb_id: p for p in KB.passages()}
+    for fact in [body["turnover"], *body["certifications"]]:
+        source = passages[fact["kb_id"]]
+        assert (fact["doc_slug"], fact["text"]) == (source.doc_slug, source.text)
+    assert (
+        "headcount"
+        not in call(
+            make_backend(), "get_company_facts", {"topics": ALL_TOPICS}, PUBLICATION
+        ).content
+    )
+
+
+def test_kb_chunks_hold_every_passage_with_and_without_an_embedder() -> None:
+    plain = SnapshotChunkSource(SNAP, None, KB).kb_chunks()
+    assert [k.kb_id for k in plain] == [p.kb_id for p in KB.passages()]
+    assert "cv" in {k.doc_type for k in plain}  # CVs included
+    assert all(k.embedding is None for k in plain)
+
+
+def test_kb_chunks_are_embedded_when_an_embedder_is_given(tmp_path) -> None:
+    source = SnapshotChunkSource(SNAP, FakeEmbedder(), KB, tmp_path / "cache")
+    chunks = source.kb_chunks()
+    assert len(chunks) == len(KB.passages()) and all(k.embedding is not None for k in chunks)
+    assert source.kb_chunks() is chunks  # built once
+    result = Searcher(source, FakeEmbedder()).search_kb("ISO 27001", None, 3)
+    assert result["mode"] == "hybrid"
+
+
+def test_a_source_without_a_kb_has_no_kb_chunks() -> None:
+    assert SnapshotChunkSource(SNAP, None).kb_chunks() == []
+
+
+# --- default_targets and the snapshot KB (SD8) ---------------------------------------------------
+
+
+def test_without_a_snapshot_kb_match_chat_and_memo_wait_for_it() -> None:
+    targets = default_targets(None, SNAP)
+    assert targets.screen is not None and targets.extract is not None
+    assert targets.search is not None
+    assert (targets.match, targets.chat, targets.memo) == (None, None, None)
+    expected = (
+        "a company KB in the frozen snapshot (data/snapshot/kb/, manifest kb_version is null): "
+        "a new snapshot version after Arthur reviews kb/"
+    )
+    assert WAITING_FOR["match"] == WAITING_FOR["chat"] == WAITING_FOR["memo"] == expected
+
+
+def test_with_a_snapshot_kb_and_no_embedder_all_steps_are_wired_and_lexical(tmp_path) -> None:
+    folder = copy_snapshot_with_kb(tmp_path)
+    snapshot = open_snapshot(folder)
+    assert snapshot.kb_version == KB.kb_version
+    targets = default_targets(None, snapshot, tmp_path / "cache")
+    assert None not in (targets.match, targets.chat, targets.memo, targets.screen, targets.extract)
+    assert targets.search_modes == ("lexical",)
+    assert not (tmp_path / "cache").exists()  # nothing embedded
+    source = SnapshotChunkSource(snapshot, None, load_kb(folder / "kb"))
+    backend = SnapshotToolBackend(
+        load_tender(snapshot, PUBLICATION), Searcher(source, None), load_kb(folder / "kb")
+    )
+    result = call(backend, "search_company_kb", {"query": "ISO 27001"}, PUBLICATION)
+    assert json.loads(result.content)["mode"] == "lexical"
+
+
+def test_a_kb_version_that_differs_from_the_manifest_raises(tmp_path) -> None:
+    folder = copy_snapshot_with_kb(tmp_path, kb_version="0" * 64)
+    with pytest.raises(SnapshotError, match="manifest"):
+        default_targets(None, open_snapshot(folder), tmp_path / "cache")
+
+
+def test_the_fixture_snapshot_is_copied_not_changed(tmp_path) -> None:
+    folder = copy_snapshot_with_kb(tmp_path)
+    assert (folder / "kb").is_dir() and not (SNAPSHOT / "kb").exists()
+    assert open_snapshot(SNAPSHOT).kb_version is None  # the repo kb/ plays no part

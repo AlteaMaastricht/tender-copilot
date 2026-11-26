@@ -39,7 +39,7 @@ from evals.report import (
 )
 from evals.snapshot import Snapshot, SnapshotError, load_tender, open_snapshot
 from evals.suites import SUITE_ORDER, Runner, SuiteResult, retrieval_mode, suite_score
-from evals.targets import Targets, default_targets
+from evals.targets import LEXICAL_MODES, Targets, default_targets
 from llm.client import Gateway
 from llm.log import CallLog, JsonlCallLog
 from llm.prices import PRICES, ModelPrice
@@ -51,6 +51,7 @@ from rag.embed import MODELS, Embedder, EmbeddingUnavailable, load_embedder
 ROOT = Path(__file__).resolve().parent.parent
 EXIT_OK, EXIT_USAGE, EXIT_COST_CAP = 0, 2, 3
 AS_OF_RULE = "published_plus_1_day"
+SEARCHING_SUITES = frozenset({"knockout", "memo", "edge_cases"})  # steps that search the KB
 SNAPSHOT_DIR = ROOT / "data" / "snapshot"
 DATASETS_DIR = ROOT / "evals" / "datasets"
 RESULTS_DIR = ROOT / "evals" / "results"
@@ -258,7 +259,10 @@ def _run(
     retrieval_note: dict[str, Any] = {}
     if targets is None:
         embedder = None
-        if "retrieval" in config.suites:
+        # The Searcher is used by retrieval, and by the KB-based steps when the snapshot has a KB.
+        if "retrieval" in config.suites or (
+            snapshot.kb_version is not None and set(config.suites) & SEARCHING_SUITES
+        ):
             try:
                 embedder = embedder_loader(config.embedding_model)  # never downloads
             except EmbeddingUnavailable as exc:
@@ -321,6 +325,8 @@ def _run(
             "limit": config.limit,
             "min_precision": config.min_precision,
             "as_of_rule": AS_OF_RULE,
+            "search_mode": "lexical" if targets.search_modes == LEXICAL_MODES else "hybrid",
+            "kb_version": snapshot.kb_version,
             **retrieval_note,
         },
         "prompt_versions": {name: ref.version for name, ref in sorted(prompts.items())},

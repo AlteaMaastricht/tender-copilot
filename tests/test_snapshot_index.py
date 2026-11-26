@@ -41,7 +41,7 @@ def test_chunks_of_9001_without_embedder_are_lexical_and_write_nothing(tmp_path)
     assert chunks and all(c.embedding is None for c in chunks)
     assert all(c.chunk_id == c.document_id * 10_000 + (c.chunk_id % 10_000) for c in chunks)
     assert not (tmp_path / "cache").exists()
-    assert source.kb_chunks() == ()
+    assert not source.kb_chunks()  # no KB given: no KB chunks
 
 
 def test_gunningscriteria_first_in_lexical_mode() -> None:

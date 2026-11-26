@@ -3,7 +3,8 @@
 Answers the tools like the production backend: `get_tender` from the notice and the TenderNed
 detail (never the eForms-only fields, never contacts), `search_tender_docs` through the Searcher
 (lexical when there is no embedder), `read_document_pages` from the stored page text. The
-company-knowledge-base tools wait for pipeline.md P5 and return a tool error until then.
+company-knowledge-base tools read the KB of the frozen snapshot: `search_company_kb` through the
+Searcher, `get_company_facts` from the FileKb.
 """
 
 from __future__ import annotations
@@ -12,9 +13,8 @@ from typing import Any
 
 from agent.tools import ToolError
 from evals.snapshot import SnapshotTender, deadline_truth
+from rag.kb import FileKb
 from rag.search import Searcher
-
-KB_UNAVAILABLE = "The company knowledge base is not available yet."  # TODO(P5): FileKb
 
 
 def _text(value: object) -> str | None:
@@ -26,7 +26,7 @@ class SnapshotToolBackend:
         self,
         tender: SnapshotTender,
         searcher: Searcher,
-        kb: Any | None = None,  # TODO(P5): a FileKb once rag/kb.py exists
+        kb: FileKb,
     ) -> None:
         self._tender = tender
         self._searcher = searcher
@@ -93,7 +93,7 @@ class SnapshotToolBackend:
     def search_company_kb(
         self, query: str, doc_types: list[str] | None, top_k: int
     ) -> dict[str, Any]:
-        raise ToolError(KB_UNAVAILABLE)
+        return self._searcher.search_kb(query, doc_types, top_k)
 
     def get_company_facts(self, topics: list[str]) -> dict[str, Any]:
-        raise ToolError(KB_UNAVAILABLE)
+        return self._kb.facts(topics)

@@ -26,7 +26,7 @@ python -m evals.run --stage1-model M1 --stage2-model M2 [--judge-model MJ]
 - `--stage1-model` screens. `--stage2-model` does extraction, matching, memo and chat. `--judge-model` judges memos and should be the same in every compared run.
 - `--prompt NAME=VERSION` replaces a version from `pipeline/prompt_specs.py`, for a before/after measurement. The file must exist.
 - `--limit N` runs the first N cases of each suite.
-- `--embedding-model NAME` (default `bge-m3`) is the embedder for the retrieval suite, recorded in `params.embedding_model`. It is loaded from `data/models/` and never downloaded. When it cannot be loaded (no `embed` extra, or no model on disk), the retrieval suite runs lexical-only, and `params` records `retrieval_mode: "lexical"` and `embedding_unavailable` with the reason (SD2 amendment). Embeddings are cached under `data/embeddings/` (git-ignored).
+- `--embedding-model NAME` (default `bge-m3`) is the embedder for the retrieval suite, recorded in `params.embedding_model`. It is loaded from `data/models/` and never downloaded. When it cannot be loaded (no `embed` extra, or no model on disk), the retrieval suite runs lexical-only, and `params` records `retrieval_mode: "lexical"` and `embedding_unavailable` with the reason (SD2 amendment). Embeddings are cached under `data/embeddings/` (git-ignored). The embedder is also loaded for the knockout, memo and edge-case suites when the snapshot has a KB (their match, chat and memo steps search it); without one they run lexical-only (SD8). `params.search_mode` (`lexical` or `hybrid`) and `params.kb_version` record what the run used; compare runs only with the same values.
 - `--list-docs` prints the documents of one tender with their `doc_key`, for labelling.
 - A live run without `--max-cost-usd` is refused. There is no default cap.
 - Exit codes: 0 finished; 2 usage, snapshot or label error (nothing called, nothing written); 3 stopped by the cost cap (results written).
@@ -293,7 +293,8 @@ All files are JSONL, UTF-8, one object per line, in `evals/datasets/`. The runne
     "params": {"stage1_model": "...", "stage1_provider": "...", "stage2_model": "...",
                "stage2_provider": "...", "judge_model": null, "max_cost_usd": "5",
                "suites": ["..."], "limit": null, "min_precision": null,
-               "as_of_rule": "published_plus_1_day"},
+               "as_of_rule": "published_plus_1_day",
+               "embedding_model": "bge-m3", "search_mode": "lexical", "kb_version": null},
     "prompt_versions": {"screen": "v1", "extract_map": "v1", "...": "..."},
     "snapshot": {"version": "...", "sha256": "...", "tenders": 150},
     "labels": {"screening.jsonl": {"sha256": "...", "rows": 60}, "knockout.jsonl": null},

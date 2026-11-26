@@ -10,6 +10,7 @@ import re
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -513,7 +514,7 @@ def test_the_commit_and_the_dirty_flag_come_from_the_injected_function(tmp_path)
     code = run_evals(
         make_config(tmp_path, suites=("retrieval",)),
         targets=STUBS,
-        gateway_factory=lambda log: None,  # retrieval never touches the gateway
+        gateway_factory=lambda log: SimpleNamespace(),  # retrieval never touches the gateway
         prompts_dir=prompts_dir,
         git=lambda: ("fedcba9", True),
         now=lambda: datetime(2026, 12, 1, 8, 30),

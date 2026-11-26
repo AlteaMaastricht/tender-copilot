@@ -24,6 +24,12 @@ from tests.evals_stubs import (
 from tests.fakes import HAIKU, SONNET, FakeProvider, reply
 
 
+@pytest.fixture(autouse=True)
+def _one_call_bound(monkeypatch):
+    """The before-call bound (G1a): every call may cost as much as one stub call, no more."""
+    monkeypatch.setattr("evals.budget.worst_case_cost", lambda *args, **kwargs: HAIKU_CALL)
+
+
 def _record(cost: str, status: str = "ok") -> LlmCallRecord:
     return LlmCallRecord(
         run_id=uuid4(), stage="screening", provider="anthropic", model=HAIKU,
@@ -43,8 +49,8 @@ def test_the_run_log_adds_up_every_call_and_passes_it_on():
 
 
 def test_the_cost_cap_stops_the_run_before_the_next_case(tmp_path):
-    # One screening call costs USD 0.0002, so the cap is passed by the first case.
-    ran = run(tmp_path, max_cost_usd=Decimal("0.0001"))
+    # One screening call costs USD 0.0002. After the first, 0.0002 + 0.0002 would pass 0.0003.
+    ran = run(tmp_path, max_cost_usd=Decimal("0.0003"))
     assert ran.code == 3
     assert len(ran.provider.requests) == 1  # the second tender was never sent
     run_entry = ran.last
@@ -68,6 +74,14 @@ def test_the_cap_is_checked_before_every_case_not_only_between_suites(tmp_path):
     assert ran.code == 3
 
 
+def test_an_eval_run_never_commits_more_than_the_cap(tmp_path):
+    # Room for two calls, and a bound of one call: the third is refused before it is sent.
+    cap = HAIKU_CALL * 2
+    ran = run(tmp_path, suites=("screening",), max_cost_usd=cap)
+    assert ran.code == 3 and len(ran.provider.requests) == 2
+    assert Decimal(ran.last["cost"]["total_usd"]) <= cap
+
+
 def test_a_run_under_the_cap_finishes(tmp_path):
     ran = run(tmp_path, suites=("screening",), max_cost_usd=Decimal("0.0007"))
     assert ran.code == 0
@@ -81,7 +95,7 @@ def test_the_billed_cost_of_a_failed_call_counts_towards_the_cap(tmp_path):
         tmp_path,
         provider=FakeProvider(truncated),  # a second request would raise IndexError
         suites=("screening",),
-        max_cost_usd=Decimal("0.0001"),
+        max_cost_usd=Decimal("0.0003"),
     )
     assert ran.code == 3
     assert len(ran.provider.requests) == 1
@@ -187,3 +201,86 @@ def test_the_estimate_and_a_real_run_agree_on_who_is_screened(tmp_path, model):
     assert estimate["by_stage"]["screening"]["calls"] == ran.last["cost"]["screened"] == 3
     assert ran.last["calls"]["total"] == 3
     assert ack().usage.input_tokens == 1000
+
+
+def test_the_extraction_assumptions_are_the_values_measured_on_427081():
+    from evals import budget
+
+    assert (budget.MAP_OUTPUT_TOKENS, budget.REDUCE_OUTPUT_TOKENS) == (6_700, 8_000)
+    assert "6700 tokens" in budget.ASSUMPTIONS["extraction_map"].replace(",", "").replace("_", "")
+
+
+def test_run_tender_and_the_eval_runner_share_one_capped_gateway():
+    import scripts.run_tender as rt
+    from evals import budget
+
+    assert rt.capped_gateway is budget.capped_gateway
+
+
+# --- a call the budget refuses drops its case (G1a) --------------------------------------
+
+HUGE = Decimal(100)
+
+
+def _refuse(monkeypatch, tasks, *, after=0):
+    """The bound is zero, except for calls of `tasks` once `after` of them were allowed."""
+    seen = {"n": 0}
+
+    def bound(kwargs, *args, **more):
+        if kwargs["task"] in tasks:
+            seen["n"] += 1
+            if seen["n"] > after:
+                return HUGE
+        return Decimal(0)
+
+    monkeypatch.setattr("evals.budget.worst_case_cost", bound)
+
+
+def test_a_refused_second_call_of_an_extraction_case_drops_the_whole_case(tmp_path, monkeypatch):
+    _refuse(monkeypatch, {"extraction_reduce"})  # the map call of the case was sent
+    ran = run(tmp_path, suites=("extraction",))
+    assert ran.code == 3
+    assert (ran.last["completed"], ran.last["stop_reason"]) == (False, "cost_cap")
+    assert ran.suite("extraction")["status"] == "stopped_cost_cap"
+    assert ran.suite("extraction")["n"] == 0
+    assert ran.suite("extraction")["metrics"]["errors"] == 0
+    assert [r for r in ran.cases() if r["suite"] == "extraction"] == []
+
+
+@pytest.mark.parametrize("task", ["matching", "memo", "judge"])
+def test_a_refused_call_inside_a_memo_case_drops_that_case(tmp_path, monkeypatch, task):
+    _refuse(monkeypatch, {task})
+    datasets = copy_datasets(tmp_path, rubric=True)
+    ran = run(tmp_path, datasets_dir=datasets, suites=("memo",), judge_model=HAIKU)
+    assert ran.code == 3
+    assert ran.suite("memo")["status"] == "stopped_cost_cap"
+    assert ran.suite("memo")["n"] == 0
+    assert ran.suite("memo")["metrics"]["errors"] == 0
+    assert [r for r in ran.cases() if r["suite"] == "memo"] == []
+
+
+def test_a_refused_judge_agreement_call_stops_the_run(tmp_path, monkeypatch):
+    datasets = copy_datasets(tmp_path, rubric=True)
+    memo_dir = tmp_path / "memos"
+    first = run(
+        tmp_path, datasets_dir=datasets, suites=("memo",), judge_model=HAIKU, memo_dir=memo_dir
+    )
+    other = next(row["memo_sha256"] for row in first.cases() if row["publication_id"] == 9002)
+    grade = {"publication_id": 9002, "memo_sha256": other, "scores": {"complete": 4, "clear": 4}}
+    (datasets / "memo_grades.jsonl").write_text(json.dumps(grade) + "\n")
+    # Second run: one case (the judge call of 9001 is allowed), then the agreement check has to
+    # judge the stored memo of 9002, and the budget refuses that one call.
+    _refuse(monkeypatch, {"judge"}, after=1)
+    second = run(
+        tmp_path,
+        datasets_dir=datasets,
+        suites=("memo",),
+        judge_model=HAIKU,
+        memo_dir=memo_dir,
+        limit=1,
+    )
+    assert second.code == 3
+    assert (second.last["completed"], second.last["stop_reason"]) == (False, "cost_cap")
+    assert second.suite("memo")["status"] == "stopped_cost_cap"
+    assert second.suite("memo")["n"] == 1
+    assert second.suite("memo")["metrics"]["judge_agreement"]["graded_memos_judged"] == 0

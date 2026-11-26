@@ -17,7 +17,7 @@ from typing import Any
 from uuid import UUID
 
 from evals import metrics
-from evals.budget import RunLog, knockout_tenders
+from evals.budget import CostCapReached, RunLog, knockout_tenders
 from evals.labels import EdgeCaseLabel, Labels
 from evals.metrics import (
     ExtractionFacts,
@@ -166,10 +166,17 @@ class Runner:
     def _cases[T](self, rows: Sequence[T]) -> Iterator[T]:
         """The cases of a suite. Stops, and marks the run stopped, once the cap is reached."""
         for row in rows[: self.limit] if self.limit is not None else rows:
-            if self.log.cap_reached:
+            if self._cap_hit():
                 self.stopped = True
                 return
             yield row
+
+    def _tripped(self) -> bool:
+        """The gateway refused a call because it could pass the cap."""
+        return bool(getattr(self.gateway, "tripped", False))
+
+    def _cap_hit(self) -> bool:
+        return self.log.cap_reached or self._tripped()
 
     def _status(self) -> str:
         return "stopped_cost_cap" if self.stopped else "ok"
@@ -355,21 +362,24 @@ class Runner:
         if blocked := self._not_built(["screen"]):
             return blocked
         rows: list[ScreeningRow] = []
-        for label in self._cases(file.rows):
-            result, output, error = self._screen(self._tender(label.publication_id))
-            row = ScreeningRow(
-                actual=label.label == "relevant",
-                filter_passed=result.passed,
-                decision=output.decision if output is not None else None,
-                confidence=output.confidence if output is not None else None,
-                error=error is not None,
-            )
-            rows.append(row)
-            self._row(
-                "screening", label.publication_id, label.publication_id,
-                actual=row.actual, filter_passed=row.filter_passed, decision=row.decision,
-                predicted=metrics.screening_positive(row), error=error,
-            )  # fmt: skip
+        try:
+            for label in self._cases(file.rows):
+                result, output, error = self._screen(self._tender(label.publication_id))
+                row = ScreeningRow(
+                    actual=label.label == "relevant",
+                    filter_passed=result.passed,
+                    decision=output.decision if output is not None else None,
+                    confidence=output.confidence if output is not None else None,
+                    error=error is not None,
+                )
+                rows.append(row)
+                self._row(
+                    "screening", label.publication_id, label.publication_id,
+                    actual=row.actual, filter_passed=row.filter_passed, decision=row.decision,
+                    predicted=metrics.screening_positive(row), error=error,
+                )  # fmt: skip
+        except CostCapReached:  # a call the budget refused: stop, drop its case
+            self.stopped = True
         return SuiteResult(
             self._status(), len(rows), metrics.screening_metrics(rows, self.min_precision)
         )
@@ -385,34 +395,40 @@ class Runner:
         units: dict[str, list[list[float]]] = {name: [] for name in metrics.GRADED_FIELDS}
         vat_explained = errors = count = 0
         disagreements: list[bool] = []
-        for label in self._cases(file.rows):
-            count += 1
-            tender = self._tender(label.publication_id)
-            truth = ground_truth(tender)
-            if truth.deadline is not None and tender.notice.deadline is not None:
-                disagreements.append(
-                    not metrics.same_local_date(tender.notice.deadline, truth.deadline)
-                )
-            changes = label.overrides.model_dump(exclude_none=True)
-            if "deadline" in changes:
-                changes["deadline_has_time"] = True
-            if "estimated_value" in changes:  # a corrected total replaces the lot values
-                changes["lots"] = tuple(replace(lot, estimated_value=None) for lot in truth.lots)
-            truth = replace(truth, **changes)
-            predicted, error = None, None
-            try:
-                predicted = predicted_facts(self._extract(tender))
-            except StepFailed as exc:
-                error = _name(exc)
-                errors += 1
-            grade = metrics.grade_extraction(truth, predicted, label.skip_fields)
-            vat_explained += grade.vat_explained
-            for name in metrics.GRADED_FIELDS:
-                units[name].append(grade.units.get(name, []))
-            self._row(
-                "extraction", label.publication_id, label.publication_id,
-                units={name: values for name, values in grade.units.items()}, error=error,
-            )  # fmt: skip
+        try:
+            for label in self._cases(file.rows):
+                tender = self._tender(label.publication_id)
+                predicted, error = None, None
+                try:
+                    predicted = predicted_facts(self._extract(tender))
+                except StepFailed as exc:
+                    error = _name(exc)
+                    errors += 1
+                # Counted only after the model call: a call the budget refuses drops the case.
+                count += 1
+                truth = ground_truth(tender)
+                if truth.deadline is not None and tender.notice.deadline is not None:
+                    disagreements.append(
+                        not metrics.same_local_date(tender.notice.deadline, truth.deadline)
+                    )
+                changes = label.overrides.model_dump(exclude_none=True)
+                if "deadline" in changes:
+                    changes["deadline_has_time"] = True
+                if "estimated_value" in changes:  # a corrected total replaces the lot values
+                    changes["lots"] = tuple(
+                        replace(lot, estimated_value=None) for lot in truth.lots
+                    )
+                truth = replace(truth, **changes)
+                grade = metrics.grade_extraction(truth, predicted, label.skip_fields)
+                vat_explained += grade.vat_explained
+                for name in metrics.GRADED_FIELDS:
+                    units[name].append(grade.units.get(name, []))
+                self._row(
+                    "extraction", label.publication_id, label.publication_id,
+                    units={name: values for name, values in grade.units.items()}, error=error,
+                )  # fmt: skip
+        except CostCapReached:  # a call the budget refused: stop, drop its case
+            self.stopped = True
         fields = {name: metrics.field_summary(units[name], count) for name in units}
         return SuiteResult(
             self._status(),
@@ -441,52 +457,59 @@ class Runner:
         statuses: list[tuple[str | None, str]] = []
         wants_status = any(row.expected_status is not None for row in file.rows)
         errors = 0
-        for publication_id in self._cases(knockout_tenders(self.labels)):
-            tender = self._tender(publication_id)
-            rows = [row for row in file.rows if row.publication_id == publication_id]
-            labels = [
-                Requirement(row.label_id, row.doc_key, row.page, row.category, row.kind)
-                for row in rows
-            ]
-            predictions: list[Requirement] = []
-            extraction, error = None, None
-            try:
-                extraction = self._extract(tender)
-                predictions = [
-                    Requirement(
-                        item.requirement_id,
-                        tender.docs.doc_key(item.citation.document_id),
-                        item.citation.page,
-                        item.category,
-                        item.kind,
-                    )
-                    for item in extraction.knockout_criteria
+        try:
+            for publication_id in self._cases(knockout_tenders(self.labels)):
+                tender = self._tender(publication_id)
+                rows = [row for row in file.rows if row.publication_id == publication_id]
+                labels = [
+                    Requirement(row.label_id, row.doc_key, row.page, row.category, row.kind)
+                    for row in rows
                 ]
-            except StepFailed as exc:
-                error = _name(exc)
-                errors += 1
-            result = metrics.grade_knockouts(labels, predictions)
-            graded.append(result)
-
-            expected = {row.label_id: row.expected_status for row in rows if row.expected_status}
-            if expected and extraction is not None and self.targets.match is not None:
+                predictions: list[Requirement] = []
+                extraction, error = None, None
                 try:
-                    matching = self._match(tender, extraction)
-                    by_id = {m.requirement_id: m.status for m in matching.matches}
-                except StepFailed:
-                    by_id = {}
-                for label_id, status in expected.items():
-                    if label_id in result.pairs:
-                        statuses.append((by_id.get(result.pairs[label_id]), status))
-            self._row(
-                "knockout", publication_id, publication_id,
-                labels=result.labels, matched=result.matched, predictions=result.predictions,
-                missed=sorted(
-                    row.label_id for row in rows
-                    if row.kind != metrics.FORMAL and row.label_id not in result.pairs
-                ),
-                error=error,
-            )  # fmt: skip
+                    extraction = self._extract(tender)
+                    predictions = [
+                        Requirement(
+                            item.requirement_id,
+                            tender.docs.doc_key(item.citation.document_id),
+                            item.citation.page,
+                            item.category,
+                            item.kind,
+                        )
+                        for item in extraction.knockout_criteria
+                    ]
+                except StepFailed as exc:
+                    error = _name(exc)
+                    errors += 1
+                result = metrics.grade_knockouts(labels, predictions)
+                case_statuses: list[tuple[str | None, str]] = []
+
+                expected = {
+                    row.label_id: row.expected_status for row in rows if row.expected_status
+                }
+                if expected and extraction is not None and self.targets.match is not None:
+                    try:
+                        matching = self._match(tender, extraction)
+                        by_id = {m.requirement_id: m.status for m in matching.matches}
+                    except StepFailed:
+                        by_id = {}
+                    for label_id, status in expected.items():
+                        if label_id in result.pairs:
+                            case_statuses.append((by_id.get(result.pairs[label_id]), status))
+                graded.append(result)  # after the last model call: a refused call drops the case
+                statuses.extend(case_statuses)
+                self._row(
+                    "knockout", publication_id, publication_id,
+                    labels=result.labels, matched=result.matched, predictions=result.predictions,
+                    missed=sorted(
+                        row.label_id for row in rows
+                        if row.kind != metrics.FORMAL and row.label_id not in result.pairs
+                    ),
+                    error=error,
+                )  # fmt: skip
+        except CostCapReached:  # a call the budget refused: stop, drop its case
+            self.stopped = True
         values = metrics.knockout_metrics(graded)
         values["errors"] = errors
         if wants_status and self.targets.match is None:
@@ -508,26 +531,37 @@ class Runner:
         total = verified = errors = count = 0
         scores: list[float] = []
         judged: dict[str, Mapping[str, int]] = {}  # memo hash -> judge scores
-        for publication_id in self._cases(knockout_tenders(self.labels)):
-            count += 1
-            self.memo_tenders.add(publication_id)
-            tender = self._tender(publication_id)
-            digest, score, error = None, None, None
-            try:
-                memo = self._memo(tender)
-                self.memos_produced += 1
-                total += len(memo.citations)
-                verified += sum(citation.verified is True for citation in memo.citations)
-                digest = self._keep_memo(memo)
-                if judging:
-                    judged[digest] = self._judge(memo, tender)
-                    score = metrics.memo_score(judged[digest], rubric.as_criteria())
+        try:
+            for publication_id in self._cases(knockout_tenders(self.labels)):
+                tender = self._tender(publication_id)
+                digest, score, error = None, None, None
+                made = case_total = case_verified = 0
+                case_judged: Mapping[str, int] | None = None
+                try:
+                    memo = self._memo(tender)
+                    made = 1
+                    case_total = len(memo.citations)
+                    case_verified = sum(citation.verified is True for citation in memo.citations)
+                    digest = self._keep_memo(memo)
+                    if judging:
+                        case_judged = self._judge(memo, tender)
+                        score = metrics.memo_score(case_judged, rubric.as_criteria())
+                except Exception as exc:
+                    error = _name(exc)
+                    errors += 1
+                # Counted only after the model calls: a call the budget refuses drops the case.
+                count += 1
+                self.memo_tenders.add(publication_id)
+                self.memos_produced += made
+                total += case_total
+                verified += case_verified
+                if case_judged is not None and digest is not None and score is not None:
+                    judged[digest] = case_judged
                     scores.append(score)
-            except Exception as exc:
-                error = _name(exc)
-                errors += 1
-            self._row("memo", publication_id, publication_id,
-                      memo_sha256=digest, judge_score=score, error=error)  # fmt: skip
+                self._row("memo", publication_id, publication_id,
+                          memo_sha256=digest, judge_score=score, error=error)  # fmt: skip
+        except CostCapReached:  # a call the budget refused: stop, drop its case
+            self.stopped = True
 
         values: dict[str, Any] = {
             "verified_citation_share": metrics.proportion(verified, total),
@@ -543,7 +577,7 @@ class Runner:
             return SuiteResult("not_built", count, values, detail=waiting)
         values["judge_score"] = metrics.mean(scores)
         values["judge_agreement"] = self._judge_agreement(judged)
-        return SuiteResult("ok", count, values)
+        return SuiteResult(self._status(), count, values)  # stopped if a judge call was refused
 
     def _keep_memo(self, memo: Memo) -> str:
         """The memo's hash. The memo itself is saved only when a memo folder was given."""
@@ -567,10 +601,13 @@ class Runner:
         for path in stored:
             data = path.read_bytes()
             digest = hashlib.sha256(data).hexdigest()
-            if digest in grades and digest not in judged and not self.log.cap_reached:
+            if digest in grades and digest not in judged and not self._cap_hit():
                 try:
                     memo = Memo.model_validate_json(data)
                     judged[digest] = self._judge(memo, self._tender(memo.tender_id))
+                except CostCapReached:
+                    self.stopped = True  # the run stops; the check covers fewer memos
+                    break
                 except Exception:
                     continue  # a stored memo that cannot be judged is left out of the check
         pairs: dict[str, list[tuple[int, int]]] = {}
@@ -596,20 +633,23 @@ class Runner:
         if blocked := self._not_built(needed):
             return blocked
         passed = failed = invalid = 0
-        for case in self._cases(file.rows):
-            before = len(self.log.records)
-            try:
-                outcome = self._chat_case(case) if case.question else self._pipeline_case(case)
-                outcome.model_calls = len(self.log.records) - before
-                verdict = metrics.check_expectations(case.expect, outcome)
-                status, keys, error = verdict.status, list(verdict.failed), None
-            except Exception as exc:
-                status, keys, error = "fail", [], _name(exc)
-            passed += status == "pass"
-            failed += status == "fail"
-            invalid += status == "invalid_label"
-            self._row("edge_cases", case.case_id, case.publication_id,
-                      type=case.type, status=status, failed_keys=keys, error=error)  # fmt: skip
+        try:
+            for case in self._cases(file.rows):
+                before = len(self.log.records)
+                try:
+                    outcome = self._chat_case(case) if case.question else self._pipeline_case(case)
+                    outcome.model_calls = len(self.log.records) - before
+                    verdict = metrics.check_expectations(case.expect, outcome)
+                    status, keys, error = verdict.status, list(verdict.failed), None
+                except Exception as exc:
+                    status, keys, error = "fail", [], _name(exc)
+                passed += status == "pass"
+                failed += status == "fail"
+                invalid += status == "invalid_label"
+                self._row("edge_cases", case.case_id, case.publication_id,
+                          type=case.type, status=status, failed_keys=keys, error=error)  # fmt: skip
+        except CostCapReached:  # a call the budget refused: stop, drop its case
+            self.stopped = True
         return SuiteResult(
             self._status(),
             passed + failed + invalid,

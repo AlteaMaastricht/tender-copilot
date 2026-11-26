@@ -191,7 +191,7 @@ def test_the_cap_trip_writes_partial_results_and_exits_3(tmp_path):
 def test_results_before_a_cap_trip_are_kept(tmp_path, monkeypatch):
     # Worst case per call fixed at USD 0.01; one call logs USD 0.0002. A cap of 0.0101 admits
     # the first call (0.01) but not the second (0.0002 + 0.01).
-    monkeypatch.setattr(ss.rt, "worst_case_cost", lambda *a, **k: Decimal("0.01"))
+    monkeypatch.setattr("evals.budget.worst_case_cost", lambda *a, **k: Decimal("0.01"))
     provider = FakeProvider(*answers("shortlist", "shortlist", "shortlist", "shortlist"))
     code, _, path = go(tmp_path, provider, cap="0.0101")
     rows = by_id(load(path))

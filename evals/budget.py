@@ -11,8 +11,10 @@ listed in the output, to be replaced by measured values after the first real run
 
 from __future__ import annotations
 
+import contextlib
+import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -23,9 +25,15 @@ from evals.labels import Labels
 from evals.metrics import FORMAL
 from evals.snapshot import Snapshot, SnapshotTender, as_of_date, load_tender
 from ingest.parsing import start_of_day
+from llm.client import (
+    DEFAULT_MAX_TOKENS,
+    VALIDATION_RETRIES,
+    BudgetExceeded,
+    Gateway,
+)
 from llm.log import CallLog, LlmCallRecord
 from llm.prices import PRICES, ModelPrice
-from llm.prompts import PromptRef, schema_json
+from llm.prompts import PROMPTS_DIR, PromptRef, schema_json
 from llm.providers.base import Usage
 from pipeline.extract import MAP_WINDOW_CHARS
 from pipeline.filter import apply_hard_filter
@@ -62,6 +70,134 @@ class RunLog:
         return self.cap is not None and self.committed >= self.cap
 
 
+# --- hard cap before every call (one implementation for run_tender and the eval runner) ---
+
+
+class CostCapReached(BaseException):  # noqa: N818 - not an error; a stop signal
+    """The next model call could pass `--max-cost-usd`. Raised before the call is made.
+
+    A `BaseException` so that the `except Exception` handlers in pipeline steps and eval cases
+    cannot swallow it: the run stops, and the eval runner drops the case it interrupted.
+    """
+
+
+CHARS_PER_TOKEN_LOW = Decimal("2.5")  # fewer chars per token than real text: over-estimates
+
+
+def _text_chars(kwargs: Mapping[str, Any], prompts_dir: Path) -> int:
+    """Characters one send holds, counted generously: prompt file, variables, schema, blocks."""
+    chars = GATEWAY_BLOCK_CHARS
+    with contextlib.suppress(OSError):  # a missing prompt fails in the gateway before any send
+        chars += len((prompts_dir / kwargs["prompt"].filename).read_text(encoding="utf-8"))
+    chars += sum(len(str(v)) for v in (kwargs.get("variables") or {}).values())
+    if kwargs.get("schema") is not None:
+        chars += len(schema_json(kwargs["schema"]))
+    if kwargs.get("final_schema") is not None:
+        chars += len(schema_json(kwargs["final_schema"]))
+    chars += sum(len(item.label) + len(item.text) for item in kwargs.get("data", ()))
+    for message in kwargs.get("history", ()):
+        chars += len(message.text)
+        chars += sum(len(result.content) for result in message.tool_results)
+        chars += sum(
+            len(json.dumps(call.arguments)) + len(call.name) for call in message.tool_calls
+        )
+        chars += len(json.dumps(message.raw, default=str)) if message.raw is not None else 0
+    chars += sum(
+        len(t.name) + len(t.description) + len(json.dumps(t.input_schema))
+        for t in kwargs.get("tools", ())
+    )
+    return chars
+
+
+def worst_case_cost(
+    kwargs: Mapping[str, Any],
+    prices: Mapping[str, ModelPrice] = PRICES,
+    prompts_dir: Path = PROMPTS_DIR,
+) -> Decimal:
+    """The most one gateway call can bill: 1 + VALIDATION_RETRIES sends, each at its limits.
+
+    Each send has input = estimated prompt tokens + max_tokens and output = max_tokens, priced
+    with the model's own rates (the long-prompt rates above `long_prompt_over`).
+    """
+    price = prices[kwargs["model"]]
+    limit = int(kwargs.get("max_tokens", DEFAULT_MAX_TOKENS))
+    prompt = int(Decimal(_text_chars(kwargs, prompts_dir)) / CHARS_PER_TOKEN_LOW) + 1
+    send = price.cost(Usage(input_tokens=prompt + limit, output_tokens=limit))
+    return send * (1 + VALIDATION_RETRIES)
+
+
+class CappedGateway:
+    """Checks the running cost before every model call of the wrapped gateway.
+
+    A call is refused when the money committed (logged cost plus the worst case of failed sends)
+    plus its worst case would pass the cap, so the cap holds even when the call needs its
+    validation retry. The before-call bound is the larger of that and the dearest earlier call
+    (its cost plus its failed-send estimates). A retry the gateway refuses inside a call
+    (`BudgetExceeded`) also sets `tripped` and becomes `CostCapReached`.
+    """
+
+    def __init__(
+        self,
+        inner: Gateway,
+        log: RunLog,
+        cap: Decimal,
+        *,
+        prices: Mapping[str, ModelPrice] = PRICES,
+        prompts_dir: Path = PROMPTS_DIR,
+    ) -> None:
+        self._inner = inner
+        self._log = log
+        self._cap = cap
+        self._prices = prices
+        self._prompts_dir = prompts_dir
+        self.tripped = False
+
+    def _check(self, kwargs: Mapping[str, Any]) -> None:
+        dearest = max(
+            (r.cost_usd + r.failed_send_estimate_usd for r in self._log.records),
+            default=Decimal(0),
+        )
+        bound = max(worst_case_cost(kwargs, self._prices, self._prompts_dir), dearest)
+        if self._log.committed + bound > self._cap:
+            self.tripped = True
+            raise CostCapReached
+
+    def call(self, **kwargs: Any) -> Any:
+        self._check(kwargs)
+        try:
+            return self._inner.call(**kwargs)
+        except BudgetExceeded:
+            self.tripped = True
+            raise CostCapReached from None
+
+    def step(self, **kwargs: Any) -> Any:
+        self._check(kwargs)
+        try:
+            return self._inner.step(**kwargs)
+        except BudgetExceeded:
+            self.tripped = True
+            raise CostCapReached from None
+
+
+def capped_gateway(
+    gateway_factory: Callable[[CallLog], Gateway],
+    run_log: RunLog,
+    cap: Decimal,
+    prompts_dir: Path = PROMPTS_DIR,
+) -> CappedGateway:
+    """The gateway wrapped in the hard cap, with the in-call retry budget wired (G1a)."""
+    inner = gateway_factory(run_log)
+    # Inside one call the gateway asks before each retry: the money already committed in the
+    # log plus this call's booked cost and the retry's worst case must stay within the cap.
+    inner.budget = lambda pending: run_log.committed + pending <= cap
+    return CappedGateway(
+        inner,  # type: ignore[arg-type]
+        run_log,
+        cap,
+        prompts_dir=prompts_dir,
+    )
+
+
 # --- dry-run estimate ----------------------------------------------------------
 
 CHARS_PER_TOKEN = 3  # conservative for Dutch text; no tokenizer dependency
@@ -69,8 +205,12 @@ GATEWAY_BLOCK_CHARS = 1_500  # the data rule and schema instructions around ever
 SCREEN_NOTICE_ALLOWANCE_CHARS = 2_000  # description and CPV labels, not parsed yet
 SCREEN_OUTPUT_TOKENS = 300
 MAP_SECTION_CHARS = MAP_WINDOW_CHARS  # one definition, in pipeline/extract.py (PD1)
-MAP_OUTPUT_TOKENS = 1_500
-REDUCE_OUTPUT_TOKENS = 3_000
+# Measured on 427081, 26 Nov 2026 (run 97405323, Sonnet): 7 map calls, mean output 6,686 tokens
+# (max 12,341); mean input 14,107.
+MAP_OUTPUT_TOKENS = 6_700
+# Measured on 427081, 26 Nov 2026. Lower bound: truncated at 8,000 (the old max_tokens); the call
+# now allows 32,000. Input was 33,214.
+REDUCE_OUTPUT_TOKENS = 8_000
 DEFAULT_KNOCKOUTS = 10  # per tender without knock-out labels
 MATCH_EXPECTED_STEPS = 3
 MATCH_EXPECTED_TOKENS = 20_000  # prompt tokens per requirement, over its steps

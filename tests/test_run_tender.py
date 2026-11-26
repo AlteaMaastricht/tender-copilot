@@ -484,7 +484,7 @@ def _send_figures(tmp_path):
     from llm.providers.base import Usage
     from tests.fakes import http_error
 
-    probe = FakeProvider(http_error(503))
+    probe = FakeProvider(http_error(None))
     gateway, log, kwargs = _capped(tmp_path, probe, Decimal(100))
     with pytest.raises(Exception):  # noqa: B017
         gateway.call(**kwargs)
@@ -507,7 +507,8 @@ def test_the_cap_holds_inside_one_call_with_two_failed_sends(tmp_path, sends_all
     if sends_allowed == 2:
         cap = max(bound, one * 2)
         assert cap < one * 3  # room for exactly two sends
-    provider = FakeProvider(http_error(503), http_error(503), reply())
+    # Connection errors: a 429 or 5xx reply is booked at zero (G1a) and would never trip the cap.
+    provider = FakeProvider(http_error(None), http_error(None), reply())
     gateway, log, kwargs = _capped(tmp_path, provider, cap)
     if sends_allowed == 3:
         gateway.call(**kwargs)

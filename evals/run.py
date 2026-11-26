@@ -27,7 +27,7 @@ from typing import Any
 from uuid import uuid4
 
 from evals import metrics
-from evals.budget import RunLog, estimate_run
+from evals.budget import RunLog, capped_gateway, estimate_run
 from evals.labels import LabelError, Labels, load_all
 from evals.report import (
     ResultsError,
@@ -321,7 +321,12 @@ def _run(
         snapshot=snapshot,
         labels=labels,
         targets=targets,
-        gateway=gateway_factory(log),
+        # With a cap, the same check as run_tender.py runs before every send (G1a).
+        gateway=(
+            capped_gateway(gateway_factory, log, config.max_cost_usd, prompts_dir)
+            if config.max_cost_usd is not None
+            else gateway_factory(log)
+        ),
         log=log,
         run_id=run_id,
         stage1_model=config.stage1_model,

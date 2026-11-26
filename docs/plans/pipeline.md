@@ -286,7 +286,7 @@ def map_window(window: Window, env: StepEnv) -> list[MapResult]
 **Functions** (same module).
 
 ```python
-REDUCE_MAX_TOKENS = 8_000
+REDUCE_MAX_TOKENS = 32_000
 WARN_TOKEN_BUDGET = "token_budget_reached"
 WARN_NO_FINDINGS = "no_findings"
 

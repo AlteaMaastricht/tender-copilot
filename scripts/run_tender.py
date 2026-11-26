@@ -26,7 +26,6 @@ Exit codes: 0 finished, 1 a step failed, 2 usage or data error, 3 stopped by the
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -40,7 +39,6 @@ from agent.loop import MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET  # noqa: E402
 from agent.snapshot_backend import SnapshotToolBackend  # noqa: E402
 from evals.budget import (  # noqa: E402
     DEFAULT_KNOCKOUTS,
-    GATEWAY_BLOCK_CHARS,
     MAP_OUTPUT_TOKENS,
     MAP_SECTION_CHARS,
     MATCH_EXPECTED_STEPS,
@@ -52,11 +50,15 @@ from evals.budget import (  # noqa: E402
     REDUCE_OUTPUT_TOKENS,
     SCREEN_NOTICE_ALLOWANCE_CHARS,
     SCREEN_OUTPUT_TOKENS,
+    CappedGateway,
+    CostCapReached,
     Estimate,
     RunLog,
     _key_document_chars,
+    capped_gateway,
     prompt_chars,
     tokens,
+    worst_case_cost,
 )
 from evals.snapshot import (  # noqa: E402
     SnapshotError,
@@ -68,16 +70,12 @@ from evals.snapshot import (  # noqa: E402
 from evals.targets import _memo_step  # noqa: E402
 from ingest.parsing import start_of_day  # noqa: E402
 from llm.client import (  # noqa: E402
-    DEFAULT_MAX_TOKENS,
-    VALIDATION_RETRIES,
-    BudgetExceeded,
     CallContext,
     Gateway,
 )
 from llm.log import CallLog, JsonlCallLog  # noqa: E402
-from llm.prices import PRICES, ModelPrice  # noqa: E402
-from llm.prompts import PROMPTS_DIR, schema_json  # noqa: E402
-from llm.providers.base import Usage  # noqa: E402
+from llm.prices import PRICES  # noqa: E402
+from llm.prompts import PROMPTS_DIR  # noqa: E402
 from llm.redact import Redactor  # noqa: E402
 from pipeline.env import StepEnv  # noqa: E402
 from pipeline.extract import extract  # noqa: E402
@@ -91,6 +89,9 @@ from rag.kb import FileKb, KbError, load_kb  # noqa: E402
 from rag.search import Searcher  # noqa: E402
 from rag.snapshot_index import EMBED_CACHE_DIR, SnapshotChunkSource  # noqa: E402
 
+# Moved to evals/budget.py (shared with the eval runner); kept here for callers and tests.
+__all__ = ["CappedGateway", "worst_case_cost"]
+
 ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT_DIR = ROOT / "data" / "snapshot"
 OUT_DIR = ROOT / "data" / "eval_memos"
@@ -103,108 +104,6 @@ KNOWN_OUTPUTS = (
     "memo.json",
     "memo.md",
 )
-
-
-class CostCapReached(Exception):
-    """The next model call could pass `--max-cost-usd`. Raised before the call is made."""
-
-
-CHARS_PER_TOKEN_LOW = Decimal("2.5")  # fewer chars per token than real text: over-estimates
-
-
-def _text_chars(kwargs: Mapping[str, Any], prompts_dir: Path) -> int:
-    """Characters one send holds, counted generously: prompt file, variables, schema, blocks."""
-    chars = GATEWAY_BLOCK_CHARS
-    with contextlib.suppress(OSError):  # a missing prompt fails in the gateway before any send
-        chars += len((prompts_dir / kwargs["prompt"].filename).read_text(encoding="utf-8"))
-    chars += sum(len(str(v)) for v in (kwargs.get("variables") or {}).values())
-    if kwargs.get("schema") is not None:
-        chars += len(schema_json(kwargs["schema"]))
-    if kwargs.get("final_schema") is not None:
-        chars += len(schema_json(kwargs["final_schema"]))
-    chars += sum(len(item.label) + len(item.text) for item in kwargs.get("data", ()))
-    for message in kwargs.get("history", ()):
-        chars += len(message.text)
-        chars += sum(len(result.content) for result in message.tool_results)
-        chars += sum(
-            len(json.dumps(call.arguments)) + len(call.name) for call in message.tool_calls
-        )
-        chars += len(json.dumps(message.raw, default=str)) if message.raw is not None else 0
-    chars += sum(
-        len(t.name) + len(t.description) + len(json.dumps(t.input_schema))
-        for t in kwargs.get("tools", ())
-    )
-    return chars
-
-
-def worst_case_cost(
-    kwargs: Mapping[str, Any],
-    prices: Mapping[str, ModelPrice] = PRICES,
-    prompts_dir: Path = PROMPTS_DIR,
-) -> Decimal:
-    """The most one gateway call can bill: 1 + VALIDATION_RETRIES sends, each at its limits.
-
-    Each send has input = estimated prompt tokens + max_tokens and output = max_tokens, priced
-    with the model's own rates (the long-prompt rates above `long_prompt_over`).
-    """
-    price = prices[kwargs["model"]]
-    limit = int(kwargs.get("max_tokens", DEFAULT_MAX_TOKENS))
-    prompt = int(Decimal(_text_chars(kwargs, prompts_dir)) / CHARS_PER_TOKEN_LOW) + 1
-    send = price.cost(Usage(input_tokens=prompt + limit, output_tokens=limit))
-    return send * (1 + VALIDATION_RETRIES)
-
-
-class CappedGateway:
-    """Checks the running cost before every model call of the wrapped gateway.
-
-    A call is refused when the money committed (logged cost plus the worst case of failed sends)
-    plus its worst case would pass the cap, so the cap holds even when the call needs its
-    validation retry. The before-call bound is the larger of that and the dearest earlier call
-    (its cost plus its failed-send estimates). A retry the gateway refuses inside a call
-    (`BudgetExceeded`) also sets `tripped` and becomes `CostCapReached`.
-    """
-
-    def __init__(
-        self,
-        inner: Gateway,
-        log: RunLog,
-        cap: Decimal,
-        *,
-        prices: Mapping[str, ModelPrice] = PRICES,
-        prompts_dir: Path = PROMPTS_DIR,
-    ) -> None:
-        self._inner = inner
-        self._log = log
-        self._cap = cap
-        self._prices = prices
-        self._prompts_dir = prompts_dir
-        self.tripped = False
-
-    def _check(self, kwargs: Mapping[str, Any]) -> None:
-        dearest = max(
-            (r.cost_usd + r.failed_send_estimate_usd for r in self._log.records),
-            default=Decimal(0),
-        )
-        bound = max(worst_case_cost(kwargs, self._prices, self._prompts_dir), dearest)
-        if self._log.committed + bound > self._cap:
-            self.tripped = True
-            raise CostCapReached
-
-    def call(self, **kwargs: Any) -> Any:
-        self._check(kwargs)
-        try:
-            return self._inner.call(**kwargs)
-        except BudgetExceeded:
-            self.tripped = True
-            raise CostCapReached from None
-
-    def step(self, **kwargs: Any) -> Any:
-        self._check(kwargs)
-        try:
-            return self._inner.step(**kwargs)
-        except BudgetExceeded:
-            self.tripped = True
-            raise CostCapReached from None
 
 
 class UsageError(Exception):
@@ -256,25 +155,6 @@ def cost_by_stage(log: RunLog) -> dict[str, dict[str, Any]]:
         }
         for name, e in sorted(stages.items())
     }
-
-
-def capped_gateway(
-    gateway_factory: Callable[[CallLog], Gateway],
-    run_log: RunLog,
-    cap: Decimal,
-    prompts_dir: Path = PROMPTS_DIR,
-) -> CappedGateway:
-    """The gateway wrapped in the hard cap, with the in-call retry budget wired (G1a)."""
-    inner = gateway_factory(run_log)
-    # Inside one call the gateway asks before each retry: the money already committed in the
-    # log plus this call's booked cost and the retry's worst case must stay within the cap.
-    inner.budget = lambda pending: run_log.committed + pending <= cap
-    return CappedGateway(
-        inner,  # type: ignore[arg-type]
-        run_log,
-        cap,
-        prompts_dir=prompts_dir,
-    )
 
 
 def cost_lines(run_log: RunLog, cap: Decimal) -> list[str]:

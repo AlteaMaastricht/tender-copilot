@@ -309,7 +309,7 @@ def test_a_timed_out_send_is_logged_at_its_worst_case(tmp_path):
 
 
 def test_every_failed_send_is_counted_and_a_good_call_has_no_estimate(tmp_path):
-    provider = FakeProvider(http_error(503), http_error(None), reply())
+    provider = FakeProvider(http_error(None), http_error(None), reply())
     gateway, log = make_gateway(tmp_path, provider)
     screen(gateway, max_tokens=8_000)
     record = log.records[0]
@@ -348,7 +348,7 @@ def test_a_budget_that_allows_every_send_changes_nothing(tmp_path):
         asked.append(pending)
         return True
 
-    provider = FakeProvider(http_error(503), http_error(503), reply())
+    provider = FakeProvider(http_error(None), http_error(None), reply())
     gateway, log = make_gateway(tmp_path, provider, budget=budget)
     screen(gateway, max_tokens=8_000)
     record = log.records[0]
@@ -359,7 +359,7 @@ def test_a_budget_that_allows_every_send_changes_nothing(tmp_path):
 
 
 def test_a_refused_network_retry_is_not_sent_and_is_logged(tmp_path):
-    provider = FakeProvider(http_error(503), http_error(503), reply())
+    provider = FakeProvider(http_error(None), http_error(None), reply())
     gateway, log = make_gateway(tmp_path, provider)
     one = None
 
@@ -411,6 +411,69 @@ def test_the_estimate_counts_the_providers_raw_blocks():
     plain = request(Message("assistant", text="x"))
     with_raw = request(Message("assistant", text="x", raw=[{"type": "thinking", "x": "a" * 5_000}]))
     assert _estimate_input_tokens(with_raw) > _estimate_input_tokens(plain) + 1_500
+
+
+# --- replies that bill nothing are booked at zero (G1a) ---------------------------------
+
+
+def test_a_429_then_ok_is_counted_but_booked_at_zero(tmp_path):
+    provider = FakeProvider(http_error(429), reply())
+    gateway, log = make_gateway(tmp_path, provider)
+    screen(gateway, max_tokens=8_000)
+    record = log.records[0]
+    assert (record.status, record.failed_sends, record.network_retries) == ("ok", 1, 1)
+    assert record.failed_send_estimate_usd == 0
+
+
+def test_two_503s_then_ok_are_booked_at_zero(tmp_path):
+    provider = FakeProvider(http_error(503), http_error(503), reply())
+    gateway, log = make_gateway(tmp_path, provider)
+    screen(gateway, max_tokens=8_000)
+    record = log.records[0]
+    assert (record.failed_sends, record.failed_send_estimate_usd) == (2, 0)
+
+
+def test_a_503_that_ends_the_call_is_still_zero(tmp_path):
+    provider = FakeProvider(http_error(503), http_error(503), http_error(503), http_error(503))
+    gateway, log = make_gateway(tmp_path, provider)
+    with pytest.raises(ProviderError):
+        screen(gateway, max_tokens=8_000)
+    assert (log.records[0].failed_sends, log.records[0].failed_send_estimate_usd) == (4, 0)
+
+
+def test_a_400_reply_is_not_a_429_or_5xx_so_it_stays_at_worst_case(tmp_path):
+    provider = FakeProvider(http_error(400))
+    gateway, log = make_gateway(tmp_path, provider)
+    with pytest.raises(ProviderError):
+        screen(gateway, max_tokens=8_000)
+    assert log.records[0].failed_send_estimate_usd == per_send(provider, 8_000)
+
+
+def test_a_timeout_and_a_connection_error_stay_at_worst_case(tmp_path):
+    provider = FakeProvider(http_error(None), TIMEOUT)
+    gateway, log = make_gateway(tmp_path, provider)
+    with pytest.raises(ProviderError):
+        screen(gateway, max_tokens=8_000)
+    assert log.records[0].failed_send_estimate_usd == per_send(provider, 8_000) * 2
+
+
+def test_a_stream_cut_after_a_200_stays_at_worst_case(tmp_path):
+    cut = ProviderError("stream ended before its final chunk", status_code=200, retryable=False)
+    provider = FakeProvider(cut)
+    gateway, log = make_gateway(tmp_path, provider)
+    with pytest.raises(ProviderError):
+        screen(gateway, max_tokens=8_000)
+    assert log.records[0].failed_send_estimate_usd == per_send(provider, 8_000) > 0
+
+
+def test_the_budget_still_reserves_the_worst_case_after_a_zero_booked_failure(tmp_path):
+    asked = []
+    provider = FakeProvider(http_error(503), reply())
+    gateway, log = make_gateway(
+        tmp_path, provider, budget=lambda pending: asked.append(pending) or True
+    )
+    screen(gateway, max_tokens=8_000)
+    assert asked == [per_send(provider, 8_000)]  # the retry's worst case, nothing booked before
 
 
 # --- a timeout in the middle of a stream -----------------------------------------------

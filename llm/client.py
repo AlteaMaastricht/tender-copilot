@@ -176,6 +176,15 @@ class _Tally:
     stop_reason: str | None = None
 
 
+def _bills_nothing(exc: ProviderError) -> bool:
+    """A reply with status 429 or 5xx came back before any output: nothing was billed (G1a).
+
+    No status (timeout, connection error) or a stream cut after a 200 stays at worst case.
+    """
+    code = exc.status_code
+    return code is not None and (code == 429 or code >= 500)
+
+
 class Gateway:
     def __init__(
         self,
@@ -413,7 +422,9 @@ class Gateway:
         Only the sends are timed. The wait before a retry goes to `backoff_ms`, so latency
         measures the provider and not how long a rate limit told us to wait.
 
-        A failed send reports no usage, so it is booked at its worst case. A timeout is never
+        A failed send reports no usage, so it is booked at its worst case, except a 429 or 5xx
+        reply, which produced no output and bills nothing (G1a): it is counted and booked at
+        zero. A timeout is never
         retried (the provider may still be generating); other retryable errors are, at most
         three times.
         """
@@ -427,12 +438,13 @@ class Gateway:
                 return provider.send(request)
             except ProviderError as exc:
                 tally.failed_sends += 1
-                tally.failed_estimate += price.cost(
-                    Usage(
-                        input_tokens=_estimate_input_tokens(request),
-                        output_tokens=request.max_tokens,
+                if not _bills_nothing(exc):
+                    tally.failed_estimate += price.cost(
+                        Usage(
+                            input_tokens=_estimate_input_tokens(request),
+                            output_tokens=request.max_tokens,
+                        )
                     )
-                )
                 if not exc.retryable or attempt == MAX_ATTEMPTS - 1:
                     raise
                 error = exc

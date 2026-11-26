@@ -504,6 +504,12 @@ Arthur's answers after the stopped 410334 run (queue entry 3).
 | SD9 (a) | Lot value implausibly below the procedure value | Decided | A lot value below 1% of the procedure value makes the value rule `unknown` with reason `value_inconsistent`; no fallback to the procedure value. |
 | SD9 (b) | Forced runs | Decided | Forced runs are marked in `run.json` and in the memo limitations, with code `forced_after_filter` or `forced_after_screening`. |
 | L1 | Live runs for entry 3 (cap USD 3 in total) | Decided | 1. Hard filter and screening only (Haiku) on all 20 snapshot tenders; report per tender the filter result, the screening verdict and the pages. 2. Pick the tender with the fewest pages whose filter result is pass or unknown and whose screening is relevant or unsure; run `scripts/run_tender.py` on it with `--kb kb --max-cost-usd 2.5`, no force flags. |
+| G2 (amended) | `extraction_reduce` output limit | Decided, 26 Nov 2026 | `max_tokens` = 32,000. The earlier 8,000 came from the dry-run assumption of 3,000 output tokens, which the 427081 run showed is wrong (reduce truncated at 8,000). Streaming (G1) removes the timeout that made 32,000 fail before. The dry-run assumptions for extraction_map and extraction_reduce are updated to the measured 427081 values. |
+| G3 | Map cache in run_tender | Decided, 26 Nov 2026 | run_tender.py saves each map result in data/eval_memos/<id>/map/, keyed by prompt version, model and a hash of the window text. A rerun reuses a cached result and calls the model only for windows without one. |
+| G1a (a) | Failed sends that bill nothing | Decided, 26 Nov 2026 | 429 and 5xx replies that bill nothing are booked at zero. |
+| G1a (b) | Budget check in evals | Decided, 26 Nov 2026 | evals/run.py uses the same budget check as run_tender.py before every call. |
+| G1a (c) | Daily cap in ARCHITECTURE | Decided, 26 Nov 2026 | ARCHITECTURE.md 2.2 (line 84): the daily cap counts `cost_usd` plus `failed_send_estimate_usd`. |
+| L2 | Live run after G2 amended and G3 | Decided, 26 Nov 2026 | After these steps pass review: one live run of `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 2.1`, no force flags. If the earlier map results were not saved, the run pays for them once more. |
 
 ## Decided (decider), pending Arthur review
 

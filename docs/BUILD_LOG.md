@@ -231,3 +231,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - SD9 (b): run.json records `forced`, `forced_codes` and `forced_filter_failures`; the memo limitations get `forced_after_filter` / `forced_after_screening` in one place after the memo is built; renderer sentences added (English, like the other limitation texts).
 - Fix round: the ARCHITECTURE reasons sentence had put `value_inconsistent` inside the deadline group.
 - Open (low): the forced-filter tests monkeypatch the filter (no fixture tender fails it).
+
+### Entry 3 step L: screening pass script (26 Nov 2026), PASS after 1 fix round
+- Files: `scripts/screen_snapshot.py`, `tests/test_screen_snapshot.py`, `scripts/run_tender.py` (shared `capped_gateway()` and `cost_lines()` helpers; behaviour unchanged).
+- Tests: 1891 passed, 1 skipped; lint clean. FakeProvider and fixture snapshot only; no network, no dependencies, no live model calls.
+- For L1.1: hard filter and Stage 1 screening on every snapshot tender (screening runs even after a filter fail) under one hard cap and one run_id; per tender filter outcome and rules, screening decision, key_pages, all_pages, key_chars; picks the tender with the fewest key_pages whose filter is pass/unknown and whose decision is `shortlist` (the schema's "relevant") or `unsure`, ties on key_chars then id. Writes `data/eval_memos/_screening/screening_pass.json` (git-ignored). Exit 3 on a cap trip with partial results; per-tender errors recorded, exit 1.
+- Fix round: cap-trip test now shows earlier results kept; copied cap wiring and cost printout moved into helpers.

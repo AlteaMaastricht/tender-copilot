@@ -258,6 +258,41 @@ def cost_by_stage(log: RunLog) -> dict[str, dict[str, Any]]:
     }
 
 
+def capped_gateway(
+    gateway_factory: Callable[[CallLog], Gateway],
+    run_log: RunLog,
+    cap: Decimal,
+    prompts_dir: Path = PROMPTS_DIR,
+) -> CappedGateway:
+    """The gateway wrapped in the hard cap, with the in-call retry budget wired (G1a)."""
+    inner = gateway_factory(run_log)
+    # Inside one call the gateway asks before each retry: the money already committed in the
+    # log plus this call's booked cost and the retry's worst case must stay within the cap.
+    inner.budget = lambda pending: run_log.committed + pending <= cap
+    return CappedGateway(
+        inner,  # type: ignore[arg-type]
+        run_log,
+        cap,
+        prompts_dir=prompts_dir,
+    )
+
+
+def cost_lines(run_log: RunLog, cap: Decimal) -> list[str]:
+    """The cost printout: by stage, logged, failed-send estimates, total against the cap."""
+    lines: list[str] = []
+    for name, entry in cost_by_stage(run_log).items():
+        lines.append(f"  {name:<18} {entry['calls']:>3} calls  USD {entry['usd']}")
+        if entry["failed_sends"]:
+            lines.append(
+                f"  {'':<18} {entry['failed_sends']:>3} failed sends  "
+                f"worst-case estimate USD {entry['failed_send_estimate_usd']}"
+            )
+    lines.append(f"  logged USD {run_log.spent}")
+    lines.append(f"  failed-send estimates USD {run_log.estimated}")
+    lines.append(f"  total USD {run_log.committed} of {cap}")
+    return lines
+
+
 def estimate_one(
     tender: SnapshotTender,
     stage1_model: str,
@@ -379,16 +414,7 @@ def run_tender(
     searcher = Searcher(source, embedder)
 
     run_log = RunLog(max_cost_usd, sink)
-    inner = gateway_factory(run_log)
-    # Inside one call the gateway asks before each retry: the money already committed in the
-    # log plus this call's booked cost and the retry's worst case must stay within the cap.
-    inner.budget = lambda pending: run_log.committed + pending <= max_cost_usd
-    gateway = CappedGateway(
-        inner,  # type: ignore[arg-type]
-        run_log,
-        max_cost_usd,
-        prompts_dir=prompts_dir,
-    )
+    gateway = capped_gateway(gateway_factory, run_log, max_cost_usd, prompts_dir)
     context = CallContext.new_run(tender_id=publication_id)  # one run ID for every call
 
     def env(model: str) -> StepEnv:
@@ -450,16 +476,8 @@ def run_tender(
             f"upper bound USD {estimate.upper_bound_usd:.2f}"
         )
         out(f"tender {publication_id}: snapshot {snapshot.version}, stop reason: {reason}")
-        for name, entry in report["cost_by_stage"].items():
-            out(f"  {name:<18} {entry['calls']:>3} calls  USD {entry['usd']}")
-            if entry["failed_sends"]:
-                out(
-                    f"  {'':<18} {entry['failed_sends']:>3} failed sends  "
-                    f"worst-case estimate USD {entry['failed_send_estimate_usd']}"
-                )
-        out(f"  logged USD {report['cost_usd']}")
-        out(f"  failed-send estimates USD {report['failed_send_estimate_usd']}")
-        out(f"  total USD {report['cost_committed_usd']} of {max_cost_usd}")
+        for cost_line in cost_lines(run_log, max_cost_usd):
+            out(cost_line)
         out(f"written: {folder}")
         return code
 

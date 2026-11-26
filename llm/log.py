@@ -47,6 +47,11 @@ class LlmCallRecord:
     validation_retries: int = 0
     network_retries: int = 0
     backoff_ms: int = 0  # time waited before network retries; not included in latency_ms
+    # Sends that failed or timed out, so their usage is unknown (DECISIONS.md G1). Each is
+    # estimated at its worst case: estimated input tokens plus max_tokens of output, at the
+    # model's price row. Kept apart from `cost_usd`, which is only what is known to be billed.
+    failed_sends: int = 0
+    failed_send_estimate_usd: Decimal = Decimal(0)
     error: str | None = None
     payload_path: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -55,6 +60,7 @@ class LlmCallRecord:
         row = asdict(self)
         row["run_id"] = str(self.run_id)
         row["cost_usd"] = str(self.cost_usd)
+        row["failed_send_estimate_usd"] = str(self.failed_send_estimate_usd)
         row["created_at"] = self.created_at.isoformat()
         return row
 

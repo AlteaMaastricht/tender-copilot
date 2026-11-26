@@ -53,7 +53,9 @@ def screen(gateway, model=HAIKU, redactor=None, text="Dataplatform voor een geme
 
 def test_record_has_every_llm_calls_column():
     fields = set(LlmCallRecord.__dataclass_fields__)
-    assert fields == LLM_CALLS_COLUMNS | {"created_at"}
+    # G1 adds two fields beside the ARCHITECTURE columns: failed sends and their worst case.
+    extra = {"created_at", "failed_sends", "failed_send_estimate_usd"}
+    assert fields == LLM_CALLS_COLUMNS | extra
     assert not {"api_key", "headers", "system", "messages", "prompt"} & fields
 
 

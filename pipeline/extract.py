@@ -38,7 +38,7 @@ EXTRACT_MAX_KEY_CHARS = 400_000  # PD2
 MAP_MAX_TOKENS = 16_000
 DOC_TYPE_ORDER = {"guideline": 0, "requirements": 1, "qa": 2}
 DOC_TYPE_OTHER_RANK = 3  # KEY_DOC_TYPES entries not in DOC_TYPE_ORDER (PD2a)
-REDUCE_MAX_TOKENS = 32_000
+REDUCE_MAX_TOKENS = 8_000
 WARN_TOKEN_BUDGET = "token_budget_reached"
 WARN_NO_FINDINGS = "no_findings"
 

@@ -210,3 +210,16 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Dry run now prints the snapshot version, the tender count and each skipped suite with its reason (`snapshot v1-manual-2026-11-25: 20 tenders`; all six suites `no_labels`).
 - B7 low items closed: every lot shown, missing values per lot.
 - Open (low): `run.json` estimate keys are not named as estimates; the dry-run skip list ignores injected targets; a gateway network retry after a client timeout could be billed without reaching the call log (existing `llm/client.py`); the script imports two private helpers.
+
+### Entry 3 live run: 410334 (26 Nov 2026), STOPPED
+- Attempt 1 (approved command, `--kb kb` per SD8): stopped at the hard filter, value `below_50k` (lot EUR 1,000; procedure EUR 1,000,000). No model call, USD 0. Record kept as `data/eval_memos/410334/run_attempt1_filtered_out.json`.
+- Attempt 2 (decider SD9: once, `--force-after-screening --overwrite`): run_id ce6927e1-1cbc-463f-b1fe-10a9f178a36b. Screening (Haiku) said `reject`, USD 0.000785. Extraction map: 8 calls, USD 0.552602. Extraction reduce (Sonnet, max_tokens 32,000): `ProviderError: APITimeoutError` after 480 s (client timeout 120 s, three network retries); logged cost USD 0. Exit 1, no memo. Logged total USD 0.553387 of 3.
+- Not retried (SD9). The provider may have billed the timed-out reduce attempts, which the call log does not record; the real spend can be higher than USD 0.55 (check the Anthropic console).
+- Open: the gateway's 120 s client timeout is too short for a 32,000-token reduce reply, and timed-out sends are retried without being counted by the cost cap (`llm/client.py`). Needs Arthur's approval before a fix and another live run.
+
+### Entry 3 step G: gateway long-output calls (26 Nov 2026), PASS after decider G1a
+- Files: `llm/client.py`, `llm/log.py`, `llm/providers/base.py`, `llm/providers/anthropic.py`, `llm/providers/mistral.py`, `evals/budget.py`, `scripts/run_tender.py`, `pipeline/extract.py`, `docs/plans/pipeline.md`, `docs/ARCHITECTURE.md` (llm_calls table only, G1a), `tests/test_llm_streaming.py`, `tests/test_llm_log.py`, `tests/test_llm_providers.py`, `tests/test_run_tender.py`, `tests/test_extract_reduce.py`, `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`.
+- Tests: 1866 passed, 1 skipped; lint clean. Fakes only; no network, no dependencies, no live model calls.
+- Arthur G1/G2: streaming above 4,000 max_tokens (Anthropic `messages.stream`, Mistral `chat.stream`), 60 s idle timeout when streaming, 120 s otherwise; timeouts never retried; every failed send booked at worst case (input estimate + max_tokens at the price row); extraction_reduce max_tokens 8,000.
+- Reviewer escalated the llm_calls shape change and a cap gap inside one call. Decider G1a (pending Arthur review): `failed_sends` and `failed_send_estimate_usd` in llm_calls, ARCHITECTURE llm_calls table updated; the gateway checks an optional `budget` before every retry and raises `BudgetExceeded`; run_tender turns it into `CostCapReached`.
+- Open for Arthur: G1a (a) book 429/5xx failed sends at zero?; (b) evals/run.py not wired to the budget check; ARCHITECTURE line 84 still names the daily cap as `cost_usd` alone; streaming untested against the live API; `budget` is also a settable Gateway attribute.

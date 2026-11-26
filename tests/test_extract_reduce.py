@@ -344,3 +344,14 @@ def test_fixture_tender_9001_keeps_contact_data_out() -> None:
     assert "PAGINAKANARIE" in sent
     assert out.knockout_criteria[0].citation.verified is True
     assert out.documents_read == [1, 2]
+
+
+def test_reduce_uses_8000_output_tokens_and_so_streams() -> None:
+    reduced = final(documents_read=[])
+    env, provider, _ = make_env(reply(MAP_1), reply(MAP_2), reply(reduced))
+    extract(two_docs(), env)
+    assert extract_module.REDUCE_MAX_TOKENS == 8_000
+    reduce_request = provider.requests[-1]
+    assert reduce_request.max_tokens == 8_000
+    assert reduce_request.stream is True  # above the 4,000-token streaming limit
+    assert [r.max_tokens for r in provider.requests[:-1]] == [extract_module.MAP_MAX_TOKENS] * 2

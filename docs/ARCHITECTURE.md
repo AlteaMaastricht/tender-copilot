@@ -435,7 +435,9 @@ Indexes: unique `(memo_id)`, unique `(crm_deal_id) where crm_deal_id is not null
 | tool_calls | jsonb | names and arguments |
 | stop_reason | text | |
 | validation_retries | int | 0 or 1 |
-| network_retries | int | retries after 408, 409, 429, 5xx, connection errors and timeouts; at most 3 |
+| network_retries | int | retries after 408, 409, 429, 5xx and connection errors; at most 3. A timeout is never retried (G1) |
+| failed_sends | int | sends that failed or timed out, so their usage is unknown (G1, G1a) |
+| failed_send_estimate_usd | numeric(10,6) | worst case of those sends: estimated input tokens plus `max_tokens` of output at the price row. Not part of `cost_usd`; run and daily caps count `cost_usd` + this (G1, G1a) |
 | status | text | `ok`, `validation_failed`, `refused`, `truncated`, `provider_error` |
 | error | text, null | |
 | payload_path | text, null | redacted request and response on disk, short retention |

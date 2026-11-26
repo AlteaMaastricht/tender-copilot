@@ -34,6 +34,7 @@ Approvals:
 - After P12 is committed: one live run of scripts/run_tender.py --id 410334 --max-cost-usd 3. Model calls through the gateway only; no other network calls.
 - After P5, P6, P9 and P11: finish the S5 eval targets (match, chat and memo in evals/targets.py, docs/plans/search.md S5).
 - Report: key-document characters per tender, the KB draft files, live cost by stage, recommendation and confidence for 410334, the path of the rendered memo.
+- Added 26 Nov 2026 after the stopped 410334 run (recorded in DECISIONS.md, "Gateway, filter and live-run decisions"): G1 gateway streaming above 4,000 max_tokens, no timeout retry, timed-out or failed sends counted against the cap at worst case; G2 extraction_reduce max_tokens 8,000; SD9 (a) value_inconsistent; SD9 (b) forced runs marked. Live runs replace the 410334 run, cap USD 3 in total: L1.1 filter and screening on all 20 snapshot tenders; L1.2 run_tender.py on the fewest-pages tender that passes (or is unknown) and screens relevant or unsure, --kb kb --max-cost-usd 2.5, no force flags. Commit the SD9 and build-log doc changes with the gateway step.
 
 ## 4. STOP — Arthur reviews
 Review the 410334 memo, the KB drafts in kb/, and every "Decided (decider)" entry in DECISIONS.md. Write the first labels in evals/datasets/. Then add the next runs (first eval run, database, daily job, fetcher, UI, CRM, deployment) below and raise the budget if needed.

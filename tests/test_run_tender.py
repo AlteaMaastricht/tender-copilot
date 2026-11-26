@@ -373,3 +373,165 @@ def test_the_cap_trips_at_the_memo_reason_call_and_no_memo_is_written(tmp_path):
     assert (folder / "matching.json").exists()
     assert not (folder / "memo.json").exists() and not (folder / "memo.md").exists()
     assert "memo" not in report["stages_completed"]
+
+
+# --- failed-send estimates count toward the cap (DECISIONS.md G1) ----------------------
+
+
+def _failed_record(estimate, *, cost="0"):
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from llm.log import LlmCallRecord
+
+    return LlmCallRecord(
+        run_id=uuid4(),
+        stage="extraction_reduce",
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        prompt_name="extract_reduce",
+        prompt_version="v1",
+        status="provider_error",
+        cost_usd=Decimal(cost),
+        failed_sends=1,
+        failed_send_estimate_usd=Decimal(estimate),
+    )
+
+
+def test_the_capped_gateway_counts_failed_send_estimates_and_trips():
+    from decimal import Decimal
+
+    from evals.budget import RunLog
+    from llm.log import MemoryCallLog
+
+    kwargs = _call_kwargs(max_tokens=1000)
+    bound = rt.worst_case_cost(kwargs)
+    cap = bound + Decimal("0.01")
+    log = RunLog(cap, MemoryCallLog())
+    provider = TenderProvider()
+    gateway = rt.CappedGateway(gateway_factory(ROOT / "prompts", provider)(log), log, cap)
+    gateway._check(kwargs)  # nothing committed: room for the call
+    log.write(_failed_record("0.02"))  # a timed out send: no cost known, worst case 0.02
+    assert log.spent == 0 and log.estimated == Decimal("0.02")
+    assert log.committed == Decimal("0.02") and log.cap_reached is False
+    with pytest.raises(rt.CostCapReached):
+        gateway.call(**kwargs)
+    assert gateway.tripped and provider.requests == []
+
+
+def test_cost_by_stage_and_run_json_show_logged_cost_and_estimates_apart(tmp_path):
+    from evals.budget import RunLog
+
+    log = RunLog(None)
+    log.write(_failed_record("1.5", cost="0.25"))
+    stage = rt.cost_by_stage(log)["extraction_reduce"]
+    assert stage == {
+        "calls": 1,
+        "usd": "0.25",
+        "failed_sends": 1,
+        "failed_send_estimate_usd": "1.5",
+    }
+    code, out, folder = go(tmp_path, TenderProvider())
+    report = run_json(folder)
+    assert code == 0 and report["failed_send_estimate_usd"] == "0"
+    assert report["cost_committed_usd"] == report["cost_usd"]
+    assert any("failed-send estimates USD 0" in line for line in out)
+
+
+# --- the budget inside one call (G1a) --------------------------------------------------
+
+
+def _capped(tmp_path, provider, cap):
+    from evals.budget import RunLog
+    from llm.client import Gateway
+    from llm.log import MemoryCallLog
+    from llm.prompts import PromptRef, UntrustedText
+    from llm.redact import Redactor
+    from pipeline.schemas import ScreeningOutput
+    from tests.fakes import CONTEXT, make_prompts_dir
+
+    prompts_dir = make_prompts_dir(tmp_path)
+    log = RunLog(cap, MemoryCallLog())
+    inner = Gateway(
+        {"anthropic": provider},
+        log,
+        prompts_dir=prompts_dir,
+        secrets=(),
+        sleep=lambda s: None,
+    )
+    inner.budget = lambda pending: log.committed + pending <= cap
+    gateway = rt.CappedGateway(inner, log, cap, prompts_dir=prompts_dir)
+    kwargs = {
+        "task": "screening",
+        "prompt": PromptRef("screen", "v1"),
+        "variables": {"company": "Datalink B.V."},
+        "data": [UntrustedText("notice", "Dataplatform voor een gemeente.")],
+        "schema": ScreeningOutput,
+        "model": "claude-haiku-5-5",
+        "redactor": Redactor(),
+        "context": CONTEXT,
+        "max_tokens": 50_000,
+    }
+    return gateway, log, kwargs
+
+
+def _send_figures(tmp_path):
+    """(worst case the pre-call check uses, one failed send as the gateway books it)."""
+    from decimal import Decimal  # noqa: F401
+
+    from llm.client import _estimate_input_tokens
+    from llm.prices import PRICES
+    from llm.providers.base import Usage
+    from tests.fakes import http_error
+
+    probe = FakeProvider(http_error(503))
+    gateway, log, kwargs = _capped(tmp_path, probe, Decimal(100))
+    with pytest.raises(Exception):  # noqa: B017
+        gateway.call(**kwargs)
+    one = PRICES["claude-haiku-5-5"].cost(
+        Usage(input_tokens=_estimate_input_tokens(probe.requests[0]), output_tokens=50_000)
+    )
+    return rt.worst_case_cost(kwargs, prompts_dir=gateway._prompts_dir), one
+
+
+@pytest.mark.parametrize("sends_allowed", [3, 2])
+def test_the_cap_holds_inside_one_call_with_two_failed_sends(tmp_path, sends_allowed):
+    from decimal import Decimal
+
+    from tests.fakes import http_error
+
+    (tmp_path / "probe").mkdir()
+    bound, one = _send_figures(tmp_path / "probe")
+    assert 3 * one > bound or sends_allowed == 3
+    cap = max(bound, one * sends_allowed) + (Decimal("0.0000001") if sends_allowed == 3 else 0)
+    if sends_allowed == 2:
+        cap = max(bound, one * 2)
+        assert cap < one * 3  # room for exactly two sends
+    provider = FakeProvider(http_error(503), http_error(503), reply())
+    gateway, log, kwargs = _capped(tmp_path, provider, cap)
+    if sends_allowed == 3:
+        gateway.call(**kwargs)
+        assert len(provider.requests) == 3 and gateway.tripped is False
+        assert log.records[0].failed_sends == 2
+    else:
+        with pytest.raises(rt.CostCapReached):
+            gateway.call(**kwargs)
+        assert len(provider.requests) == 2 and gateway.tripped is True
+        assert log.records[0].error.endswith("; retry skipped: run cost cap")
+    assert log.committed <= cap
+
+
+def test_dearest_includes_the_failed_send_estimate():
+    from decimal import Decimal
+
+    from evals.budget import RunLog
+    from llm.log import MemoryCallLog
+
+    kwargs = _call_kwargs(max_tokens=1000)
+    bound = rt.worst_case_cost(kwargs)
+    log = RunLog(None, MemoryCallLog())
+    log.write(_failed_record("1.0"))  # no cost known, estimate USD 1.00
+    cap = log.committed + bound + Decimal("0.01")  # room for the call, but not for a dearer one
+    gateway = rt.CappedGateway(gateway_factory(ROOT / "prompts", TenderProvider())(log), log, cap)
+    with pytest.raises(rt.CostCapReached):
+        gateway._check(kwargs)  # bound becomes the dearest earlier call: 1.00

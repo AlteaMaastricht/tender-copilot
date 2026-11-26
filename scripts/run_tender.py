@@ -11,8 +11,13 @@ Reads the snapshot (data/snapshot/) and the KB folder; writes nothing there.
 `--kb` and `--max-cost-usd` are required. The cost cap is hard: before each model call its
 worst case (1 + validation retries sends, each with the prompt estimate + max_tokens in and
 max_tokens out) is added to the running cost, and the run stops when that would pass the cap.
-The up-front figures are estimates, not bounds. Contact names are redacted from everything
-a model receives.
+The running cost is the logged cost plus the worst case of every failed or timed-out send
+(estimated input tokens + max_tokens of output; decision G1), counted when it happens.
+Inside a call, the gateway also asks before every network retry and the validation retry
+(`Gateway.budget`): the committed cost plus this call's booked cost, including failed sends,
+plus the retry's worst case must stay within the cap, or the retry is skipped and the run stops
+(decision G1a). The up-front figures are estimates, not bounds. Contact names are redacted
+from everything a model receives.
 The KB folder holds unreviewed drafts (decision SD8); the Markdown says so in its first line.
 
 Exit codes: 0 finished, 1 a step failed, 2 usage or data error, 3 stopped by the cost cap.
@@ -65,6 +70,7 @@ from ingest.parsing import start_of_day  # noqa: E402
 from llm.client import (  # noqa: E402
     DEFAULT_MAX_TOKENS,
     VALIDATION_RETRIES,
+    BudgetExceeded,
     CallContext,
     Gateway,
 )
@@ -151,8 +157,11 @@ def worst_case_cost(
 class CappedGateway:
     """Checks the running cost before every model call of the wrapped gateway.
 
-    A call is refused when the money spent plus its worst case would pass the cap, so the cap
-    holds even when the call needs its validation retry. `tripped` records that a call was refused.
+    A call is refused when the money committed (logged cost plus the worst case of failed sends)
+    plus its worst case would pass the cap, so the cap holds even when the call needs its
+    validation retry. The before-call bound is the larger of that and the dearest earlier call
+    (its cost plus its failed-send estimates). A retry the gateway refuses inside a call
+    (`BudgetExceeded`) also sets `tripped` and becomes `CostCapReached`.
     """
 
     def __init__(
@@ -172,19 +181,30 @@ class CappedGateway:
         self.tripped = False
 
     def _check(self, kwargs: Mapping[str, Any]) -> None:
-        dearest = max((r.cost_usd for r in self._log.records), default=Decimal(0))
+        dearest = max(
+            (r.cost_usd + r.failed_send_estimate_usd for r in self._log.records),
+            default=Decimal(0),
+        )
         bound = max(worst_case_cost(kwargs, self._prices, self._prompts_dir), dearest)
-        if self._log.spent + bound > self._cap:
+        if self._log.committed + bound > self._cap:
             self.tripped = True
             raise CostCapReached
 
     def call(self, **kwargs: Any) -> Any:
         self._check(kwargs)
-        return self._inner.call(**kwargs)
+        try:
+            return self._inner.call(**kwargs)
+        except BudgetExceeded:
+            self.tripped = True
+            raise CostCapReached from None
 
     def step(self, **kwargs: Any) -> Any:
         self._check(kwargs)
-        return self._inner.step(**kwargs)
+        try:
+            return self._inner.step(**kwargs)
+        except BudgetExceeded:
+            self.tripped = True
+            raise CostCapReached from None
 
 
 class UsageError(Exception):
@@ -220,10 +240,22 @@ def kb_line(kb_dir: Path, kb: FileKb, search_mode: str) -> str:
 def cost_by_stage(log: RunLog) -> dict[str, dict[str, Any]]:
     stages: dict[str, dict[str, Any]] = {}
     for record in log.records:
-        entry = stages.setdefault(record.stage, {"calls": 0, "usd": Decimal(0)})
+        entry = stages.setdefault(
+            record.stage, {"calls": 0, "usd": Decimal(0), "failed": 0, "est": Decimal(0)}
+        )
         entry["calls"] += 1
         entry["usd"] += record.cost_usd
-    return {name: {"calls": e["calls"], "usd": str(e["usd"])} for name, e in sorted(stages.items())}
+        entry["failed"] += record.failed_sends
+        entry["est"] += record.failed_send_estimate_usd
+    return {
+        name: {
+            "calls": e["calls"],
+            "usd": str(e["usd"]),  # logged cost: usage known
+            "failed_sends": e["failed"],
+            "failed_send_estimate_usd": str(e["est"]),  # worst case, usage unknown
+        }
+        for name, e in sorted(stages.items())
+    }
 
 
 def estimate_one(
@@ -347,8 +379,12 @@ def run_tender(
     searcher = Searcher(source, embedder)
 
     run_log = RunLog(max_cost_usd, sink)
+    inner = gateway_factory(run_log)
+    # Inside one call the gateway asks before each retry: the money already committed in the
+    # log plus this call's booked cost and the retry's worst case must stay within the cap.
+    inner.budget = lambda pending: run_log.committed + pending <= max_cost_usd
     gateway = CappedGateway(
-        gateway_factory(run_log),  # type: ignore[arg-type]
+        inner,  # type: ignore[arg-type]
         run_log,
         max_cost_usd,
         prompts_dir=prompts_dir,
@@ -402,6 +438,8 @@ def run_tender(
         report["stop_reason"] = reason
         report["cost_by_stage"] = cost_by_stage(run_log)
         report["cost_usd"] = str(run_log.spent)
+        report["failed_send_estimate_usd"] = str(run_log.estimated)
+        report["cost_committed_usd"] = str(run_log.committed)
         _write_json(folder / "run.json", report)
         out(line)
         out(f"run_id {context.run_id}")
@@ -412,7 +450,14 @@ def run_tender(
         out(f"tender {publication_id}: snapshot {snapshot.version}, stop reason: {reason}")
         for name, entry in report["cost_by_stage"].items():
             out(f"  {name:<18} {entry['calls']:>3} calls  USD {entry['usd']}")
-        out(f"  total USD {report['cost_usd']} of {max_cost_usd}")
+            if entry["failed_sends"]:
+                out(
+                    f"  {'':<18} {entry['failed_sends']:>3} failed sends  "
+                    f"worst-case estimate USD {entry['failed_send_estimate_usd']}"
+                )
+        out(f"  logged USD {report['cost_usd']}")
+        out(f"  failed-send estimates USD {report['failed_send_estimate_usd']}")
+        out(f"  total USD {report['cost_committed_usd']} of {max_cost_usd}")
         out(f"written: {folder}")
         return code
 

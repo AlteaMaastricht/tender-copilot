@@ -3,7 +3,8 @@
 The mapping is three pure functions, so it can be tested without a client or a key. No
 sampling parameters are sent (the API rejects them), `tool_choice` stays at the default
 `auto` (current models reject forced tool use), and thinking stays at the model default.
-SDK retries are off: the gateway owns retries.
+SDK retries are off: the gateway owns retries. A request with `stream` set uses the SDK's
+messages streaming, and the SDK's own accumulator returns the same `Message` as a plain call.
 """
 
 from __future__ import annotations
@@ -22,11 +23,14 @@ from llm.providers.base import (
     StopReason,
     ToolCall,
     Usage,
+    is_timeout,
     parse_retry_after,
 )
 
 NAME = "anthropic"
 KEY_ENV = "APP_ANTHROPIC_API_KEY"
+_HTTP_LIBRARIES = frozenset({"httpx2", "httpcore2"})
+STREAM_CONNECT_TIMEOUT_SECONDS = 10.0
 
 _STOP_REASONS: dict[str, StopReason] = {
     "end_turn": "end",
@@ -38,7 +42,7 @@ _STOP_REASONS: dict[str, StopReason] = {
 
 
 def build_params(request: ProviderRequest) -> dict[str, Any]:
-    """Keyword arguments for `client.messages.create`."""
+    """Keyword arguments for `client.messages.create` (and `client.messages.stream`)."""
     params: dict[str, Any] = {
         "model": request.model,
         "max_tokens": request.max_tokens,
@@ -46,6 +50,12 @@ def build_params(request: ProviderRequest) -> dict[str, Any]:
         "messages": [_message(m) for m in request.messages],
         "timeout": request.timeout,
     }
+    if request.stream:
+        # A float would also cap connecting; a stream needs a short connect and a read limit
+        # that only counts silence between chunks.
+        params["timeout"] = anthropic.Timeout(
+            request.timeout, connect=STREAM_CONNECT_TIMEOUT_SECONDS
+        )
     if request.tools:
         params["tools"] = [
             {"name": t.name, "description": t.description, "input_schema": t.input_schema}
@@ -111,6 +121,11 @@ def parse_message(message: anthropic.types.Message) -> ProviderResponse:
     )
 
 
+def _is_http_library_error(exc: Exception) -> bool:
+    # A read that fails while a stream is open is not wrapped by the SDK.
+    return type(exc).__module__.split(".")[0] in _HTTP_LIBRARIES
+
+
 def to_provider_error(exc: Exception) -> ProviderError:
     if isinstance(exc, anthropic.APIStatusError):
         return ProviderError(
@@ -118,8 +133,10 @@ def to_provider_error(exc: Exception) -> ProviderError:
             status_code=exc.status_code,
             retry_after=parse_retry_after(exc.response.headers.get("retry-after")),
         )
-    if isinstance(exc, anthropic.APIConnectionError):  # includes APITimeoutError
-        return ProviderError(f"{type(exc).__name__}: connection failed or timed out")
+    if isinstance(exc, anthropic.APITimeoutError) or is_timeout(exc):
+        return ProviderError(f"{type(exc).__name__}: timed out", timed_out=True)
+    if isinstance(exc, anthropic.APIConnectionError) or _is_http_library_error(exc):
+        return ProviderError(f"{type(exc).__name__}: connection failed")
     return ProviderError(f"{type(exc).__name__}: {exc}", retryable=False)
 
 
@@ -139,9 +156,16 @@ class AnthropicProvider:
 
     def send(self, request: ProviderRequest) -> ProviderResponse:
         client = self._get_client()
+        params = build_params(request)
         try:
-            message = client.messages.create(**build_params(request))
-        except anthropic.AnthropicError as exc:
+            if request.stream:
+                with client.messages.stream(**params) as stream:
+                    message = stream.get_final_message()
+            else:
+                message = client.messages.create(**params)
+        except Exception as exc:
+            if not (isinstance(exc, anthropic.AnthropicError) or _is_http_library_error(exc)):
+                raise  # a bug in our own code, not a provider failure
             # `from None`: the SDK exception holds the request, and with it the auth header.
             raise to_provider_error(exc) from None
         return parse_message(message)

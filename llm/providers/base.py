@@ -75,7 +75,9 @@ class ProviderRequest:
     tools: tuple[ToolSpec, ...] = ()
     max_tokens: int = 16000
     effort: str | None = None
+    # Per-read (idle) timeout in seconds: the longest silence from the provider, not a total.
     timeout: float = 120.0
+    stream: bool = False  # the gateway sets this for long outputs (max_tokens above its limit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,12 +101,19 @@ class ProviderError(Exception):
         status_code: int | None = None,
         retryable: bool | None = None,
         retry_after: float | None = None,
+        timed_out: bool = False,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retry_after = retry_after
-        # No status code means the request never got an answer: connection error or timeout.
-        self.retryable = is_retryable_status(status_code) if retryable is None else retryable
+        self.timed_out = timed_out
+        # No status code means the request never got an answer: a connection error, which is
+        # retried. A timeout is never retried (DECISIONS.md G1): the provider may still be
+        # generating, and a second send would be billed on top of the first.
+        if timed_out:
+            self.retryable = False
+        else:
+            self.retryable = is_retryable_status(status_code) if retryable is None else retryable
 
 
 class MissingKeyError(RuntimeError):
@@ -122,6 +131,11 @@ def parse_retry_after(value: str | None) -> float | None:
     except ValueError:
         return None
     return seconds if seconds is not None and seconds >= 0 else None
+
+
+def is_timeout(exc: BaseException) -> bool:
+    """True for any timeout exception, whichever HTTP library raised it."""
+    return any("Timeout" in cls.__name__ for cls in type(exc).__mro__)
 
 
 def is_retryable_status(status_code: int | None) -> bool:

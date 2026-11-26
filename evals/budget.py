@@ -41,18 +41,25 @@ class RunLog:
     def __init__(self, cap: Decimal | None = None, sink: CallLog | None = None) -> None:
         self.cap = cap
         self.records: list[LlmCallRecord] = []
-        self.spent = Decimal(0)
+        self.spent = Decimal(0)  # cost of the calls whose usage is known
+        self.estimated = Decimal(0)  # worst case of failed sends, whose usage is not known
         self._sink = sink
 
     def write(self, record: LlmCallRecord) -> None:
         self.records.append(record)
         self.spent += record.cost_usd
+        self.estimated += record.failed_send_estimate_usd
         if self._sink is not None:
             self._sink.write(record)
 
     @property
+    def committed(self) -> Decimal:
+        """Known cost plus the worst case of every failed send (DECISIONS.md G1)."""
+        return self.spent + self.estimated
+
+    @property
     def cap_reached(self) -> bool:
-        return self.cap is not None and self.spent >= self.cap
+        return self.cap is not None and self.committed >= self.cap
 
 
 # --- dry-run estimate ----------------------------------------------------------

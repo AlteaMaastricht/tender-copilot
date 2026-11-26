@@ -280,14 +280,17 @@ def test_anthropic_status_errors(error_class, status, retryable):
     assert str(error) == "boom"
 
 
-def test_anthropic_connection_errors_and_timeouts_are_retryable():
+def test_anthropic_connection_errors_are_retryable_and_timeouts_are_not():
     http_request = httpx2.Request("POST", ANTHROPIC_URL, headers={"authorization": "Bearer SECRET"})
-    for exc in (
-        anthropic.APIConnectionError(request=http_request),
-        anthropic.APITimeoutError(http_request),
-    ):
+    cases = [
+        (anthropic.APIConnectionError(request=http_request), True, False),
+        (anthropic.APITimeoutError(http_request), False, True),
+        (httpx2.ReadTimeout("silent", request=http_request), False, True),  # mid-stream read
+        (httpx2.RemoteProtocolError("cut", request=http_request), True, False),  # mid-stream
+    ]
+    for exc, retryable, timed_out in cases:
         error = anthropic_adapter.to_provider_error(exc)
-        assert (error.status_code, error.retryable) == (None, True)
+        assert (error.status_code, error.retryable, error.timed_out) == (None, retryable, timed_out)
         assert "SECRET" not in str(error)
 
 
@@ -473,15 +476,16 @@ def test_mistral_status_errors(status, retryable):
     assert (error.status_code, error.retryable, error.retry_after) == (status, retryable, 7.0)
 
 
-def test_mistral_network_failures_are_retryable():
+def test_mistral_connection_failures_are_retryable_and_timeouts_are_not():
     http_request = httpx2.Request("POST", MISTRAL_URL, headers={"authorization": "Bearer SECRET"})
-    for exc in (
-        httpx2.ConnectError("refused", request=http_request),
-        httpx2.ReadTimeout("slow", request=http_request),
-        mistral_errors.NoResponseError(),
-    ):
+    cases = [
+        (httpx2.ConnectError("refused", request=http_request), True, False),
+        (httpx2.ReadTimeout("slow", request=http_request), False, True),
+        (mistral_errors.NoResponseError(), True, False),
+    ]
+    for exc, retryable, timed_out in cases:
         error = mistral_adapter.to_provider_error(exc)
-        assert (error.status_code, error.retryable) == (None, True)
+        assert (error.status_code, error.retryable, error.timed_out) == (None, retryable, timed_out)
         assert "SECRET" not in str(error)
 
 

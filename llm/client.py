@@ -68,7 +68,19 @@ BACKOFF_CAP_SECONDS = 30.0
 RETRY_AFTER_CAP_SECONDS = 60.0
 VALIDATION_RETRIES = 1
 DEFAULT_MAX_TOKENS = 16000
+# Calls that may write more than this many tokens are streamed (DECISIONS.md G1): one long
+# non-streamed reply gives no sign of life for minutes and then times out as a whole.
+STREAM_ABOVE_MAX_TOKENS = 4_000
+# `timeout` is a per-read limit, the longest the provider may stay silent, not a total. A plain
+# call is silent until the whole reply is ready, so it keeps the longer limit. A stream sends
+# chunks continuously, so 60 s of silence means it is stuck and should fail early.
 DEFAULT_TIMEOUT_SECONDS = 120.0
+STREAM_IDLE_TIMEOUT_SECONDS = 60.0
+# Prompt size for the worst-case estimate of a failed send: fewer characters per token than real
+# text, so the estimate is on the high side (the same figure as scripts/run_tender.py).
+ESTIMATE_CHARS_PER_TOKEN = Decimal("2.5")
+
+RETRY_SKIPPED = "retry skipped: run cost cap"
 
 KEY_ENV_VARS = ("APP_ANTHROPIC_API_KEY", "MISTRAL_API_KEY", "OPENAI_API_KEY")
 PAYLOAD_DIR_ENV = "LLM_PAYLOAD_DIR"
@@ -89,6 +101,18 @@ class GatewayError(Exception):
 
 class UnknownModelError(GatewayError):
     """The model has no price row or no configured provider. Nothing was sent."""
+
+
+class BudgetExceeded(GatewayError):
+    """A retry was skipped because the caller's budget refused it (the run cost cap).
+
+    `kind` is the retry that was skipped; `previous` says why a retry was needed.
+    """
+
+    def __init__(self, kind: Literal["network", "validation"], previous: str) -> None:
+        super().__init__(f"{previous}; {RETRY_SKIPPED}")
+        self.kind = kind
+        self.previous = previous
 
 
 class ModelRefusal(GatewayError):
@@ -146,6 +170,8 @@ class _Tally:
     latency_ms: int = 0  # time inside provider.send, over every attempt
     backoff_ms: int = 0  # time waited between attempts; never part of latency_ms
     network_retries: int = 0
+    failed_sends: int = 0
+    failed_estimate: Decimal = Decimal(0)  # worst case of the sends that gave no usage
     validation_retries: int = 0
     stop_reason: str | None = None
 
@@ -163,6 +189,7 @@ class Gateway:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         jitter: Callable[[], float] = random.random,
+        budget: Callable[[Decimal], bool] | None = None,
     ) -> None:
         self._providers = dict(providers)
         self._log = log
@@ -178,6 +205,10 @@ class Gateway:
         self._sleep = sleep
         self._clock = clock
         self._jitter = jitter
+        # Asked before every send except the first of a call, with the money this call would
+        # have booked if that send also fails: False skips the send (BudgetExceeded). It may be
+        # set after construction, because a caller builds the log the budget reads later.
+        self.budget = budget
 
     # --- public entry points -------------------------------------------------------
 
@@ -194,7 +225,7 @@ class Gateway:
         variables: Mapping[str, str] | None = None,
         effort: str | None = None,
         max_tokens: int = DEFAULT_MAX_TOKENS,
-        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        timeout: float | None = None,
     ) -> T:
         """One model call. Returns the validated schema object."""
         step = self._run(
@@ -232,7 +263,7 @@ class Gateway:
         variables: Mapping[str, str] | None = None,
         effort: str | None = None,
         max_tokens: int = DEFAULT_MAX_TOKENS,
-        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        timeout: float | None = None,
     ) -> Step[T]:
         """One step of an agent loop. The caller runs the tools; the gateway never does.
 
@@ -274,7 +305,7 @@ class Gateway:
         step_index: int,
         effort: str | None,
         max_tokens: int,
-        timeout: float,
+        timeout: float | None,
     ) -> Step[T]:
         if task not in get_args(Stage):
             raise ValueError(f"unknown task: {task!r}")
@@ -292,6 +323,9 @@ class Gateway:
         opening = Message("user", text=redactor.redact(wrap_untrusted(data, tag)))
         messages = [opening, *(self._outbound(m, redactor, tag) for m in history)]
 
+        stream = max_tokens > STREAM_ABOVE_MAX_TOKENS
+        if timeout is None:
+            timeout = STREAM_IDLE_TIMEOUT_SECONDS if stream else DEFAULT_TIMEOUT_SECONDS
         tally = _Tally()
         status: Status = "ok"
         error: str | None = None
@@ -308,8 +342,9 @@ class Gateway:
                     max_tokens=max_tokens,
                     effort=effort,
                     timeout=timeout,
+                    stream=stream,
                 )
-                response = self._send(provider, request, tally)
+                response = self._send(provider, request, tally, price)
                 tally.usage += response.usage
                 tally.cost += price.cost(response.usage)
                 tally.stop_reason = response.stop_reason
@@ -350,7 +385,14 @@ class Gateway:
             error = self._scrub(f"{type(exc).__name__}{code}: {exc}")
             raise
         except GatewayError as exc:
-            error = self._scrub(f"{type(exc).__name__}: {exc}")
+            if isinstance(exc, BudgetExceeded):
+                status = "provider_error" if exc.kind == "network" else "validation_failed"
+                if exc.kind == "validation":
+                    tally.validation_retries -= 1  # the retry was counted, but never sent
+                head = self._scrub(f"{type(exc).__name__}: {exc.previous}")
+                error = head[: 300 - len(RETRY_SKIPPED) - 2] + f"; {RETRY_SKIPPED}"
+            else:
+                error = self._scrub(f"{type(exc).__name__}: {exc}")
             exc.usage, exc.cost_usd = tally.usage, tally.cost
             raise
         except Exception as exc:  # e.g. a missing key: never log a failed call as "ok"
@@ -364,23 +406,39 @@ class Gateway:
             )  # fmt: skip
 
     def _send(
-        self, provider: Provider, request: ProviderRequest, tally: _Tally
+        self, provider: Provider, request: ProviderRequest, tally: _Tally, price: ModelPrice
     ) -> ProviderResponse:
         """Send with network retries. Separate from, and not counted as, the validation retry.
 
         Only the sends are timed. The wait before a retry goes to `backoff_ms`, so latency
         measures the provider and not how long a rate limit told us to wait.
+
+        A failed send reports no usage, so it is booked at its worst case. A timeout is never
+        retried (the provider may still be generating); other retryable errors are, at most
+        three times.
         """
+        if tally.validation_retries:
+            self._check_budget(
+                request, tally, price, "validation", "model output failed validation"
+            )
         for attempt in range(MAX_ATTEMPTS):
             started = self._clock()
             try:
                 return provider.send(request)
             except ProviderError as exc:
+                tally.failed_sends += 1
+                tally.failed_estimate += price.cost(
+                    Usage(
+                        input_tokens=_estimate_input_tokens(request),
+                        output_tokens=request.max_tokens,
+                    )
+                )
                 if not exc.retryable or attempt == MAX_ATTEMPTS - 1:
                     raise
                 error = exc
             finally:
                 tally.latency_ms += round((self._clock() - started) * 1000)
+            self._check_budget(request, tally, price, "network", f"ProviderError: {error}")
             tally.network_retries += 1
             if error.retry_after is not None:
                 delay = min(max(error.retry_after, 0.0), RETRY_AFTER_CAP_SECONDS)
@@ -390,6 +448,23 @@ class Gateway:
             tally.backoff_ms += round(delay * 1000)
             self._sleep(delay)
         raise AssertionError("unreachable")
+
+    def _check_budget(
+        self,
+        request: ProviderRequest,
+        tally: _Tally,
+        price: ModelPrice,
+        kind: Literal["network", "validation"],
+        previous: str,
+    ) -> None:
+        """Refuse a retry unless the budget allows this call's booked cost plus its worst case."""
+        if self.budget is None:
+            return
+        worst = price.cost(
+            Usage(input_tokens=_estimate_input_tokens(request), output_tokens=request.max_tokens)
+        )
+        if not self.budget(tally.cost + tally.failed_estimate + worst):
+            raise BudgetExceeded(kind, previous)
 
     # --- helpers -------------------------------------------------------------------
 
@@ -483,11 +558,28 @@ class Gateway:
                 stop_reason=tally.stop_reason,
                 validation_retries=tally.validation_retries,
                 network_retries=tally.network_retries,
+                failed_sends=tally.failed_sends,
+                failed_send_estimate_usd=tally.failed_estimate,
                 status=status,
                 error=error,
                 payload_path=payload_path,
             )
         )
+
+
+def _estimate_input_tokens(request: ProviderRequest) -> int:
+    """Prompt tokens of one request, estimated from its characters (no tokenizer)."""
+    chars = len(request.system)
+    for message in request.messages:
+        chars += len(message.text)
+        chars += sum(len(r.content) for r in message.tool_results)
+        chars += sum(len(json.dumps(c.arguments)) + len(c.name) for c in message.tool_calls)
+        if message.raw is not None:  # the provider's own blocks go back on the wire too
+            chars += len(json.dumps(message.raw, default=str))
+    chars += sum(
+        len(t.name) + len(t.description) + len(json.dumps(t.input_schema)) for t in request.tools
+    )
+    return int(Decimal(chars) / ESTIMATE_CHARS_PER_TOKEN) + 1
 
 
 def _json_text(text: str) -> str:

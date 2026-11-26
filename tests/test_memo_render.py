@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from decimal import Decimal
 from inspect import getsource
 from pathlib import Path
 
@@ -127,16 +128,53 @@ def test_human_score_shows_only_when_the_memo_holds_it(tmp_path):
     assert scored.split("|")[4].strip() == "4"
 
 
-def test_missing_lot_value_is_not_found_not_a_question_mark(tmp_path):
+def _row(md: str, start: str) -> str:
+    return next(x for x in md.splitlines() if x.startswith(start))
+
+
+def test_every_lot_is_rendered_and_a_missing_value_is_not_found(tmp_path):
     memo = build(tmp_path)
-    lot = memo.lots[0].model_copy(update={"estimated_value_eur": None, "ceiling_value_eur": None})
+    first = memo.lots[0].model_copy(
+        update={
+            "lot_identifier": "LOT-0001",
+            "estimated_value_eur": Decimal("1000"),
+            "duration_months": 24,
+            "extension_months": None,
+        }
+    )
+    second = first.model_copy(
+        update={
+            "lot_identifier": "LOT-0002",
+            "estimated_value_eur": None,
+            "ceiling_value_eur": None,
+            "duration_months": None,
+            "extension_months": None,
+        }
+    )
+    md = render_markdown(memo.model_copy(update={"lots": [first, second]}))
+    value, term = _row(md, "| Geraamde waarde"), _row(md, "| Looptijd")
+    assert "LOT-0001: EUR 1,000" in value and "LOT-0002: *Niet gevonden in stukken*" in value
+    assert "LOT-0001: 24 months" in term and "LOT-0002: *Niet gevonden in stukken*" in term
+    assert "?" not in value and "?" not in term
+
+
+def test_a_lot_with_only_an_extension_and_a_lot_with_neither(tmp_path):
+    memo = build(tmp_path)
+    lot = memo.lots[0].model_copy(
+        update={
+            "estimated_value_eur": None,
+            "ceiling_value_eur": None,
+            "duration_months": None,
+            "extension_months": 12,
+        }
+    )
     md = render_markdown(memo.model_copy(update={"lots": [lot]}))
-    row = next(x for x in md.splitlines() if x.startswith("| Geraamde waarde"))
-    assert "Niet gevonden in stukken" in row and "?" not in row
-    lot = lot.model_copy(update={"duration_months": None, "extension_months": 12})
-    md = render_markdown(memo.model_copy(update={"lots": [lot]}))
-    row = next(x for x in md.splitlines() if x.startswith("| Looptijd"))
-    assert "?" not in row and "12 extension" in row
+    term = _row(md, "| Looptijd")
+    assert "Niet gevonden in stukken" in term and "12 extension" in term and "?" not in term
+    assert "Niet gevonden in stukken" in _row(md, "| Geraamde waarde")
+    both = lot.model_copy(update={"extension_months": None})
+    md = render_markdown(memo.model_copy(update={"lots": [both]}))
+    assert "Niet gevonden in stukken" in _row(md, "| Looptijd")
 
 
 def test_reflected_nvi_is_stated(tmp_path):

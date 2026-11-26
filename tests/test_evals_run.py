@@ -21,6 +21,7 @@ from evals.run import (
     load_weights,
     main,
     run_evals,
+    skipped_suites,
 )
 from evals.suites import SUITE_ORDER, SuiteResult, suite_score
 from evals.targets import WAITING_FOR, Targets, default_targets
@@ -32,6 +33,7 @@ from tests.evals_stubs import (
     LATENCY_MS,
     PAGE_CANARY,
     QUOTE,
+    SNAPSHOT,
     STUBS,
     ack,
     copy_datasets,
@@ -706,6 +708,13 @@ def test_the_command_line_runs_a_dry_run_on_the_fixtures(capsys):
     printed = capsys.readouterr().out
     assert printed.startswith("dry run")
     assert '"matching"' in printed
+    lines = printed.splitlines()
+    assert lines[1] == "snapshot test-fixture-1: 4 tenders"
+    skipped = [x for x in lines if x.startswith("would skip ")]
+    assert skipped and printed.index(skipped[0]) < printed.index("{")
+    for name in ("memo", "edge_cases"):  # the fixture snapshot has no KB (SD8)
+        line = next(x for x in skipped if x.startswith(f"would skip {name}:"))
+        assert "not_built" in line and "a company KB in the frozen snapshot" in line
 
 
 def test_the_command_line_lists_the_documents_of_a_tender(capsys):
@@ -734,3 +743,51 @@ def test_make_evals_runs_the_runner_and_is_a_dry_run_without_a_cap():
     makefile = (ROOT / "Makefile").read_text()
     assert "-m evals.run" in makefile
     assert "$(if $(MAX_COST),--max-cost-usd $(MAX_COST),--dry-run)" in makefile
+
+
+@pytest.mark.parametrize(
+    ("removed", "built"),
+    [
+        ((), ()),  # every suite has labels, no step is built
+        (("screening", "edge_cases"), ()),  # two label files missing
+        (("knockout",), ("search",)),  # memo needs the knockout labels too; search is built
+        ((), ("search",)),  # retrieval is the only suite that can run
+    ],
+)
+def test_skipped_suites_agrees_with_the_runner(tmp_path, removed, built):
+    from uuid import uuid4
+
+    from evals.budget import RunLog
+    from evals.labels import load_all
+    from evals.snapshot import open_snapshot
+    from evals.suites import Runner
+
+    datasets = copy_datasets(tmp_path)
+    for name in removed:
+        (datasets / f"{name}.jsonl").unlink()
+    labels = load_all(datasets)
+    targets = Targets(**{name: getattr(STUBS, name) for name in built})
+    runner = Runner(
+        snapshot=open_snapshot(SNAPSHOT),
+        labels=labels,
+        targets=targets,
+        gateway=None,  # type: ignore[arg-type]  # no suite that needs a model is run
+        log=RunLog(),
+        run_id=uuid4(),
+        stage1_model=HAIKU,
+        stage2_model=SONNET,
+        judge_model=None,
+        prompts={},
+    )
+    results = runner.run(SUITE_ORDER)
+    skipped = skipped_suites(SUITE_ORDER, labels, targets)
+    expected = {}
+    for name, result in results.items():
+        if result.status == "no_labels":
+            expected[name] = "no_labels"
+        elif result.status == "not_built":
+            expected[name] = f"not_built ({result.detail})"
+    assert skipped == expected
+    assert skipped  # the cases above always leave something to compare
+    if removed:
+        assert any(reason == "no_labels" for reason in skipped.values())

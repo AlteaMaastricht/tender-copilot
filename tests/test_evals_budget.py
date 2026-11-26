@@ -112,7 +112,8 @@ def dry_run(tmp_path, **changes) -> tuple[int, dict, list[str]]:
     code = run_evals(
         config, targets=STUBS, gateway_factory=_no_gateway, prompts_dir=prompts_dir, out=out.append
     )
-    return code, json.loads(out[1]) if len(out) > 1 else {}, out
+    estimate = next((x for x in out if x.startswith("{")), None)
+    return code, json.loads(estimate) if estimate else {}, out
 
 
 def test_a_dry_run_calls_no_model_and_writes_nothing(tmp_path):

@@ -1,0 +1,375 @@
+"""scripts/run_tender.py on the fixture snapshot and the synthetic KB. Scripted provider only."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from llm.providers.base import ProviderRequest, ProviderResponse, ToolCall, Usage
+from rag.embed import EmbeddingUnavailable
+from tests.evals_stubs import (
+    CONTACT_CANARY,
+    EMAIL_CANARY,
+    EXTRACTIONS,
+    KB_FIXTURE,
+    SNAPSHOT,
+    gateway_factory,
+)
+from tests.fakes import FakeProvider, reply
+from tests.test_schemas import citation, kb_evidence, match, partial, screening
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("run_tender", ROOT / "scripts" / "run_tender.py")
+rt = importlib.util.module_from_spec(_spec)
+sys.modules["run_tender"] = rt
+_spec.loader.exec_module(rt)
+
+PAGE_2 = "De inschrijver heeft een gemiddelde jaaromzet van ten minste het gevraagde bedrag."
+FIT = [
+    {"name": n, "score": None, "rationale": None, "citation": None, "kb_evidence": []}
+    for n in ("scope_match", "references", "capacity_timing", "contract_risk")
+]
+DRAFT = {
+    "summary": "A municipality buys a data platform.",
+    "target_lots": [],
+    "fit": FIT,
+    "price_quality_tradeoff": None,
+    "award_positions": [],
+    "risks": [],
+    "questions_for_qa": [],
+}
+REASON = {
+    "recommendation_reason": "A knock-out is not met.",
+    "reasons": ["KO-02"],
+    "conditions": [],
+}
+
+
+class TenderProvider(FakeProvider):
+    """Answers each model call by the schema in the system prompt; match loops search the KB."""
+
+    def __init__(
+        self, decision: str = "shortlist", tokens: int = 1000, heavy: tuple[str, ...] = ()
+    ) -> None:
+        super().__init__()
+        self.decision = decision
+        self.usage = Usage(input_tokens=tokens, output_tokens=200)
+        self.heavy = heavy  # "tools" or a schema title: those requests bill 1.4M input tokens
+        self.big = Usage(input_tokens=1_400_000, output_tokens=200)
+
+    def _usage_for(self, request: ProviderRequest) -> Usage:
+        if "tools" in self.heavy and request.tools:
+            return self.big
+        if any(f'"title": "{name}"' in request.system for name in self.heavy):
+            return self.big
+        return self.usage
+
+    def _answer(self, request: ProviderRequest) -> dict | ProviderResponse:
+        if request.tools:
+            if len(request.messages) == 1:
+                call = ToolCall("k1", "search_company_kb", {"query": "ISO 27001 certificaten"})
+                return reply(
+                    "", tool_calls=(call,), usage=self._usage_for(request), model=request.model
+                )
+            if '"requirement_id":"KO-02"' in request.messages[0].text:
+                return match(status="not_met", gap="No comparable reference.", company_evidence=[])
+            return match(status="met", company_evidence=[kb_evidence()])
+        finding = {k: v for k, v in _knockout().items() if k != "requirement_id"}
+        finding["citation"] = citation(document_id=1, page=2, quote=PAGE_2)
+        answers = {
+            "ScreeningOutput": screening(decision=self.decision),
+            "ExtractionPartial": partial(knockout_criteria=[finding]),
+            "ExtractionOutput": EXTRACTIONS[9001],
+            "MemoDraft": DRAFT,
+            "MemoReason": REASON,
+        }
+        for name, answer in answers.items():
+            if f'"title": "{name}"' in request.system:
+                return answer
+        raise AssertionError("no scripted answer for this request")
+
+    def send(self, request: ProviderRequest) -> ProviderResponse:
+        self.requests.append(request)
+        answer = self._answer(request)
+        if isinstance(answer, ProviderResponse):
+            return answer
+        return reply(answer, usage=self._usage_for(request), model=request.model)
+
+
+def _knockout() -> dict:
+    from tests.test_schemas import knockout
+
+    return knockout()
+
+
+def unavailable(name):
+    raise EmbeddingUnavailable("install the embed extra")
+
+
+def kb_copy(tmp_path: Path) -> Path:
+    folder = tmp_path / "kb"
+    shutil.copytree(KB_FIXTURE, folder)
+    return folder
+
+
+def go(tmp_path, provider, *extra, tender="9001", cap="5", kb=None):
+    out: list[str] = []
+    factory = gateway_factory(ROOT / "prompts", provider)
+    argv = [
+        "--id", tender, "--kb", str(kb or kb_copy(tmp_path)), "--max-cost-usd", cap,
+        "--snapshot", str(SNAPSHOT), "--out", str(tmp_path / "memos"), *extra,
+    ]  # fmt: skip
+    code = rt.main(
+        argv,
+        gateway_factory=factory,
+        embedder_loader=unavailable,
+        out=out.append,
+        cache_dir=tmp_path / "cache",
+    )
+    return code, out, tmp_path / "memos" / tender
+
+
+def run_json(folder: Path) -> dict:
+    return json.loads((folder / "run.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("drop", ["--kb", "--max-cost-usd"])
+def test_refuses_without_kb_or_cap(tmp_path, drop):
+    argv = ["--id", "9001", "--kb", "kb", "--max-cost-usd", "3", "--snapshot", str(SNAPSHOT)]
+    at = argv.index(drop)
+    with pytest.raises(SystemExit) as exc:
+        rt.main(argv[:at] + argv[at + 2 :], out=lambda _t: None)
+    assert exc.value.code == 2
+
+
+def test_full_run_writes_memo_run_json_and_cost_by_stage(tmp_path):
+    provider = TenderProvider()
+    code, out, folder = go(tmp_path, provider)
+    assert code == 0
+    report = run_json(folder)
+    assert report["stop_reason"] is None
+    assert report["stages_completed"] == [
+        "filter", "screening", "extraction", "matching", "memo"
+    ]  # fmt: skip
+    assert report["snapshot_version"] == "test-fixture-1"
+    assert (report["kb_files"], report["kb_draft_files"]) == (3, 2)
+    assert report["search_mode"] == "lexical"
+    assert report["kb_version"] and report["kb_dir"].endswith("kb")
+    stages = report["cost_by_stage"]
+    assert {"screening", "extraction_map", "extraction_reduce", "matching", "memo"} <= set(stages)
+    assert stages["memo"]["calls"] == 2
+    assert sum(float(v["usd"]) for v in stages.values()) == pytest.approx(float(report["cost_usd"]))
+    assert {p.name for p in folder.iterdir()} == {
+        "run.json", "screening.json", "extraction.json", "matching.json", "memo.json", "memo.md"
+    }  # fmt: skip
+    md = (folder / "memo.md").read_text(encoding="utf-8")
+    first = md.splitlines()[0]
+    assert first == (
+        f"KB: {report['kb_dir']} {report['kb_version']}, 2 of 3 files are unreviewed drafts; "
+        "search: lexical."
+    )
+    assert "## 1. Summary" in md and "## 8. Recommendation and citations" in md
+    assert (
+        report["recommendation"] == json.loads((folder / "memo.json").read_text())["recommendation"]
+    )
+    printed = "\n".join(out)
+    assert first in printed and "total USD" in printed
+    sent = provider.sent_text()
+    assert CONTACT_CANARY not in sent and EMAIL_CANARY not in sent
+
+
+def test_the_kb_draft_count_follows_the_files(tmp_path):
+    kb = kb_copy(tmp_path)
+    for path in kb.glob("*.md"):
+        path.write_text(path.read_text().replace("draft = true\n", ""))
+    _, _, folder = go(tmp_path, TenderProvider(), kb=kb)
+    assert run_json(folder)["kb_draft_files"] == 0
+    assert "0 of 3 files are unreviewed drafts" in (folder / "memo.md").read_text()
+
+
+def test_a_screening_reject_stops_before_extraction_unless_forced(tmp_path):
+    provider = TenderProvider(decision="reject")
+    code, _, folder = go(tmp_path, provider)
+    report = run_json(folder)
+    assert code == 0 and report["stop_reason"] == "screening_reject"
+    assert report["screening_decision"] == "reject"
+    assert (folder / "screening.json").exists() and not (folder / "extraction.json").exists()
+    assert len(provider.requests) == 1
+
+    forced = TenderProvider(decision="reject")
+    code, _, folder = go(tmp_path / "again", forced, "--force-after-screening")
+    assert code == 0 and run_json(folder)["stop_reason"] is None
+    assert (folder / "memo.md").exists()
+
+
+def test_unreadable_documents_give_a_notice_only_memo(tmp_path):
+    provider = TenderProvider(decision="unsure")
+    code, _, folder = go(tmp_path, provider, tender="9004")
+    report = run_json(folder)
+    assert code == 0 and report["recommendation"] == "needs_review"
+    assert "extraction" not in report["stages_completed"] and "memo" in report["stages_completed"]
+    assert not (folder / "extraction.json").exists()
+
+
+def test_the_cost_cap_stops_before_the_next_call_and_keeps_what_exists(tmp_path):
+    provider = TenderProvider(tokens=1_200_000)  # one screening call costs about USD 0.60
+    code, out, folder = go(tmp_path, provider, cap="1")
+    report = run_json(folder)
+    assert code == 3 and report["stop_reason"] == "cost_cap"
+    assert len(provider.requests) == 1  # the next call was refused before it was made
+    assert report["stages_completed"] == ["filter", "screening"]
+    assert (folder / "screening.json").exists()
+    assert not (folder / "memo.md").exists() and not (folder / "memo.json").exists()
+    assert float(report["cost_usd"]) < 1 and report["cost_by_stage"]["screening"]["calls"] == 1
+
+
+def test_a_cap_below_the_expected_cost_is_refused_up_front(tmp_path):
+    provider = TenderProvider()
+    code, out, folder = go(tmp_path, provider, cap="0.0001")
+    assert code == 2 and provider.requests == []
+    assert "over --max-cost-usd" in "\n".join(out)
+    assert not folder.exists()
+
+
+def test_an_unknown_tender_and_a_missing_kb_are_usage_errors(tmp_path):
+    code, out, _ = go(tmp_path, TenderProvider(), tender="4242")
+    assert code == 2 and "4242" in "\n".join(out)
+    code, out, _ = go(tmp_path, TenderProvider(), kb=tmp_path / "nokb")
+    assert code == 2 and "KB folder not found" in "\n".join(out)
+
+
+def test_the_script_writes_only_under_its_output_folder(tmp_path):
+    before = sorted(p.relative_to(SNAPSHOT) for p in SNAPSHOT.rglob("*"))
+    go(tmp_path, TenderProvider())
+    assert sorted(p.relative_to(SNAPSHOT) for p in SNAPSHOT.rglob("*")) == before
+    assert {p.name for p in (tmp_path / "memos").iterdir()} == {"9001"}
+
+
+def test_one_run_id_covers_every_call_and_is_in_run_json(tmp_path):
+    seen: list[str] = []
+
+    class Spy:
+        def __init__(self, sink):
+            self.sink = sink
+
+        def write(self, record):
+            seen.append(str(record.run_id))
+            self.sink.write(record)
+
+    provider = TenderProvider()
+    inner = gateway_factory(ROOT / "prompts", provider)
+    out: list[str] = []
+    code = rt.main(
+        ["--id", "9001", "--kb", str(kb_copy(tmp_path)), "--max-cost-usd", "5",
+         "--snapshot", str(SNAPSHOT), "--out", str(tmp_path / "m")],
+        gateway_factory=lambda log: inner(Spy(log)),
+        embedder_loader=unavailable,
+        out=out.append,
+        cache_dir=tmp_path / "cache",
+    )  # fmt: skip
+    report = run_json(tmp_path / "m" / "9001")
+    assert code == 0 and len(seen) > 5
+    assert set(seen) == {report["run_id"]}
+    assert f"run_id {report['run_id']}" in "\n".join(out)
+    assert float(report["upper_bound_cost_usd"]) >= float(report["expected_cost_usd"]) > 0
+    assert "estimate (not a bound)" in "\n".join(out)
+
+
+def test_a_non_empty_folder_is_refused_unless_overwrite(tmp_path):
+    kb = kb_copy(tmp_path)
+    code, _, folder = go(tmp_path, TenderProvider(), kb=kb)
+    assert code == 0
+    (folder / "notes.txt").write_text("mine")
+    provider = TenderProvider()
+    code, out, _ = go(tmp_path, provider, kb=kb)
+    assert code == 2 and provider.requests == [] and "--overwrite" in "\n".join(out)
+    code, _, _ = go(tmp_path, TenderProvider(decision="reject"), "--overwrite", kb=kb)
+    assert code == 0
+    assert (folder / "notes.txt").exists() and not (folder / "memo.md").exists()  # old output gone
+    assert run_json(folder)["stop_reason"] == "screening_reject"
+
+
+def _call_kwargs(**changes):
+    from llm.prompts import PromptRef, UntrustedText
+    from pipeline.schemas import ExtractionOutput
+
+    values = {
+        "task": "extraction_reduce",
+        "prompt": PromptRef("extract_reduce", "v1"),
+        "data": [UntrustedText("doc", "tekst " * 2000)],
+        "schema": ExtractionOutput,
+        "model": "claude-sonnet-5-5",
+        "variables": {},
+    }
+    return values | changes
+
+
+def test_the_worst_case_bound_refuses_a_call_the_dearest_call_rule_would_allow(tmp_path):
+    from decimal import Decimal
+
+    from evals.budget import RunLog
+    from llm.log import MemoryCallLog
+
+    kwargs = _call_kwargs()
+    bound = rt.worst_case_cost(kwargs)
+    assert bound > Decimal("0.3")  # two sends at the default 16000 output tokens
+    log = RunLog(Decimal("0.3"), MemoryCallLog())  # nothing spent: the old rule saw 0 + 0 <= cap
+    provider = TenderProvider()
+    gateway = rt.CappedGateway(
+        gateway_factory(ROOT / "prompts", provider)(log), log, Decimal("0.3")
+    )
+    with pytest.raises(rt.CostCapReached):
+        gateway.call(**kwargs)
+    assert gateway.tripped and provider.requests == []
+
+
+def test_the_bound_uses_max_tokens_the_model_and_long_rates():
+    small = rt.worst_case_cost(_call_kwargs(max_tokens=1000))
+    assert small < rt.worst_case_cost(_call_kwargs())
+    assert rt.worst_case_cost(_call_kwargs(model="claude-haiku-5-5")) < rt.worst_case_cost(
+        _call_kwargs()
+    )
+    huge = _call_kwargs(model="claude-haiku-5-5", max_tokens=120_000)
+    normal = _call_kwargs(model="claude-haiku-5-5", max_tokens=60_000)
+    # above 100,000 prompt tokens the whole request uses the long rates
+    from dataclasses import replace
+
+    from llm.prices import PRICES
+
+    flat = {
+        "claude-haiku-5-5": replace(
+            PRICES["claude-haiku-5-5"], long_prompt_over=None, long_rates=None
+        )
+    }
+    assert rt.worst_case_cost(huge) > rt.worst_case_cost(huge, flat)
+    assert rt.worst_case_cost(normal) == rt.worst_case_cost(normal, flat)
+
+
+def test_the_cap_trips_inside_the_matching_loop(tmp_path):
+    provider = TenderProvider(heavy=("tools",))  # a matching step bills about USD 2.80
+    code, _, folder = go(tmp_path, provider, cap="3")
+    report = run_json(folder)
+    assert code == 3 and report["stop_reason"] == "cost_cap"
+    assert sum(1 for r in provider.requests if r.tools) == 1  # no request after the trip
+    assert (folder / "extraction.json").exists()
+    assert not (folder / "matching.json").exists()
+    assert not (folder / "memo.json").exists() and not (folder / "memo.md").exists()
+    assert report["stages_completed"] == ["filter", "screening", "extraction"]
+
+
+def test_the_cap_trips_at_the_memo_reason_call_and_no_memo_is_written(tmp_path):
+    provider = TenderProvider(
+        heavy=("MemoDraft",)
+    )  # the draft bills USD 2.80; the reason is refused
+    code, _, folder = go(tmp_path, provider, cap="3")
+    report = run_json(folder)
+    assert code == 3 and report["stop_reason"] == "cost_cap"
+    assert not any('"title": "MemoReason"' in r.system for r in provider.requests)
+    assert (folder / "matching.json").exists()
+    assert not (folder / "memo.json").exists() and not (folder / "memo.md").exists()
+    assert "memo" not in report["stages_completed"]

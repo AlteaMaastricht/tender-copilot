@@ -39,7 +39,7 @@ from evals.report import (
 )
 from evals.snapshot import Snapshot, SnapshotError, load_tender, open_snapshot
 from evals.suites import SUITE_ORDER, Runner, SuiteResult, retrieval_mode, suite_score
-from evals.targets import LEXICAL_MODES, Targets, default_targets
+from evals.targets import LEXICAL_MODES, WAITING_FOR, Targets, default_targets
 from llm.client import Gateway
 from llm.log import CallLog, JsonlCallLog
 from llm.prices import PRICES, ModelPrice
@@ -160,6 +160,42 @@ def check_labels(labels: Labels, snapshot: Snapshot) -> None:
             raise UsageError(f"{name}: tender {publication_id} has no document {doc_key}")
 
 
+SUITE_STEPS: dict[str, tuple[str, ...]] = {
+    "retrieval": ("search",),
+    "screening": ("screen",),
+    "extraction": ("extract",),
+    "knockout": ("extract",),
+    "memo": ("extract", "match", "memo"),
+    "edge_cases": ("screen", "extract", "match", "memo"),  # plus chat when a case asks a question
+}
+
+
+def skipped_suites(suites: Sequence[str], labels: Labels, targets: Targets) -> dict[str, str]:
+    """The suites a run would skip, with the reason the runner gives (no_labels, not_built)."""
+    label_files = {
+        "retrieval": labels.retrieval,
+        "screening": labels.screening,
+        "extraction": labels.extraction,
+        "knockout": labels.knockout,
+        "memo": labels.knockout,
+        "edge_cases": labels.edge_cases,
+    }
+    skipped: dict[str, str] = {}
+    for name in SUITE_ORDER:
+        if name not in suites:
+            continue
+        if label_files[name].missing:
+            skipped[name] = "no_labels"
+            continue
+        needed = list(SUITE_STEPS[name])
+        if name == "edge_cases" and any(case.question for case in labels.edge_cases.rows):
+            needed.append("chat")
+        if missing := targets.missing(needed):
+            reasons = "; ".join(dict.fromkeys(WAITING_FOR[step] for step in missing))
+            skipped[name] = f"not_built ({reasons})"
+    return skipped
+
+
 def list_docs(snapshot_dir: Path, publication_id: int, out: Callable[[str], None]) -> None:
     """Print the documents of one tender with their keys, for labelling."""
     tender = load_tender(open_snapshot(snapshot_dir), publication_id)
@@ -240,6 +276,15 @@ def _run(
     check_labels(labels, snapshot)
 
     if config.dry_run:
+        out("dry run: no model is called and no results file is written")
+        out(f"snapshot {snapshot.version}: {len(snapshot.tender_ids)} tenders")
+        skipped = skipped_suites(
+            config.suites, labels, default_targets(None, snapshot, config.embed_cache_dir)
+        )
+        for name, reason in skipped.items():
+            out(f"would skip {name}: {reason}")
+        if not skipped:
+            out("would skip no suite")
         estimate = estimate_run(
             snapshot=snapshot,
             labels=labels,
@@ -252,7 +297,6 @@ def _run(
             prompts_dir=prompts_dir,
             prices=prices,
         )
-        out("dry run: no model is called and no results file is written")
         out(json.dumps(estimate.to_json(), indent=2))
         return EXIT_OK
 

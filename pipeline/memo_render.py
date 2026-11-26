@@ -125,27 +125,26 @@ def _summary(memo: Memo, ctx: _Ctx) -> list[str]:
     out[-1] += esc(memo.recommendation_reason)
     out.append("")
     lots = memo.lots
-    valued = [lot for lot in lots if lot.estimated_value_eur is not None or lot.ceiling_value_eur]
     value = (
         "; ".join(
             f"{lot.lot_identifier or 'lot'}: "
             + (_money(lot.estimated_value_eur) if lot.estimated_value_eur is not None else MISSING)
             + (f" (ceiling {_money(lot.ceiling_value_eur)})" if lot.ceiling_value_eur else "")
-            for lot in valued
+            for lot in lots
         )
         or MISSING
     )
-    timed = [lot for lot in lots if lot.duration_months or lot.extension_months]
     duration = (
         "; ".join(
-            (f"{lot.duration_months} months" if lot.duration_months else MISSING)
+            f"{lot.lot_identifier or 'lot'}: "
+            + (f"{lot.duration_months} months" if lot.duration_months else MISSING)
             + (f" + {lot.extension_months} extension" if lot.extension_months else "")
-            for lot in timed
+            for lot in lots
         )
         or MISSING
     )
-    value_cites = ctx.tags_of(c for lot in valued for c in lot.citations)
-    time_cites = ctx.tags_of(c for lot in timed for c in lot.citations)
+    value_cites = ctx.tags_of(c for lot in lots for c in lot.citations)
+    time_cites = value_cites
     framework = {"none": "no", "single": "yes, single party", "multi": "yes, multi-party"}
     link = f"{t.title} · {t.tenderned_id or UNKNOWN} · {t.tenderned_url or UNKNOWN}"
     scope = "EU" if t.eu_procedure else ("national" if t.eu_procedure is False else UNKNOWN)

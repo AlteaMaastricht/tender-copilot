@@ -183,3 +183,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Reviewer escalated: the P9 `reason_blocks` rule sent human fit scores to the reason model, against ARCHITECTURE 3. Decider PD16 (pending Arthur review): the reason block holds only the four copilot dimensions plus range and total; no human dimension, score or rationale is sent. This also fixes committed P9 code (9f3ad0f), which no live call had used.
 - Fix rounds (tests only): rescore tests use a different model and a seeded `memo_reason_v0` so the update and keep cases can fail.
 - Open (PD16 questions for Arthur): whether the fit range and total must also be withheld (they can reveal a single human score); `memo_reason_v1.md` example 2 still shows human dimensions (a v2 is optional and needs an eval re-run). The P9 placeholder for `notice_only_memo` is replaced.
+
+### P11 pipeline: chat (26 Nov 2026), PASS
+- Files: `pipeline/chat.py`, `tests/test_chat.py`.
+- Tests: 1773 passed, 2 skipped; lint clean. FakeProvider and FakeBackend only; no network, no dependencies, no live model calls.
+- `answer_question` runs the hand-written loop with `CHAT_TOOLS` (no write tool, no `get_company_facts`), `CHAT_MAX_STEPS` 8 and `CHAT_TOKEN_BUDGET` 80,000; out-of-scope answers lose citations and KB evidence; citations verified in code; question and earlier turns are data blocks (last 5 turns, at most 8,000 characters, oldest dropped first).
+- Open (low, to the next brief): the 20,000-character history assertion is an "or"; the privacy test does not call `get_tender`. KB evidence in chat answers stays unverified (known gap).

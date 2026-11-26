@@ -270,3 +270,21 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Files: `llm/client.py`, `tests/test_llm_streaming.py`, `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`.
 - Tests: 1925 passed, 1 skipped; lint clean. No network, no dependencies, no live model calls.
 - G1 amended: `STREAM_IDLE_TIMEOUT_SECONDS` 300 (was 60); the 120 s non-stream default unchanged; a test pins both.
+
+### Entry 3 live run L3: 427081 (27 Nov 2026), STOPPED at the cost cap
+- Command: `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 1.8 --overwrite` (L2 record kept as `run_l2_timeout.json`). run_id 1803b51f-36aa-4a17-bda4-eb5e6b514d9d.
+- Screening unsure (USD 0.000628). Extraction finished: map cache 2 hits, 5 misses (USD 0.533660, all 7 windows now cached); reduce ok (USD 0.366102, streamed; longest call 149 s, no timeouts). extraction.json: 1 lot, 90 knock-out criteria (63 minimum_requirement, 20 formal, 4 exclusion, 3 suitability), 5 award criteria, 29 contract risks, 9 warnings.
+- Matching: 23 calls, USD 0.473858, then the hard cap refused the next call (exit 3, cost_cap). No memo.
+- Total USD 1.374248 of 1.8 (no failed sends). Since the 25 Nov reset: USD 3.010 of 15.
+- Blocker: 70 matchable knock-outs (all kinds except formal). At about USD 0.02 per matching step (23 steps for USD 0.47), full matching costs several dollars, far above the remaining cap. Needs Arthur's decision on cap or matching scope.
+
+### Open design item (Arthur, 27 Nov 2026): requirement kinds and batched matching, for after 27 Nov
+- Of 90 knock-outs in 427081, 63 are minimum requirements from the PvE. Most of them are commitments the bid itself makes ("the platform supports SSO"), not company evidence the KB can prove.
+- Proposed: extraction tags each minimum requirement as evidence (match against the KB) or commitment (no matching; shown as action_required in the memo), and matching batches several evidence requirements per call. Measure the cost per tender before and after.
+
+### Entry 3 step G6: extraction reuse (27 Nov 2026), PASS after decider G6-a
+- Files: `pipeline/extract.py` (optional `reuse` hook; None means no change), `scripts/run_tender.py` (`FileExtractionReuse`, `extraction_key.json`, run.json `extraction_reused`), `tests/test_extraction_reuse.py`, `tests/test_run_tender.py`, `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`.
+- Tests: 1942 passed, 1 skipped; lint clean. Fakes only; no network, no dependencies, no live model calls.
+- Key: ordered map keys, document selection, reduce prompt version, reduce system-prompt SHA, model, ExtractionOutput schema SHA, reduce max_tokens, SHA of the redacted reduce blocks; plus the SHA of extraction.json. Reuse only on a full map-cache hit with an equal key; reused output is re-verified by `finish()`.
+- Reviewer escalated (no code defect): L3's extraction.json has no key, so the approved run pays a fresh reduce. Decider G6-a (pending Arthur review): run as approved, L3 files copied aside first.
+- Open (low): a rerun with --overwrite that stops before extraction deletes the saved extraction.

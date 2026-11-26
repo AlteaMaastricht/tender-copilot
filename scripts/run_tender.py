@@ -25,6 +25,11 @@ by map prompt version, model and a hash of the window text as the model sees it.
 it and calls the model only for windows without one; cached answers cost 0 and the up-front
 estimate does not account for them. `--overwrite` keeps map/; `--no-map-cache` ignores it.
 
+Extraction reuse (decision G6): `extraction_key.json` records the key of the reduce input next to
+`extraction.json` (see `FileExtractionReuse`). When every window is a map cache hit and the key
+is unchanged, a rerun reuses the saved extraction.json: no reduce call; citations are verified
+again. run.json says `extraction_reused`. `--no-map-cache` switches reuse off too.
+
 Exit codes: 0 finished, 1 a step failed, 2 usage or data error, 3 stopped by the cost cap.
 """
 
@@ -87,14 +92,14 @@ from llm.prompts import (  # noqa: E402
     schema_json,
 )
 from llm.redact import Redactor  # noqa: E402
-from llm.verified import VERIFIED_FIELD, map_models, set_verified  # noqa: E402
+from llm.verified import VERIFIED_FIELD, map_models, reset_verified, set_verified  # noqa: E402
 from pipeline.env import StepEnv  # noqa: E402
-from pipeline.extract import Window, extract, window_sha256  # noqa: E402
+from pipeline.extract import REDUCE_MAX_TOKENS, Window, extract, window_sha256  # noqa: E402
 from pipeline.filter import apply_hard_filter  # noqa: E402
 from pipeline.match import match_all  # noqa: E402
 from pipeline.memo_render import render_markdown  # noqa: E402
 from pipeline.prompt_specs import prompt_refs  # noqa: E402
-from pipeline.schemas import ExtractionPartial  # noqa: E402
+from pipeline.schemas import ExtractionOutput, ExtractionPartial  # noqa: E402
 from pipeline.screen import screen  # noqa: E402
 from rag.embed import DEFAULT_MODEL, Embedder, EmbeddingUnavailable, load_embedder  # noqa: E402
 from rag.kb import FileKb, KbError, load_kb  # noqa: E402
@@ -155,10 +160,13 @@ class FileMapCache:
             "window_sha256": window_sha256(window, env),
         }
 
-    def _path(self, window: Window, env: Any) -> Path:
+    def key_name(self, window: Window, env: Any) -> str:
+        """The file name stem of a window: the SHA-256 of all its key parts."""
         parts = self._parts(window, env)
-        name = hashlib.sha256("\n".join(parts.values()).encode()).hexdigest()
-        return self.dir / f"{name}.json"
+        return hashlib.sha256("\n".join(parts.values()).encode()).hexdigest()
+
+    def _path(self, window: Window, env: Any) -> Path:
+        return self.dir / f"{self.key_name(window, env)}.json"
 
     def _load(self, window: Window, env: Any) -> ExtractionPartial | None:
         path = self._path(window, env)
@@ -202,6 +210,89 @@ class FileMapCache:
                 "partial": strip(_dump(partial)),
             },
         )
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+class FileExtractionReuse:
+    """Reuse of a saved `extraction.json` (decision G6), keyed in `extraction_key.json`.
+
+    The key covers: the ordered map cache key of every window that was read (truncation halves
+    included), the document selection (read and skipped ids, selection warnings), the reduce
+    prompt version, the SHA-256 of the reduce system prompt (as the gateway builds it, fixed tag
+    stand-in), the model, the SHA-256 of the `ExtractionOutput` schema, the reduce `max_tokens`
+    and the SHA-256 of the reduce data blocks as sent (labels and redacted text). It changes
+    whenever the reduce model input or the map inputs would change. The saved file is used only
+    when the key is equal, every window was a map cache hit (no model call in the map step) and
+    the file still has the SHA-256 recorded next to the key. The saved `verified` flags are
+    dropped; the caller runs `finish`, which checks every citation against the page text again.
+
+    Build it before the old outputs are deleted: it reads both files then.
+    """
+
+    FILE = "extraction_key.json"
+
+    def __init__(self, folder: Path, map_cache: FileMapCache, prompts_dir: Path = PROMPTS_DIR):
+        self.map_cache = map_cache
+        self.prompts_dir = prompts_dir
+        self.key: dict[str, Any] | None = None  # the key of this run's reduce input
+        self.reused = False
+        self._saved_key: dict[str, Any] | None = None
+        self._saved_output: str | None = None
+        try:
+            sidecar = json.loads((folder / self.FILE).read_text(encoding="utf-8"))
+            text = (folder / "extraction.json").read_text(encoding="utf-8")
+            if sidecar["extraction_sha256"] == _sha256(text):
+                self._saved_key, self._saved_output = sidecar["key"], text
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # missing or damaged: the reduce runs
+
+    def _key(
+        self, selection: Any, results: Sequence[Any], blocks: Sequence[Any], env: Any
+    ) -> dict[str, Any]:
+        ref = env.prompts["extract_reduce"]
+        system = build_system_prompt(ref, {}, ExtractionOutput, "TAG", self.prompts_dir)
+        sent = json.dumps(
+            [[b.label, env.redactor.redact(b.text)] for b in blocks],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        return {
+            "map_keys": [self.map_cache.key_name(r.window, env) for r in results],
+            "documents_read": [d.document_id for d in selection.read],
+            "documents_skipped": list(selection.skipped),
+            "selection_warnings": list(selection.warnings),
+            "prompt": f"{ref.name}_{ref.version}",
+            "system_sha256": _sha256(system),
+            "model": env.model,
+            "schema_sha256": _sha256(schema_json(ExtractionOutput)),
+            "max_tokens": REDUCE_MAX_TOKENS,
+            "blocks_sha256": _sha256(sent),
+        }
+
+    def lookup(
+        self, selection: Any, results: Sequence[Any], blocks: Sequence[Any], env: Any
+    ) -> ExtractionOutput | None:
+        self.key = self._key(selection, results, blocks, env)
+        if self.map_cache.misses or self._saved_output is None or self.key != self._saved_key:
+            return None
+        try:
+            saved = ExtractionOutput.model_validate_json(self._saved_output)
+        except ValueError:
+            return None
+        self.reused = True
+        return reset_verified(saved)
+
+    def write(self, folder: Path) -> None:
+        """Record the key next to the `extraction.json` just saved (only after a reduce step)."""
+        sidecar = folder / self.FILE
+        if self.key is None:
+            sidecar.unlink(missing_ok=True)
+            return
+        text = (folder / "extraction.json").read_text(encoding="utf-8")
+        _write_json(sidecar, {"key": self.key, "extraction_sha256": _sha256(text)})
 
 
 def _money(text: str) -> Decimal:
@@ -408,7 +499,10 @@ def run_tender(
     map_cache = (
         FileMapCache(folder / "map", prompts_dir) if use_map_cache else None
     )  # --overwrite keeps map/
-    for name in KNOWN_OUTPUTS:  # only the files a run writes; anything else stays
+    reuse = (  # reads the saved extraction before the outputs are deleted
+        FileExtractionReuse(folder, map_cache, prompts_dir) if map_cache is not None else None
+    )
+    for name in (*KNOWN_OUTPUTS, FileExtractionReuse.FILE):  # only the files a run writes
         (folder / name).unlink(missing_ok=True)
     files, drafts = kb_counts(kb)
     line = kb_line(kb_dir, kb, search_mode)
@@ -433,6 +527,7 @@ def run_tender(
         "forced": False,  # SD9 (b): the run went on only because of --force-after-screening
         "forced_codes": [],
         "recommendation": None,
+        "extraction_reused": False,  # G6: the saved extraction.json was used, no reduce call
         "map_cache": {"hits": 0, "misses": 0, "dir": str(map_cache.dir) if map_cache else None},
         "files": [],
     }
@@ -461,6 +556,8 @@ def run_tender(
             out(cost_line)
         if map_cache is not None:
             out(f"map cache: {map_cache.hits} hits, {map_cache.misses} misses ({map_cache.dir})")
+        if map_cache is not None and "extraction" in report["stages_completed"]:
+            out(f"extraction reused: {str(report['extraction_reused']).lower()}")
         out(f"written: {folder}")
         return code
 
@@ -499,8 +596,11 @@ def run_tender(
 
         extraction = matching = None
         if tender.docs.readable:
-            extraction = extract(tender.docs, env(stage2_model), map_cache=map_cache)
+            extraction = extract(tender.docs, env(stage2_model), map_cache=map_cache, reuse=reuse)
             save("extraction.json", _dump(extraction))
+            if reuse is not None:
+                reuse.write(folder)
+                report["extraction_reused"] = reuse.reused
             done("extraction")
             backend = SnapshotToolBackend(tender, searcher, kb)
             matching = match_all(extraction, backend=backend, env=env(stage2_model))

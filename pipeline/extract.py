@@ -411,10 +411,30 @@ def finish(
     return map_models(done, only_copies)
 
 
-def extract(docs: DocsView, env: StepEnv, map_cache: MapCache | None = None) -> ExtractionOutput:
+class ExtractionReuse(Protocol):
+    """Optional lookup of a saved reduce output (scripts/run_tender.py, decision G6). Called once
+    per run, after the map step and before the reduce call, with everything the reduce input is
+    built from. It returns the saved output (without trusted `verified` flags) or None."""
+
+    def lookup(
+        self,
+        selection: Selection,
+        results: Sequence[MapResult],
+        blocks: Sequence[UntrustedText],
+        env: StepEnv,
+    ) -> ExtractionOutput | None: ...
+
+
+def extract(
+    docs: DocsView,
+    env: StepEnv,
+    map_cache: MapCache | None = None,
+    reuse: ExtractionReuse | None = None,
+) -> ExtractionOutput:
     """Map every window, then reduce. Errors from the reduce call propagate.
 
-    `map_cache` is for scripts/run_tender.py; the default None changes nothing."""
+    `map_cache` and `reuse` are for scripts/run_tender.py; the default None changes nothing.
+    A reused output goes through `finish` like a fresh one, so citations are checked again."""
     selection = select_documents(docs, max_chars=EXTRACT_MAX_KEY_CHARS)
     tags = document_tags(docs)
     if not selection.read:
@@ -425,16 +445,19 @@ def extract(docs: DocsView, env: StepEnv, map_cache: MapCache | None = None) -> 
     if not _kept(results):
         map_warnings = [r.warning for r in results if r.warning]
         return empty_output(selection, [*selection.warnings, *map_warnings, WARN_NO_FINDINGS])
-    output = env.gateway.call(
-        task="extraction_reduce",
-        prompt=env.prompts["extract_reduce"],
-        data=reduce_blocks(selection, tags, results),
-        schema=ExtractionOutput,
-        model=env.model,
-        redactor=env.redactor,
-        context=env.context,
-        max_tokens=REDUCE_MAX_TOKENS,
-    )
+    blocks = reduce_blocks(selection, tags, results)
+    output = reuse.lookup(selection, results, blocks, env) if reuse is not None else None
+    if output is None:
+        output = env.gateway.call(
+            task="extraction_reduce",
+            prompt=env.prompts["extract_reduce"],
+            data=blocks,
+            schema=ExtractionOutput,
+            model=env.model,
+            redactor=env.redactor,
+            context=env.context,
+            max_tokens=REDUCE_MAX_TOKENS,
+        )
     return finish(
         output,
         selection=selection,

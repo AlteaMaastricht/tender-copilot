@@ -166,7 +166,7 @@ def test_full_run_writes_memo_run_json_and_cost_by_stage(tmp_path):
     assert sum(float(v["usd"]) for v in stages.values()) == pytest.approx(float(report["cost_usd"]))
     assert {p.name for p in folder.iterdir()} == {
         "run.json", "screening.json", "extraction.json", "matching.json", "memo.json", "memo.md",
-        "map",
+        "map", "extraction_key.json",
     }  # fmt: skip
     md = (folder / "memo.md").read_text(encoding="utf-8")
     first = md.splitlines()[0]

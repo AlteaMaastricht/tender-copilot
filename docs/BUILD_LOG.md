@@ -223,3 +223,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Arthur G1/G2: streaming above 4,000 max_tokens (Anthropic `messages.stream`, Mistral `chat.stream`), 60 s idle timeout when streaming, 120 s otherwise; timeouts never retried; every failed send booked at worst case (input estimate + max_tokens at the price row); extraction_reduce max_tokens 8,000.
 - Reviewer escalated the llm_calls shape change and a cap gap inside one call. Decider G1a (pending Arthur review): `failed_sends` and `failed_send_estimate_usd` in llm_calls, ARCHITECTURE llm_calls table updated; the gateway checks an optional `budget` before every retry and raises `BudgetExceeded`; run_tender turns it into `CostCapReached`.
 - Open for Arthur: G1a (a) book 429/5xx failed sends at zero?; (b) evals/run.py not wired to the budget check; ARCHITECTURE line 84 still names the daily cap as `cost_usd` alone; streaming untested against the live API; `budget` is also a settable Gateway attribute.
+
+### Entry 3 step F: SD9 answers (26 Nov 2026), PASS after 1 fix round
+- Files: `pipeline/filter.py`, `pipeline/memo_render.py`, `scripts/run_tender.py`, `docs/ARCHITECTURE.md` (2.3 reasons sentence only), `tests/test_filter.py`, `tests/test_memo_render.py`, `tests/test_run_tender.py`.
+- Tests: 1880 passed, 1 skipped; lint clean. No model calls, no network, no dependencies.
+- SD9 (a): `VALUE_INCONSISTENT_RATIO = 0.01`; a basis lot below 1% of an EUR procedure value gives value `unknown`/`value_inconsistent` (overrides pass and fail; exactly 1% is not inconsistent; no fallback). 410334 now gives unknown instead of fail.
+- SD9 (b): run.json records `forced`, `forced_codes` and `forced_filter_failures`; the memo limitations get `forced_after_filter` / `forced_after_screening` in one place after the memo is built; renderer sentences added (English, like the other limitation texts).
+- Fix round: the ARCHITECTURE reasons sentence had put `value_inconsistent` inside the deadline group.
+- Open (low): the forced-filter tests monkeypatch the filter (no fixture tender fails it).

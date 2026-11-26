@@ -40,6 +40,10 @@ LIMITATION_TEXT: dict[str, str] = {
     "kb_cut": "Some company knowledge base passages were left out for size.",
     "filter_unknown": "The {suffix} rule could not be checked: {suffix}.",
     "extraction_warning": "Extraction warning on a key document: {suffix}.",
+    "forced_after_filter": "This run went on although the hard filter failed (forced run); "
+    "the tender would normally have been dropped.",
+    "forced_after_screening": "This run went on although screening said reject (forced run); "
+    "the tender would normally have stopped at screening.",
 }
 
 SOURCE_WORD = {"slide": "slide", "sheet": "sheet", "section": "section"}

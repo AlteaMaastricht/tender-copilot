@@ -389,3 +389,45 @@ def test_to_json_matches_the_architecture_example(base: TedNotice) -> None:
         "raw": "2099-12-31",
     }
     assert set(data) == {"country", "cpv", "deadline", "value", "notice_type"}
+
+
+# --- value_inconsistent (SD9 a) -----------------------------------------------
+
+
+def test_a_lot_far_below_the_procedure_value_is_unknown_not_a_fail(base: TedNotice) -> None:
+    """410334's shape: lot 1,000 and procedure 1,000,000 used to fail below_50k."""
+    result = run(with_lots(base, lot("LOT-1", "1000"), procedure="1000000"))
+    rule = result.rules["value"]
+    assert (rule.outcome, rule.reason) == ("unknown", "value_inconsistent")
+    assert rule.raw == "LOT-1=1000; procedure=1000000"
+    assert "unknown:value" in result.flags
+    assert result.passed  # unknown is not a drop
+
+
+def test_value_inconsistent_overrides_a_pass(base: TedNotice) -> None:
+    result = run(with_lots(base, lot("LOT-1", "100000"), lot("LOT-2", "900"), procedure="1000000"))
+    assert result.rules["value"].reason == "value_inconsistent"
+    assert "LOT-2=900" in (result.rules["value"].raw or "")
+
+
+def test_a_lot_of_exactly_one_percent_is_not_inconsistent(base: TedNotice) -> None:
+    rule = run(with_lots(base, lot("LOT-1", "10000"), procedure="1000000")).rules["value"]
+    assert (rule.outcome, rule.reason) == ("fail", "below_50k")
+    just_below = run(with_lots(base, lot("LOT-1", "9999.99"), procedure="1000000"))
+    assert just_below.rules["value"].reason == "value_inconsistent"
+
+
+def test_no_procedure_value_keeps_the_old_behaviour(base: TedNotice) -> None:
+    rule = run(with_lots(base, lot("LOT-1", "1000"))).rules["value"]
+    assert (rule.outcome, rule.reason) == ("fail", "below_50k")
+
+
+def test_a_non_eur_procedure_value_gives_no_inconsistency_check(base: TedNotice) -> None:
+    notice = replace(with_lots(base, lot("LOT-1", "1000"), procedure="1000000"), currency="SEK")
+    rule = run(notice).rules["value"]
+    assert (rule.outcome, rule.reason) == ("fail", "below_50k")
+
+
+def test_the_procedure_value_alone_is_never_inconsistent(base: TedNotice) -> None:
+    rule = run(with_lots(base, procedure="60000")).rules["value"]
+    assert (rule.outcome, rule.reason) == ("pass", "in_range")

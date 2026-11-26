@@ -27,6 +27,7 @@ NON_CONTRACT_PREFIXES = ("can-", "pin-")  # award notices, prior information not
 NON_CONTRACT_TYPES = frozenset({"veat", "pmc", "cn-desg"})
 MIN_VALUE = Decimal("50000")
 MAX_VALUE = Decimal("2000000")  # above: kept with the flag consortium_only (Q11)
+VALUE_INCONSISTENT_RATIO = Decimal("0.01")  # SD9 (a): a lot under 1% of the procedure value
 MIN_WORKING_DAYS = 10
 
 
@@ -120,7 +121,11 @@ def _eur(value: Decimal | None, currency: str | None) -> Decimal | None:
 
 def _value(notice: TedNotice, flags: list[str]) -> RuleResult:
     """Per lot (Q8 applied to the filter): lot values first, the procedure value only when
-    no lot has one. Pass if any value is in range; above 2M only: pass + consortium_only."""
+    no lot has one. Pass if any value is in range; above 2M only: pass + consortium_only.
+
+    SD9 (a): when the procedure has an EUR value and a lot used as the basis is below
+    `VALUE_INCONSISTENT_RATIO` of it (exactly that share is not below), the rule is unknown with
+    reason `value_inconsistent`, whatever the lots would otherwise give. No fallback."""
     lots = [(lot.lot_id or f"lot-{i}", _eur(lot.estimated_value, lot.currency))
             for i, lot in enumerate(notice.lots, start=1)]  # fmt: skip
     basis = [(lot_id, value) for lot_id, value in lots if value is not None]
@@ -132,6 +137,13 @@ def _value(notice: TedNotice, flags: list[str]) -> RuleResult:
         basis, some_missing = [("procedure", procedure)], False
 
     raw = "; ".join(f"{name}={value}" for name, value in basis)
+    procedure_value = _eur(notice.estimated_value, notice.currency)
+    if (
+        procedure_value is not None
+        and basis[0][0] != "procedure"
+        and any(v < procedure_value * VALUE_INCONSISTENT_RATIO for _, v in basis)
+    ):
+        return RuleResult("unknown", "value_inconsistent", f"{raw}; procedure={procedure_value}")
     in_range = [name for name, v in basis if MIN_VALUE <= v <= MAX_VALUE]
     above = [name for name, v in basis if v > MAX_VALUE]
     below = [name for name, v in basis if v < MIN_VALUE]

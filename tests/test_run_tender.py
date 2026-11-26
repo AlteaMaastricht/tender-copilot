@@ -535,3 +535,90 @@ def test_dearest_includes_the_failed_send_estimate():
     gateway = rt.CappedGateway(gateway_factory(ROOT / "prompts", TenderProvider())(log), log, cap)
     with pytest.raises(rt.CostCapReached):
         gateway._check(kwargs)  # bound becomes the dearest earlier call: 1.00
+
+
+# --- forced runs (SD9 b) ------------------------------------------------------
+
+
+def fail_the_filter(monkeypatch) -> None:
+    """Make the hard filter fail on the value rule, whatever the fixture tender is."""
+    from dataclasses import replace
+
+    from pipeline.filter import RuleResult
+
+    real = rt.apply_hard_filter
+
+    def failing(*args, **kwargs):
+        result = real(*args, **kwargs)
+        rules = {**result.rules, "value": RuleResult("fail", "below_50k", "LOT-1=1000")}
+        return replace(result, passed=False, rules=rules)
+
+    monkeypatch.setattr(rt, "apply_hard_filter", failing)
+
+
+def test_a_non_forced_run_records_forced_false_and_no_codes(tmp_path):
+    code, _, folder = go(tmp_path, TenderProvider())
+    report = run_json(folder)
+    assert code == 0 and report["forced"] is False and report["forced_codes"] == []
+    memo = json.loads((folder / "memo.json").read_text(encoding="utf-8"))
+    assert not [c for c in memo["limitations"] if c.startswith("forced_")]
+
+
+def test_forcing_on_a_run_that_needed_no_force_marks_nothing(tmp_path):
+    code, _, folder = go(tmp_path, TenderProvider(), "--force-after-screening")
+    report = run_json(folder)
+    assert code == 0 and report["forced"] is False and report["forced_codes"] == []
+
+
+def test_forced_past_a_screening_reject_marks_only_forced_after_screening(tmp_path):
+    code, _, folder = go(tmp_path, TenderProvider(decision="reject"), "--force-after-screening")
+    report = run_json(folder)
+    assert code == 0 and report["forced"] is True
+    assert report["forced_codes"] == ["forced_after_screening"]
+    assert "forced_filter_failures" not in report
+    memo = json.loads((folder / "memo.json").read_text(encoding="utf-8"))
+    assert "forced_after_screening" in memo["limitations"]
+    assert "forced_after_filter" not in memo["limitations"]
+    assert "went on although screening said reject" in (folder / "memo.md").read_text("utf-8")
+
+
+def test_forced_past_the_filter_records_the_failed_rules(tmp_path, monkeypatch):
+    fail_the_filter(monkeypatch)
+    code, _, folder = go(tmp_path, TenderProvider(), "--force-after-screening")
+    report = run_json(folder)
+    assert code == 0 and report["forced"] is True
+    assert report["forced_codes"] == ["forced_after_filter"]
+    assert report["forced_filter_failures"] == [
+        {"rule": "value", "reason": "below_50k", "raw": "LOT-1=1000"}
+    ]
+    memo = json.loads((folder / "memo.json").read_text(encoding="utf-8"))
+    assert memo["limitations"].count("forced_after_filter") == 1
+    assert "hard filter failed" in (folder / "memo.md").read_text("utf-8")
+
+
+def test_both_codes_when_the_filter_failed_and_screening_rejected(tmp_path, monkeypatch):
+    fail_the_filter(monkeypatch)
+    code, _, folder = go(tmp_path, TenderProvider(decision="reject"), "--force-after-screening")
+    report = run_json(folder)
+    assert code == 0
+    assert report["forced_codes"] == ["forced_after_filter", "forced_after_screening"]
+    memo = json.loads((folder / "memo.json").read_text(encoding="utf-8"))
+    assert {"forced_after_filter", "forced_after_screening"} <= set(memo["limitations"])
+
+
+def test_a_forced_run_that_fails_before_the_memo_still_records_the_force(tmp_path, monkeypatch):
+    fail_the_filter(monkeypatch)
+    provider = TenderProvider(tokens=1_200_000)
+    code, _, folder = go(tmp_path, provider, "--force-after-screening", cap="1")
+    report = run_json(folder)
+    assert code == 3 and not (folder / "memo.json").exists()
+    assert report["forced"] is True and report["forced_codes"] == ["forced_after_filter"]
+    assert report["forced_filter_failures"][0]["rule"] == "value"
+
+
+def test_a_filtered_out_run_without_force_is_not_forced(tmp_path, monkeypatch):
+    fail_the_filter(monkeypatch)
+    code, _, folder = go(tmp_path, TenderProvider())
+    report = run_json(folder)
+    assert report["stop_reason"] == "filtered_out"
+    assert report["forced"] is False and report["forced_codes"] == []

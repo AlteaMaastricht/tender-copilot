@@ -268,3 +268,10 @@ def test_suffix_codes_keep_the_suffix(code, text):
 
 def test_unknown_code_is_shown_not_dropped():
     assert "weird" in limitation_sentence("weird")
+
+
+def test_forced_run_codes_have_sentences():
+    from pipeline.memo_render import limitation_sentence
+
+    for code in ("forced_after_filter", "forced_after_screening"):
+        assert "Unknown limitation" not in limitation_sentence(code)

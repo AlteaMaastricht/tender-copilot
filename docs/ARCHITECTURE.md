@@ -98,7 +98,7 @@ Applied to eForms fields and the TenderNed publication detail; each rule records
 | Main nature: `supplies` or `works` gives the flag `nature_supplies`, not a fail (software packages are often classed as supplies) | BT-23 | section 5 (hardware supply) |
 | Security clearance not required: **deferred** until the parser reads BT-578 | BT-578 | section 5 |
 
-The outcome is recorded in `filter_result`, for example `{"deadline": {"outcome": "unknown", "reason": "placeholder_date", "raw": "2099-12-31"}}`. Reasons: `placeholder_date`, `missing`, `no_tenderned_match` (in these three cases `deadline_at` is null), and `closed`, `too_short` and `below_50k` for definite fails.
+The outcome is recorded in `filter_result`, for example `{"deadline": {"outcome": "unknown", "reason": "placeholder_date", "raw": "2099-12-31"}}`. Reasons: `placeholder_date`, `missing`, `no_tenderned_match` (in these three cases `deadline_at` is null), `value_inconsistent` (value unknown: a lot below 1% of the procedure value), and `closed`, `too_short` and `below_50k` for definite fails.
 
 ### 2.4 Screening (Stage 1)
 

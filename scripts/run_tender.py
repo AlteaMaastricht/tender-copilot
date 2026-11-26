@@ -426,6 +426,8 @@ def run_tender(
         "stages_completed": [],
         "stop_reason": None,
         "screening_decision": None,
+        "forced": False,  # SD9 (b): the run went on only because of --force-after-screening
+        "forced_codes": [],
         "recommendation": None,
         "files": [],
     }
@@ -461,6 +463,10 @@ def run_tender(
         out(f"written: {folder}")
         return code
 
+    def force_past(code: str) -> None:
+        report["forced_codes"].append(code)
+        report["forced"] = True
+
     def done(stage: str) -> None:
         report["stages_completed"].append(stage)
 
@@ -472,14 +478,23 @@ def run_tender(
             now=start_of_day(as_of_date(tender.notice)),
         )
         done("filter")
-        if not filtered.passed and not force:
-            return finish(EXIT_OK, "filtered_out")
+        if not filtered.passed:
+            if not force:
+                return finish(EXIT_OK, "filtered_out")
+            force_past("forced_after_filter")
+            report["forced_filter_failures"] = [
+                {"rule": name, "reason": rule.reason, "raw": rule.raw}
+                for name, rule in filtered.rules.items()
+                if rule.outcome == "fail"
+            ]
         screening = screen(tender.notice, filtered, env(stage1_model))
         report["screening_decision"] = screening.decision
         save("screening.json", _dump(screening))
         done("screening")
-        if screening.decision == "reject" and not force:
-            return finish(EXIT_OK, "screening_reject")
+        if screening.decision == "reject":
+            if not force:
+                return finish(EXIT_OK, "screening_reject")
+            force_past("forced_after_screening")
 
         extraction = matching = None
         if tender.docs.readable:
@@ -503,6 +518,15 @@ def run_tender(
         )
         if gateway.tripped:
             return finish(EXIT_COST_CAP, "cost_cap")
+        if report["forced_codes"]:  # the one place forced runs are marked on the memo (SD9 b)
+            memo = memo.model_copy(
+                update={
+                    "limitations": [
+                        *memo.limitations,
+                        *(c for c in report["forced_codes"] if c not in memo.limitations),
+                    ]
+                }
+            )
         kinds = {d.document_id: d.page_kind for d in tender.docs.documents if d.page_kind}
         save("memo.json", _dump(memo))
         (folder / "memo.md").write_text(

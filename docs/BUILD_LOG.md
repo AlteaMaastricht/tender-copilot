@@ -322,7 +322,7 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 1995 passed, 1 skipped; lint clean. Fakes only; no network, no dependencies, no live model calls.
 - Extraction schemas and prompts unchanged (SHA test); the saved 427081 extraction is a key hit offline. 427081: 9 evidence, 61 commitment, 20 formal knock-outs.
 - 427081 estimate: before USD 1.76 expected / 3.93 upper (10 assumed knock-outs); old design with the real 70 matchable USD 4.88 / 12.57; after USD 0.30 / 0.85 (2 batches, extraction reused).
-- Batch constants (4 expected steps, 11,000 input and 800 output tokens per step) are first figures from the L6 log; replace after a measured batch run.
+- Batch constants (4 expected steps, 11,000 input and 800 output tokens per step) were first figures from the L6 log; replaced in M3 from the L7 run.
 - Open (low): the stop-before-matching check runs only after a fresh extraction; on a B8 double "met without evidence" the whole batch gets no_evidence_found.
 - Open (Arthur, M1 question b): memo_v1 and memo_reason_v1 still describe every action_required row as a formal step, so commitments read as paperwork in the memo; changing that needs a new memo prompt version.
 
@@ -340,3 +340,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Recorded prompt version: memo_v2+memo_reason_v2. One met evidence knock-out plus 60 commitments gives bid / fit_bid.
 - Fix round 1: test that the reason call sends basis (shown to fail without it), unused constant removed, MEMO_TEMPLATE 4b entry.
 - Open: a tender with only commitments or formal knock-outs (no evidence ones) still gives needs_review / no_knockouts_found (ARCHITECTURE rule 2, from M1). v2 prompts not yet run against a model.
+
+### Entry 5 step M3: cost constants from the 427081 run (27 Nov 2026), PASS after 1 fix round
+- Files: `evals/budget.py`, `tests/test_evals_budget.py`, `docs/EVALS.md`.
+- Tests: 1997 passed, 1 skipped; lint clean. No model calls; L7 rows read from data/llm_calls.jsonl.
+- From L7 (ebdd9e4d): MATCH_BATCH_EXPECTED_STEPS 2, MATCH_STEP_INPUT_TOKENS 9,400, MATCH_STEP_OUTPUT_TOKENS 1,130; MEMO_INPUT_TOKENS 51,300, MEMO_OUTPUT_TOKENS 13,300 (both memo calls). Upper bounds unchanged.
+- 427081 estimate (extraction reused): before USD 0.30 expected / 0.85 upper; after USD 0.36 / 1.25 (L7 actual USD 0.356).
+- Fix round 1: EVALS.md extraction output figures (6,700 and 8,000, run 97405323) and the closing sentence.
+- Open: memo constants are from memo_v1 prompts; refresh after the first memo_v2 run. Judge and chat constants are still first guesses.

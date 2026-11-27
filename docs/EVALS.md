@@ -325,16 +325,16 @@ Per-case rows go to `evals/results/<date>_<commit>_cases/<run_id>.jsonl`. They h
 | Stage | Calls counted | Tokens assumed |
 |---|---|---|
 | screening | 1 per tender that passes the hard filter | prompt file, company sections, schema, notice titles plus 2,000 characters, at 3 characters per token; output 300 |
-| extraction_map | `ceil(key-document characters / 12,000)` per tender, until `rag/chunk.py` gives real sections | prompt plus 12,000 characters; output 1,500 |
-| extraction_reduce | 1 per tender with readable key documents | the map outputs; output 3,000 |
-| matching | per non-formal knock-out (label count, else 10): 3 steps expected | 20,000 prompt tokens per requirement; 400 out per step |
-| memo | 2 per tender | 15,000 in, 3,000 out per tender |
+| extraction_map | `ceil(key-document characters / 12,000)` per tender, until `rag/chunk.py` gives real sections | prompt plus 12,000 characters; output 6,700 (measured, run 97405323) |
+| extraction_reduce | 1 per tender with readable key documents | the map outputs; output 8,000 (measured lower bound, run 97405323) |
+| matching | per batch of 5 evidence knock-outs (label count, else 10): 2 steps expected | 9,400 prompt tokens and 1,130 out per step (measured, run ebdd9e4d) |
+| memo | 2 per tender | 51,300 in, 13,300 out per tender (measured with memo_v1 prompts, run ebdd9e4d) |
 | judge | 1 per memo, only with a rubric and a judge model | 8,000 in, 500 out |
 | chat | per edge-case question: 3 steps expected | 20,000 prompt tokens per question; 500 out per step |
 
 `upper_bound_usd` assumes that every single call needs its one validation retry and that every agent loop runs to its limits (`MATCH_MAX_STEPS` and `MATCH_TOKEN_BUDGET`, `CHAT_MAX_STEPS` and `CHAT_TOKEN_BUDGET`). A loop can pass its token budget by one step, so this is a planning figure, not a guarantee; the cap is the guarantee. Every edge-case tender that passes the hard filter is counted as screened and analysed in full.
 
-The constants are first guesses, kept in `evals/budget.py`, to be set from the first real run's `input_tokens`.
+The extraction output figures are measured on run 97405323 and the matching and memo figures on run ebdd9e4d (both 427081); the rest are first guesses. All are kept in `evals/budget.py`, with their derivation.
 
 ## 7. Decided and still open
 

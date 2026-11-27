@@ -5,8 +5,9 @@ billed, failed calls included, so the runner can stop before the next case once 
 reached.
 
 `estimate_run` counts the calls a run would make and prices them from `llm/prices.py`
-without building a gateway, so no model can be called. Its token figures are first guesses,
-listed in the output, to be replaced by measured values after the first real run.
+without building a gateway, so no model can be called. Its token figures are listed in the
+output. Extraction, matching and memo figures are measured on real runs (see the comments below);
+the others are still first guesses.
 """
 
 from __future__ import annotations
@@ -214,22 +215,24 @@ MAP_OUTPUT_TOKENS = 6_700
 REDUCE_OUTPUT_TOKENS = 8_000
 DEFAULT_KNOCKOUTS = 10  # per tender without knock-out labels
 # Matching runs one loop per batch of up to MATCH_BATCH_SIZE evidence knock-outs (decision M1).
-# Derived from the logged matching calls of run 83d42e2c-0443-40ca-bcfd-409877abd8ce (L6, 427081,
-# one loop per requirement, local data/llm_calls.jsonl; no model call made for this figure):
-# 40 loops and 102 calls; steps per loop 1 (x1), 2 (x17), 3 (x21), 4 (x1), mean 2.55;
-# input tokens per call: step 0 mean 6,774, step 1 mean 10,664, step 2 mean 11,928 (mean of the
-# 62 calls after step 0: 11,101); output tokens per call mean 330, final answer for one
-# requirement 360-580. A batch has the same tool rounds but they run in parallel, so its
-# expected steps are the longest single loop seen (4: three tool rounds and the answer). Input
-# per step is the post-step-0 mean, rounded (11,000). Output per step: three tool steps of about
-# 350 plus a final answer of five matches of about 430, over 4 steps, rounded up (800).
-# These are first figures for a batch: replace them with the first measured batch run.
-MATCH_BATCH_EXPECTED_STEPS = 4
-MATCH_STEP_INPUT_TOKENS = 11_000
-MATCH_STEP_OUTPUT_TOKENS = 800
+# Measured on run ebdd9e4d-fb55-4fc5-957c-18bb09a276a5 (L7, 427081, 27 Nov 2026, Sonnet), read
+# from the local data/llm_calls.jsonl; no model call was made for these figures.
+# Matching: 2 loops, 4 calls (2 steps per loop: one tool round, then the answer), so 2 expected
+# steps per batch. Input tokens per call: step 0 7,933 and 7,815, step 1 11,189 and 10,566; mean
+# 9,376, rounded to 9,400. Output tokens per call: 252, 2,085, 189 and 1,992; mean 1,130 (step 0
+# about 220, final answer about 2,040). Both are means over the 4 calls, as the estimate prices
+# every step alike. The upper bounds (MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET) are unchanged: they are
+# above the measured values.
+# Memo: 2 calls, memo v1 (38,152 in, 12,595 out) and memo_reason v1 (13,135 in, 704 out); totals
+# 51,287 in and 13,299 out, rounded to 51,300 and 13,300; cost USD 0.2356 (0.202254 + 0.033310).
+# These were memo_v1 prompts. The memo_v2 prompts (step M2) are somewhat longer; no adjustment is
+# made here, to be replaced by the first measured memo_v2 run.
+MATCH_BATCH_EXPECTED_STEPS = 2
+MATCH_STEP_INPUT_TOKENS = 9_400
+MATCH_STEP_OUTPUT_TOKENS = 1_130
 MEMO_CALLS = 2
-MEMO_INPUT_TOKENS = 15_000  # per tender, over both calls
-MEMO_OUTPUT_TOKENS = 3_000
+MEMO_INPUT_TOKENS = 51_300  # per tender, over both calls
+MEMO_OUTPUT_TOKENS = 13_300
 JUDGE_INPUT_TOKENS = 8_000
 JUDGE_OUTPUT_TOKENS = 500
 CHAT_EXPECTED_STEPS = 3

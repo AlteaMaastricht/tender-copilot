@@ -882,7 +882,7 @@ When the agent loop stops without an answer, `pipeline/match.py` builds the matc
 | Token budget | `token_budget` |
 | Three tool errors | `loop_failed` |
 | Model call failed (refusal, truncated output, invalid answer twice, provider error) | `loop_failed` |
-| `met` without evidence, twice | `no_evidence_found` |
+| `met` without evidence, twice (that item only, see below) | `no_evidence_found` |
 
 `award_notes` is empty in v1. Award positions are written in the memo draft (5.4).
 
@@ -890,7 +890,7 @@ When the agent loop stops without an answer, `pipeline/match.py` builds the matc
 
 `knockout_basis(c)` in `pipeline/schemas.py`: kind `formal` gives `formal`; kind `exclusion` or `suitability` gives `evidence`; kind `minimum_requirement` gives `evidence` if `c.proof` is not blank or `c.category` is in `EVIDENCE_CATEGORIES`, otherwise `commitment`.
 
-The matching loop answers a batch (`prompts/match_v2.md`, schema `RequirementMatchBatch`, up to 5 requirements, in extraction order). Code owns the pairing: an answer for an ID not in the batch is dropped, the first answer for a duplicate ID is kept, and a requirement without an answer becomes `unclear` with `unclear_reason` `loop_failed` ("the batch answer left it out"). A loop that stops without an answer gives every requirement of the batch the match of the table above; `met` without evidence twice gives `no_evidence_found` for the whole batch. `match_v1.md` stays on disk, unused.
+The matching loop answers a batch (`prompts/match_v2.md`, schema `RequirementMatchBatch`, up to 5 requirements, in extraction order). Code owns the pairing: an answer for an ID not in the batch is dropped, the first answer for a duplicate ID is kept, and a requirement without an answer becomes `unclear` with `unclear_reason` `loop_failed` ("the batch answer left it out"). A loop that stops without an answer gives every requirement of the batch the match of the table above; When the final answer fails validation twice, `pipeline/match.py` reads it item by item: an item that is `met` without evidence gets `unclear` / `no_evidence_found`, an item invalid for another reason gets `loop_failed`, and valid items keep their answers (a missing ID is still `loop_failed`). If no item is `met` without evidence, or the answer cannot be read, the whole batch gets `loop_failed`. The retry is unchanged: one correction message. `SchemaValidationError.text` and `LoopResult.rejected_text` carry the last reply for this. `match_v1.md` stays on disk, unused.
 
 ### 5.4 Memo
 

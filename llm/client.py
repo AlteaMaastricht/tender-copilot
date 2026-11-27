@@ -128,9 +128,10 @@ class OutputTruncated(GatewayError):
 class SchemaValidationError(GatewayError):
     """The answer failed schema validation on the first try and on the one retry."""
 
-    def __init__(self, errors: list[str]) -> None:
+    def __init__(self, errors: list[str], text: str = "") -> None:
         super().__init__(f"model output failed validation {len(errors)} times")
         self.errors = errors
+        self.text = text  # the last reply, unvalidated: a caller may salvage the valid parts
 
 
 @dataclass(frozen=True, slots=True)
@@ -440,7 +441,7 @@ class Gateway:
                     errors.append(_validation_errors(exc))
                     if tally.validation_retries >= VALIDATION_RETRIES:
                         status = "validation_failed"
-                        raise SchemaValidationError(errors) from None
+                        raise SchemaValidationError(errors, response.text) from None
                     tally.validation_retries += 1
                     retry_text = self._gateway_prompt("gateway_retry", {"errors": errors[-1]})
                     messages += [assistant, Message("user", text=retry_text)]

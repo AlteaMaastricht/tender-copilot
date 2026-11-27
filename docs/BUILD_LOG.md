@@ -348,3 +348,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - 427081 estimate (extraction reused): before USD 0.30 expected / 0.85 upper; after USD 0.36 / 1.25 (L7 actual USD 0.356).
 - Fix round 1: EVALS.md extraction output figures (6,700 and 8,000, run 97405323) and the closing sentence.
 - Open: memo constants are from memo_v1 prompts; refresh after the first memo_v2 run. Judge and chat constants are still first guesses.
+
+### Entry 5 step M4: batch reason fix (27 Nov 2026), PASS after 1 fix round
+- Files: `pipeline/match.py` (`_salvage`), `llm/client.py` (SchemaValidationError carries the last reply text, in memory only, not logged), `agent/loop.py` (passes `rejected_text`), `tests/test_match.py`, `docs/ARCHITECTURE.md` 5.3.
+- Tests: 2002 passed, 1 skipped; lint clean. Fakes only.
+- On a second rejected batch answer: items "met" without evidence get no_evidence_found; valid items keep their answers; missing IDs and items invalid for another reason get loop_failed; an unreadable reply, or one with no met-without-evidence item, gives loop_failed for the whole batch. A bad repeat of an ID never replaces a valid first answer. Single-item path unchanged.
+- Fix round 1: tests for the other-reason loop_failed branch and the duplicate case; whole-batch no_evidence override removed.

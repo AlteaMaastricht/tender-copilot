@@ -17,11 +17,14 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 
+from pydantic import ValidationError
+
 from agent.loop import MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET, LoopResult, run_loop
 from agent.tools import MATCHING_TOOLS, ToolBackend
 from llm.client import CallContext, Gateway
 from llm.prompts import PromptRef, UntrustedText
 from llm.redact import Redactor
+from llm.verified import reset_verified
 from pipeline.env import StepEnv
 from pipeline.prompt_specs import MATCH
 from pipeline.schemas import (
@@ -38,6 +41,7 @@ MATCH_PROMPT = MATCH.ref
 MATCH_BATCH_SIZE = 5
 # The message of the RequirementMatch validator for `met` without evidence (decision B8).
 _NO_EVIDENCE = "needs at least one company_evidence"
+_TWICE = "the model answered 'met' without evidence, twice"
 _LEFT_OUT = "the batch answer left it out"
 
 _CAUSES: dict[str, tuple[UnclearReason, str]] = {
@@ -100,17 +104,67 @@ def match_batch(
         max_steps=MATCH_MAX_STEPS,
         token_budget=MATCH_TOKEN_BUDGET,
     )
-    if result.stop != "final" or result.output is None:
-        return [unclear_match(criterion, result) for criterion in criteria]
     answers: dict[str, RequirementMatch] = {}
-    for answer in result.output.matches:
-        answers.setdefault(answer.requirement_id, answer)  # first answer wins; unknown IDs unused
+    bad: dict[str, str] = {}  # requirement ID -> cause, for items of a rejected final answer
+    if result.stop == "final" and result.output is not None:
+        for answer in result.output.matches:
+            answers.setdefault(answer.requirement_id, answer)  # first wins; unknown IDs unused
+    elif (salvaged := _salvage(result)) is not None:
+        answers, bad = salvaged
+    else:
+        return [unclear_match(criterion, result) for criterion in criteria]
     return [
         answers[criterion.requirement_id]
         if criterion.requirement_id in answers
-        else _unclear(criterion, "loop_failed", _LEFT_OUT)
+        else _unclear(
+            criterion,
+            *bad.get(criterion.requirement_id, ("loop_failed", _LEFT_OUT)),
+        )
         for criterion in criteria
     ]
+
+
+def _salvage(result: LoopResult) -> tuple[dict[str, RequirementMatch], dict[str, tuple]] | None:
+    """Item by item reading of a final answer that failed validation twice (decision B8).
+
+    Only when at least one item is `met` without evidence: that item gets `no_evidence_found`,
+    an item that is invalid for another reason gets `loop_failed`, and valid items keep their
+    answers. Returns None when the answer cannot be read, or has no such item; the whole batch
+    then follows `unclear_match`.
+    """
+    if result.stop != "model_error" or not result.rejected_text:
+        return None
+    text = result.rejected_text
+    start, end = text.find("{"), text.rfind("}")
+    try:
+        items = json.loads(text[start : end + 1]).get("matches")
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(items, list):
+        return None
+    answers: dict[str, RequirementMatch] = {}
+    bad: dict[str, tuple] = {}
+    no_evidence = False
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("requirement_id"), str):
+            continue
+        requirement_id = item["requirement_id"]
+        seen = requirement_id in answers or requirement_id in bad  # the first answer wins
+        try:
+            valid = reset_verified(RequirementMatch.model_validate(item))
+        except ValidationError as exc:
+            missing = any(_NO_EVIDENCE in error["msg"] for error in exc.errors())
+            no_evidence = no_evidence or missing  # a repeat still shows why it was rejected
+            if not seen:
+                bad[requirement_id] = (
+                    ("no_evidence_found", _TWICE)
+                    if missing
+                    else ("loop_failed", "the answer for it was invalid")
+                )
+        else:
+            if not seen:
+                answers[requirement_id] = valid
+    return (answers, bad) if no_evidence else None
 
 
 def match_requirement(
@@ -151,8 +205,6 @@ def _unclear(criterion: KnockoutCriterion, reason: UnclearReason, cause: str) ->
 def unclear_match(criterion: KnockoutCriterion, result: LoopResult) -> RequirementMatch:
     """The match for a loop that ended without an answer. Never a guess."""
     reason, cause = _CAUSES[result.stop]
-    if result.stop == "model_error" and _NO_EVIDENCE in result.detail:
-        reason, cause = "no_evidence_found", "the model answered 'met' without evidence, twice"
     return _unclear(criterion, reason, cause)
 
 

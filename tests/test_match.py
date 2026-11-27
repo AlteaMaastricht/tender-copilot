@@ -24,7 +24,7 @@ from tests.test_schemas import citation, extraction, knockout, match
 SEARCH = ToolCall("c1", "search_tender_docs", {"tender_id": 42, "query": "ISO 27001"})
 BAD = ToolCall("bad", "get_tender", {})
 BIG = Usage(input_tokens=80_000, output_tokens=100)
-NO_EVIDENCE = reply({"matches": [match(status="met", company_evidence=[])]})
+NO_EVIDENCE = reply({"matches": [match(requirement_id="KO-07", status="met", company_evidence=[])]})
 CRITERION = KnockoutCriterion(
     **knockout(requirement_id="KO-07", citation=citation(page=14, verified=True))
 )
@@ -121,7 +121,6 @@ STOPPED = {
     "truncated": ([reply("{", stop="max_tokens")], "loop_failed", "model call failed"),
     "provider_error": ([http_error(400)], "loop_failed", "model call failed"),
     "invalid_twice": ([reply("x"), reply("y")], "loop_failed", "model call failed"),
-    "met_without_evidence_twice": ([NO_EVIDENCE, NO_EVIDENCE], "no_evidence_found", "evidence"),
 }
 
 
@@ -160,6 +159,95 @@ def test_a_loop_without_an_answer_makes_every_item_of_the_batch_unclear(
     for result in results:
         assert (result.status, result.unclear_reason) == ("unclear", reason)
         assert cause in result.gap
+
+
+def test_the_single_item_path_still_gives_no_evidence_found(tmp_path):
+    result, provider = run(tmp_path, NO_EVIDENCE, NO_EVIDENCE)
+    assert (result.status, result.unclear_reason) == ("unclear", "no_evidence_found")
+    assert "without evidence, twice" in result.gap and len(provider.requests) == 2
+
+
+def _bad(requirement_id):
+    return match(requirement_id=requirement_id, status="met", company_evidence=[])
+
+
+def test_only_the_item_met_without_evidence_twice_is_no_evidence_found(tmp_path):
+    answer = batch_reply(
+        match(requirement_id="KO-01", reasoning="one"),
+        _bad("KO-02"),
+        match(
+            requirement_id="KO-03",
+            status="unclear",
+            unclear_reason="vague_requirement",
+            gap="vague",
+        ),
+    )
+    results, provider = run_batch(tmp_path, criteria("KO-01", "KO-02", "KO-03"), answer, answer)
+    assert len(provider.requests) == 2  # one correction message, as before
+    first, second, third = results
+    assert (first.status, first.reasoning) == ("met", "one")
+    assert (second.status, second.unclear_reason) == ("unclear", "no_evidence_found")
+    assert "without evidence, twice" in second.gap
+    assert (third.status, third.unclear_reason) == ("unclear", "vague_requirement")
+
+
+def test_a_batch_where_every_item_is_met_without_evidence_is_all_no_evidence_found(tmp_path):
+    answer = batch_reply(_bad("KO-01"), _bad("KO-02"))
+    results, _ = run_batch(tmp_path, criteria("KO-01", "KO-02"), answer, answer)
+    assert [(r.status, r.unclear_reason) for r in results] == [("unclear", "no_evidence_found")] * 2
+
+
+def test_a_missing_id_in_a_rejected_answer_is_loop_failed_and_valid_items_stay(tmp_path):
+    answer = batch_reply(match(requirement_id="KO-01"), _bad("KO-02"))
+    results, _ = run_batch(tmp_path, criteria("KO-01", "KO-02", "KO-03"), answer, answer)
+    assert [(r.status, r.unclear_reason) for r in results] == [
+        ("met", None),
+        ("unclear", "no_evidence_found"),
+        ("unclear", "loop_failed"),
+    ]
+    assert "left it out" in results[2].gap
+
+
+def _invalid(requirement_id):
+    return match(requirement_id=requirement_id, status="not_met", gap=None)
+
+
+def test_each_kind_of_bad_item_in_a_rejected_answer_gets_its_own_result(tmp_path):
+    answer = batch_reply(match(requirement_id="KO-01"), _bad("KO-02"), _invalid("KO-03"))
+    results, _ = run_batch(tmp_path, criteria("KO-01", "KO-02", "KO-03"), answer, answer)
+    assert [(r.status, r.unclear_reason) for r in results] == [
+        ("met", None),
+        ("unclear", "no_evidence_found"),
+        ("unclear", "loop_failed"),
+    ]
+    assert "the answer for it was invalid" in results[2].gap
+
+
+def test_a_rejected_answer_without_a_met_without_evidence_item_is_all_loop_failed(tmp_path):
+    answer = batch_reply(match(requirement_id="KO-01"), _invalid("KO-02"))
+    results, _ = run_batch(tmp_path, criteria("KO-01", "KO-02"), answer, answer)
+    assert [(r.status, r.unclear_reason) for r in results] == [("unclear", "loop_failed")] * 2
+
+
+def test_a_bad_repeat_of_an_id_does_not_drop_the_valid_answers(tmp_path):
+    answer = batch_reply(
+        match(requirement_id="KO-01", reasoning="first"),
+        _bad("KO-01"),
+        match(requirement_id="KO-02"),
+    )
+    results, _ = run_batch(tmp_path, criteria("KO-01", "KO-02"), answer, answer)
+    assert [(r.status, r.reasoning == "first") for r in results[:1]] == [("met", True)]
+    assert results[1].status == "met"
+
+
+def test_a_second_answer_that_cannot_be_read_keeps_the_whole_batch_rule(tmp_path):
+    results, _ = run_batch(
+        tmp_path,
+        criteria("KO-01", "KO-02"),
+        batch_reply(_bad("KO-01"), _bad("KO-02")),
+        reply("not json"),
+    )
+    assert [(r.status, r.unclear_reason) for r in results] == [("unclear", "loop_failed")] * 2
 
 
 def test_a_missing_id_is_unclear_loop_failed(tmp_path):

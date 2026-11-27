@@ -58,6 +58,8 @@ class LoopResult[T: BaseModel]:
     steps: int = 0  # model calls made
     tokens: int = 0
     cost_usd: Decimal = Decimal(0)
+    # For model_error from an invalid final answer: the last reply, unvalidated.
+    rejected_text: str = ""
 
 
 def run_loop[T: BaseModel](
@@ -109,11 +111,13 @@ def run_loop[T: BaseModel](
                 tokens += exc.usage.prompt_tokens + exc.usage.output_tokens
                 cost += exc.cost_usd
             detail = type(exc).__name__
+            rejected = ""
             if isinstance(exc, SchemaValidationError):
                 detail += ": " + exc.errors[-1][:500]
+                rejected = exc.text
             elif isinstance(exc, ProviderError):
                 detail += f" {exc.status_code}"
-            return LoopResult("model_error", None, detail, steps, tokens, cost)
+            return LoopResult("model_error", None, detail, steps, tokens, cost, rejected)
 
         tokens += step.usage.prompt_tokens + step.usage.output_tokens
         cost += step.cost_usd

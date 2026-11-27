@@ -47,7 +47,7 @@ Approvals:
 ## 4. STOP — Arthur reviews — done (27 Nov 2026; the 427081 memo replaced the 410334 memo; review continues in entry 6)
 Review the 410334 memo, the KB drafts in kb/, and every "Decided (decider)" entry in DECISIONS.md. Write the first labels in evals/datasets/. Then add the next runs (first eval run, database, daily job, fetcher, UI, CRM, deployment) below and raise the budget if needed.
 
-## 5. M2-M4: memo v2, cost constants, batch reason fix — running
+## 5. M2-M4: memo v2, cost constants, batch reason fix — done (bacf750, 00b5d7f, 60ce733; memo_v2 run: 427081, L8)
 Plan: docs/plans/pipeline.md, steps M2-M4 (added 27 Nov 2026 from this entry).
 Approvals (Arthur, 27 Nov 2026, approved as drafted in docs/REVIEW_ENTRY4.md section 5):
 - M2 memo_v2: new prompts/memo_v2.md and memo_reason_v2.md (v1 kept). Commitments get their own memo section, worded "check you can deliver this", not as formal steps. Commitments alone do not force needs_review. Update memo_render, the PROMPT spec, ARCHITECTURE and tests (fakes only).

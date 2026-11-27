@@ -354,3 +354,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 2002 passed, 1 skipped; lint clean. Fakes only.
 - On a second rejected batch answer: items "met" without evidence get no_evidence_found; valid items keep their answers; missing IDs and items invalid for another reason get loop_failed; an unreadable reply, or one with no met-without-evidence item, gives loop_failed for the whole batch. A bad repeat of an ID never replaces a valid first answer. Single-item path unchanged.
 - Fix round 1: tests for the other-reason loop_failed branch and the duplicate case; whole-batch no_evidence override removed.
+
+## Entry 5 live run L8 (27 Nov 2026): 427081 with memo_v2
+- Command: `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 1 --overwrite`, no force flags. L7 outputs kept as `*_l7.*`. run_id bf57eb8e-a398-4323-b505-55a030dd8786.
+- Result: all stages done, exit 0. Map cache 7 hits; extraction reused. Estimate USD 0.36 expected, 1.25 upper; actual USD 0.381525 (screening 0.000627, matching 5 calls 0.145916, memo 2 calls 0.234982), no failed sends.
+- Memo: needs_review, confidence medium, reason code knockout_unclear. Evidence knock-outs: 3 met (KO-15, 20, 77), 5 unclear/no_evidence_found (KO-16, 17, 18, 23, 79), 1 not_met (KO-21, no SaaS learning-platform reference; mitigation consortium). Section 4b lists the 61 commitments under "Check you can deliver this".
+- Changes against L7: KO-16 met -> unclear (the facultative exclusion grounds are not covered by the profile); KO-21 unclear -> not_met.
+- Open (Arthur): with KO-21 not_met (mitigation consortium) the reason codes hold only knockout_unclear, and the advice is needs_review, not no_bid; check this against the recommendation rules. memo.json and run.json carry no prompt_version (memo_v2+memo_reason_v2 is recorded only where memos are stored in the database).

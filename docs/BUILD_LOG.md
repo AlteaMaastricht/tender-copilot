@@ -325,3 +325,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Batch constants (4 expected steps, 11,000 input and 800 output tokens per step) are first figures from the L6 log; replace after a measured batch run.
 - Open (low): the stop-before-matching check runs only after a fresh extraction; on a B8 double "met without evidence" the whole batch gets no_evidence_found.
 - Open (Arthur, M1 question b): memo_v1 and memo_reason_v1 still describe every action_required row as a formal step, so commitments read as paperwork in the memo; changing that needs a new memo prompt version.
+
+## Entry 3 live run L7 (27 Nov 2026): first live memo
+- Command: `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 3` (no --overwrite, no force flags). Before the run: L6 run.json deleted (identical to run_l6_cap.json), screening.json renamed screening_l6.json, extraction files copied to *_l7_before.json. run_id ebdd9e4d-fb55-4fc5-957c-18bb09a276a5.
+- Result: all stages done, exit 0. Map cache 7 hits; extraction reused. Estimate USD 0.30 expected, 0.85 upper; actual USD 0.356405 (screening 0.000655, matching 4 calls 0.120186, memo 2 calls 0.235564), no failed sends.
+- Memo: needs_review, confidence medium, fit score not set. Evidence knock-outs: 4 met (KO-15, 16, 20, 77), 5 unclear/no_evidence_found (KO-17 Gedragsverklaring, KO-18 tax statement, KO-21 comparable SaaS reference, KO-23 KvK extract, KO-79 authorisations). Limitations: deadline_differs_from_documents, commitments_not_matched:61.
+- Files: data/eval_memos/427081/memo.md, memo.json, matching.json, run.json.
+- Memo cost (USD 0.24) is above the 0.06 estimate; matching (2 loops, 4 calls) is below the 4-step assumption. Replace the batch and memo constants with these figures.
+- Spend since the 25 Nov reset: about USD 6.98 logged, USD 11.15 with the L4 failed-send estimates.

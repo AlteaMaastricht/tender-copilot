@@ -40,8 +40,9 @@ from llm.providers.base import Message, ProviderError
 from llm.redact import Redactor
 
 # Tunable limits (ARCHITECTURE.md section 4). Tokens are prompt plus output, over all steps.
-MATCH_MAX_STEPS = 6
-MATCH_TOKEN_BUDGET = 60_000
+# One matching loop answers a batch of up to 5 requirements (decision M1).
+MATCH_MAX_STEPS = 8
+MATCH_TOKEN_BUDGET = 150_000
 CHAT_MAX_STEPS = 8
 CHAT_TOKEN_BUDGET = 80_000
 MAX_TOOL_ERRORS = 3

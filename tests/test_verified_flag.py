@@ -176,7 +176,9 @@ def model_match(tmp_path, quote: str) -> RequirementMatch:
         gap="No certificate on file.",
         tender_citation=citation(document_id=DOC, page=14, quote=quote, verified=True),
     )
-    gateway, _ = make_gateway(tmp_path, FakeProvider(reply(answer)))
+    gateway, _ = make_gateway(
+        tmp_path, FakeProvider(reply({"matches": [dict(answer, requirement_id="KO-07")]}))
+    )
     return match_requirement(
         criterion(),
         gateway=gateway,
@@ -184,6 +186,7 @@ def model_match(tmp_path, quote: str) -> RequirementMatch:
         model=SONNET,
         redactor=Redactor(),
         context=CONTEXT,
+        prompt=PromptRef("match", "v1"),
     )
 
 

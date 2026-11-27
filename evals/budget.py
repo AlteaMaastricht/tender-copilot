@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from agent.loop import CHAT_MAX_STEPS, CHAT_TOKEN_BUDGET, MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET
 from evals.labels import Labels
@@ -38,6 +38,7 @@ from llm.providers.base import Usage
 from pipeline.extract import MAP_WINDOW_CHARS
 from pipeline.filter import apply_hard_filter
 from pipeline.inputs import KEY_DOC_TYPES, READABLE
+from pipeline.match import MATCH_BATCH_SIZE
 from pipeline.prompt_specs import ALL, PromptSpec, company_sections
 
 # --- cost cap ------------------------------------------------------------------
@@ -212,9 +213,20 @@ MAP_OUTPUT_TOKENS = 6_700
 # now allows 32,000. Input was 33,214.
 REDUCE_OUTPUT_TOKENS = 8_000
 DEFAULT_KNOCKOUTS = 10  # per tender without knock-out labels
-MATCH_EXPECTED_STEPS = 3
-MATCH_EXPECTED_TOKENS = 20_000  # prompt tokens per requirement, over its steps
-MATCH_OUTPUT_TOKENS = 400  # per step
+# Matching runs one loop per batch of up to MATCH_BATCH_SIZE evidence knock-outs (decision M1).
+# Derived from the logged matching calls of run 83d42e2c-0443-40ca-bcfd-409877abd8ce (L6, 427081,
+# one loop per requirement, local data/llm_calls.jsonl; no model call made for this figure):
+# 40 loops and 102 calls; steps per loop 1 (x1), 2 (x17), 3 (x21), 4 (x1), mean 2.55;
+# input tokens per call: step 0 mean 6,774, step 1 mean 10,664, step 2 mean 11,928 (mean of the
+# 62 calls after step 0: 11,101); output tokens per call mean 330, final answer for one
+# requirement 360-580. A batch has the same tool rounds but they run in parallel, so its
+# expected steps are the longest single loop seen (4: three tool rounds and the answer). Input
+# per step is the post-step-0 mean, rounded (11,000). Output per step: three tool steps of about
+# 350 plus a final answer of five matches of about 430, over 4 steps, rounded up (800).
+# These are first figures for a batch: replace them with the first measured batch run.
+MATCH_BATCH_EXPECTED_STEPS = 4
+MATCH_STEP_INPUT_TOKENS = 11_000
+MATCH_STEP_OUTPUT_TOKENS = 800
 MEMO_CALLS = 2
 MEMO_INPUT_TOKENS = 15_000  # per tender, over both calls
 MEMO_OUTPUT_TOKENS = 3_000
@@ -234,10 +246,11 @@ ASSUMPTIONS: dict[str, Any] = {
     f"Q&A text; output {MAP_OUTPUT_TOKENS} tokens",
     "extraction_reduce": f"1 call per tender; input = the map outputs; output "
     f"{REDUCE_OUTPUT_TOKENS} tokens",
-    "matching": f"per non-formal knock-out (label count, else {DEFAULT_KNOCKOUTS}): expected "
-    f"{MATCH_EXPECTED_STEPS} steps and {MATCH_EXPECTED_TOKENS} prompt tokens; upper bound "
-    f"{MATCH_MAX_STEPS} steps and {MATCH_TOKEN_BUDGET} tokens (a run can pass its budget by "
-    "one step)",
+    "matching": f"per batch of {MATCH_BATCH_SIZE} evidence knock-outs (non-formal label count, "
+    f"else {DEFAULT_KNOCKOUTS}; a count above the evidence count): expected "
+    f"{MATCH_BATCH_EXPECTED_STEPS} steps of {MATCH_STEP_INPUT_TOKENS} prompt tokens and "
+    f"{MATCH_STEP_OUTPUT_TOKENS} output tokens; upper bound {MATCH_MAX_STEPS} steps and "
+    f"{MATCH_TOKEN_BUDGET} tokens per batch (a run can pass its budget by one step)",
     "memo": f"{MEMO_CALLS} calls per tender; {MEMO_INPUT_TOKENS} tokens in, "
     f"{MEMO_OUTPUT_TOKENS} out",
     "judge": f"1 call per memo, only with a rubric and a judge model; {JUDGE_INPUT_TOKENS} "
@@ -316,6 +329,47 @@ class Estimate:
             },
             "assumptions": ASSUMPTIONS,
         }
+
+
+class MatchingEstimate(NamedTuple):
+    loops: int
+    calls: int  # expected model calls
+    tokens_in: int  # per call
+    tokens_out: int  # per call
+    calls_upper: int
+    tokens_in_upper: int  # per call
+
+
+def matching_estimate(evidence_count: int) -> MatchingEstimate:
+    """Matching for `evidence_count` evidence knock-outs: ceil(n / 5) loops (decision M1).
+
+    Expected: MATCH_BATCH_EXPECTED_STEPS calls per loop. Upper bound: MATCH_MAX_STEPS calls per
+    loop at MATCH_TOKEN_BUDGET / MATCH_MAX_STEPS prompt tokens each. One definition for the
+    eval dry run and for scripts/run_tender.py.
+    """
+    loops = math.ceil(max(evidence_count, 0) / MATCH_BATCH_SIZE)
+    return MatchingEstimate(
+        loops=loops,
+        calls=loops * MATCH_BATCH_EXPECTED_STEPS,
+        tokens_in=MATCH_STEP_INPUT_TOKENS,
+        tokens_out=MATCH_STEP_OUTPUT_TOKENS,
+        calls_upper=loops * MATCH_MAX_STEPS,
+        tokens_in_upper=MATCH_TOKEN_BUDGET // MATCH_MAX_STEPS,
+    )
+
+
+def add_matching(estimate: Estimate, model: str, evidence_count: int) -> MatchingEstimate:
+    figures = matching_estimate(evidence_count)
+    estimate.add(
+        "matching",
+        model,
+        calls=figures.calls,
+        tokens_in=figures.tokens_in,
+        tokens_out=figures.tokens_out,
+        upper_calls=figures.calls_upper,
+        upper_in=figures.tokens_in_upper,
+    )
+    return figures
 
 
 def tokens(chars: int) -> int:
@@ -456,15 +510,7 @@ def estimate_run(
             for row in labels.knockout.rows
         )
         requirements = counted or DEFAULT_KNOCKOUTS
-        estimate.add(
-            "matching",
-            stage2_model,
-            calls=requirements * MATCH_EXPECTED_STEPS,
-            tokens_in=MATCH_EXPECTED_TOKENS // MATCH_EXPECTED_STEPS,
-            tokens_out=MATCH_OUTPUT_TOKENS,
-            upper_calls=requirements * MATCH_MAX_STEPS,
-            upper_in=MATCH_TOKEN_BUDGET // MATCH_MAX_STEPS,
-        )
+        add_matching(estimate, stage2_model, requirements)
 
     estimate.add(
         "memo",

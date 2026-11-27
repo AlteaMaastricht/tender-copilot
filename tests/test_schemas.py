@@ -160,6 +160,7 @@ def memo(**overrides) -> dict:
                 "requirement_id": "KO-01",
                 "requirement": "Valid ISO 27001 certificate",
                 "kind": "suitability",
+                "basis": "evidence",
                 "proof": None,
                 "proof_when": None,
                 "status": "met",
@@ -466,18 +467,105 @@ def test_memo_rejects(bad):
 
 def test_a_formal_knockout_row_has_status_action_required_and_only_it_does():
     row = memo()["knockout_table"][0]
-    formal = {**row, "kind": "formal", "status": "action_required", "evidence": []}
+    formal = {
+        **row,
+        "kind": "formal",
+        "basis": "formal",
+        "status": "action_required",
+        "evidence": [],
+    }
     assert Memo(**memo(knockout_table=[row, formal])).knockout_table[1].status == (
         "action_required"
     )
     for bad in (
         {**row, "kind": "formal"},  # formal but matched
-        {**row, "status": "action_required", "evidence": []},  # not formal
+        {**row, "kind": "formal", "basis": "formal"},  # formal but matched
+        {**row, "status": "action_required", "evidence": []},  # evidence, not an action
+        {**formal, "basis": "evidence"},  # kind formal needs basis formal
+        {**formal, "kind": "suitability"},  # basis formal needs kind formal
         {**formal, "evidence": [kb_evidence()]},
         {**formal, "mitigation": "consortium"},
     ):
         with pytest.raises(ValidationError):
             Memo(**memo(knockout_table=[bad]))
+
+
+def test_a_commitment_row_is_an_action_and_never_matched():
+    row = memo()["knockout_table"][0]
+    commitment = {
+        **row,
+        "kind": "minimum_requirement",
+        "basis": "commitment",
+        "status": "action_required",
+        "evidence": [],
+    }
+    assert Memo(**memo(knockout_table=[commitment])).knockout_table[0].basis == "commitment"
+    for bad in (
+        {**commitment, "status": "met"},  # a commitment is not matched
+        {**commitment, "evidence": [kb_evidence()]},
+        {**commitment, "mitigation": "ask_in_qa"},
+        {**commitment, "kind": "formal"},  # basis commitment with kind formal
+    ):
+        with pytest.raises(ValidationError):
+            Memo(**memo(knockout_table=[bad]))
+
+
+KO_BASIS = [
+    # (kind, category, proof, expected basis)
+    ("minimum_requirement", "other", None, "commitment"),
+    ("minimum_requirement", "other", "  ", "commitment"),
+    ("minimum_requirement", "language", None, "commitment"),
+    ("minimum_requirement", "other", "A signed statement", "evidence"),
+    ("minimum_requirement", "certification", None, "evidence"),
+    ("minimum_requirement", "insurance", None, "evidence"),
+    ("exclusion", "other", None, "evidence"),
+    ("suitability", "other", None, "evidence"),
+    ("formal", "other", "A signed form", "formal"),
+    ("formal", "certification", None, "formal"),
+]
+
+
+@pytest.mark.parametrize(("kind", "category", "proof", "expected"), KO_BASIS)
+def test_knockout_basis_table(kind, category, proof, expected):
+    from pipeline.schemas import knockout_basis
+
+    criterion = KnockoutCriterion(**knockout(kind=kind, category=category, proof=proof))
+    assert knockout_basis(criterion) == expected
+
+
+def test_the_evidence_categories_are_the_decided_seven():
+    from pipeline.schemas import EVIDENCE_CATEGORIES
+
+    assert set(EVIDENCE_CATEGORIES) == {
+        "exclusion_ground",
+        "financial",
+        "insurance",
+        "certification",
+        "reference_project",
+        "staff_qualification",
+        "legal_form",
+    }
+
+
+# Copied from 427081 extraction_key.json and a map cache key (the test never reads data/): the
+# extraction schemas must not change, or a saved extraction stops being reusable (decision M1).
+EXTRACTION_OUTPUT_SCHEMA_SHA256 = "b51d1e83c064b3f88d740fa2a4a9a2361f031257cc4048ec659daf4c2495e8ff"
+EXTRACTION_PARTIAL_SCHEMA_SHA256 = (
+    "02be2b3f50fbc496627fcfbca50ff4b5a0a487eb291fdf73077d0dc473441349"
+)
+
+
+def test_the_extraction_schemas_are_byte_for_byte_unchanged():
+    import hashlib
+
+    from llm.prompts import schema_json
+    from pipeline.schemas import ExtractionOutput, ExtractionPartial
+
+    def sha(model):
+        return hashlib.sha256(schema_json(model).encode("utf-8")).hexdigest()
+
+    assert sha(ExtractionOutput) == EXTRACTION_OUTPUT_SCHEMA_SHA256
+    assert sha(ExtractionPartial) == EXTRACTION_PARTIAL_SCHEMA_SHA256
 
 
 def test_the_model_can_never_answer_action_required():

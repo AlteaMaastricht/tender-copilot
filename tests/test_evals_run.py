@@ -73,7 +73,7 @@ def test_the_run_records_models_providers_prompts_snapshot_and_labels(full):
     assert (params["stage2_model"], params["stage2_provider"]) == (SONNET, "anthropic")
     assert params["suites"] == list(SUITE_ORDER)
     assert entry["prompt_versions"] == {
-        "chat": "v1", "extract_map": "v1", "extract_reduce": "v1", "match": "v1",
+        "chat": "v1", "extract_map": "v1", "extract_reduce": "v1", "match": "v2",
         "memo": "v1", "memo_reason": "v1", "screen": "v1",
     }  # fmt: skip
     assert re.fullmatch(r"[0-9a-f]{64}", entry["snapshot"]["sha256"])

@@ -7,6 +7,7 @@ tests/fixtures/kb/, copied into a tmp_path snapshot (SD8).
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -121,11 +122,19 @@ class MatchProvider(FakeProvider):
         if len(request.messages) == 1:
             call = ToolCall("k1", "search_company_kb", {"query": "ISO 27001 certificaten"})
             return reply("", tool_calls=(call,), usage=USAGE, model=request.model)
-        if '"requirement_id":"KO-02"' in request.messages[0].text:
-            answer = match(status="not_met", gap="No comparable reference.", company_evidence=[])
-        else:
-            answer = match(status="met", company_evidence=[kb_evidence()])
-        return reply(answer, usage=USAGE, model=request.model)
+        answers = []
+        for found in re.findall(r'"requirement_id":"(KO-\d+)"', request.messages[0].text):
+            if found == "KO-02":
+                answer = match(
+                    requirement_id=found,
+                    status="not_met",
+                    gap="No comparable reference.",
+                    company_evidence=[],
+                )
+            else:
+                answer = match(requirement_id=found, status="met", company_evidence=[kb_evidence()])
+            answers.append(answer)
+        return reply({"matches": answers}, usage=USAGE, model=request.model)
 
 
 def test_the_knockout_suite_with_the_real_match_target_computes_match_accuracy(tmp_path):
@@ -142,7 +151,7 @@ def test_the_knockout_suite_with_the_real_match_target_computes_match_accuracy(t
     assert values["match_accuracy"]["value"] == 1.0
     assert values["false_met_rate"]["value"] == 0.0
     loops = [r for r in provider.requests if r.tools]
-    assert len(loops) == 8  # four non-formal knock-outs, two steps each
+    assert len(loops) == 4  # four evidence knock-outs in two tenders: two loops, two steps each
     assert {"search_company_kb"} <= {t.name for t in loops[0].tools}
     results = [m.tool_results for r in loops for m in r.messages if m.tool_results]
     assert results and "kb-certificering" in results[0][0].content

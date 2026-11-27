@@ -26,6 +26,7 @@ from pipeline.schemas import (
     MatchingOutput,
     RequirementMatch,
     TenderFacts,
+    knockout_basis,
 )
 
 # (confirm) the URL form in a browser.
@@ -150,6 +151,7 @@ def _row(criterion: Any, match: RequirementMatch | None) -> KnockoutRow:
         "requirement_id": criterion.requirement_id,
         "requirement": criterion.text,
         "kind": criterion.kind,
+        "basis": knockout_basis(criterion),
         "proof": criterion.proof,
         "proof_when": criterion.proof_when,
         "disproportionate": criterion.disproportionate,

@@ -49,7 +49,7 @@ Company KB ──(embedded once)──►  6 extract ──► 7 match (agent lo
 | `pipeline/filter.py` | Hard rules from `COMPANY.md` sections 4 and 5. |
 | `pipeline/screen.py` | Stage 1 screening call. |
 | `pipeline/extract.py` | Stage 2 extraction (map over sections, then merge). |
-| `pipeline/match.py` | Requirement matching; one agent loop per requirement. |
+| `pipeline/match.py` | Requirement matching; one agent loop per batch of up to 5 evidence knock-outs. |
 | `pipeline/schemas.py` | The Pydantic models of section 5, shared by every step and passed to the gateway for validation. |
 | `pipeline/prompt_specs.py` | Which prompt file, stage, schema, trusted variables and company sections each step uses; reads numbered sections from `docs/COMPANY.md`. `prompt_refs` gives the prompt references of one run, with a version replaced on request (used by the evals). |
 | `pipeline/citations.py` | Citation verifier: is the quote on the cited page? Pure code, used by the memo step and by chat. |
@@ -113,8 +113,9 @@ One call per tender with a small model. Input: redacted notice title, descriptio
 - If the key documents exceed the token budget, the tender is marked `needs_review` instead of being truncated silently.
 
 **Match.**
-- For each knock-out criterion, one short agent loop (max 6 steps) with the tools in section 4. It ends with a `RequirementMatch`.
-- Formal knock-outs (kind `formal`: sign a form, use a format, submit on time) are actions in the bid, not matched. They appear in the memo's knock-out table with status `action_required` and are ignored by the recommendation rules.
+- Code tags every knock-out with a basis (`knockout_basis` in `pipeline/schemas.py`, decision M1; the extraction schemas and prompts do not change): `formal` (kind `formal`), `evidence` (kind `exclusion` or `suitability`, or a `minimum_requirement` that names a proof or whose category is one of `EVIDENCE_CATEGORIES`) or `commitment` (any other `minimum_requirement`: the bid only has to promise it).
+- Only `evidence` knock-outs are matched, in batches of up to 5 per agent loop, in extraction order (max 8 steps and 150,000 tokens per loop), with the tools in section 4. The loop ends with a `RequirementMatchBatch`; code keys the answers by `requirement_id`, drops an unknown ID, keeps the first answer for a duplicate and makes a missing one `unclear` (`loop_failed`). A loop that stops without an answer makes every requirement of its batch `unclear`.
+- Formal and commitment knock-outs (sign a form, use a format, submit on time; promise a service level) are actions in the bid, not matched. They appear in the memo's knock-out table with status `action_required` (a commitment is labelled "commitment (the bid must promise this)") and are ignored by the recommendation rules. The memo limitation `commitments_not_matched:<n>` counts the commitments.
 - Numeric and date requirements (turnover, insurance cover, certificate validity, number of references) use `get_company_facts`, not vector search.
 - Award criteria are not matched as met or not met. They get a short strength note for the memo.
 
@@ -575,8 +576,8 @@ Loop limits (`agent/loop.py`). The numbers are tunable constants, to be adjusted
 
 | Limit | Matching | Chat | Constant |
 |---|---|---|---|
-| Steps (model calls) | 6 per requirement | 8 per question | `MATCH_MAX_STEPS`, `CHAT_MAX_STEPS` |
-| Token budget (prompt plus output tokens, summed over the steps of one run) | 60,000 | 80,000 | `MATCH_TOKEN_BUDGET`, `CHAT_TOKEN_BUDGET` |
+| Steps (model calls) | 8 per batch of up to 5 requirements | 8 per question | `MATCH_MAX_STEPS`, `CHAT_MAX_STEPS` |
+| Token budget (prompt plus output tokens, summed over the steps of one run) | 150,000 per batch | 80,000 | `MATCH_TOKEN_BUDGET`, `CHAT_TOKEN_BUDGET` |
 | Tool errors per run | 3 | 3 | `MAX_TOOL_ERRORS` |
 
 - When a limit is hit the loop returns no answer. It never forces one and never guesses. For matching, `pipeline/match.py` then builds an `unclear` match in code (section 5.3), which makes the tender `needs_review`.
@@ -722,6 +723,14 @@ KnockoutKind = Literal["exclusion", "suitability", "minimum_requirement", "forma
 # Formal requirements are actions in the bid (sign a form, use a format). They are not matched
 # against company evidence and are ignored by the recommendation rules.
 UNMATCHED_KINDS: frozenset[str] = frozenset({"formal"})
+# How a knock-out is handled (decision M1). Set by code; the model does not write it.
+KnockoutBasis = Literal["evidence", "commitment", "formal"]
+EVIDENCE_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "exclusion_ground", "financial", "insurance", "certification",
+        "reference_project", "staff_qualification", "legal_form",
+    }
+)
 ProofWhen = Literal["uea", "with_bid", "on_request"]
 AwardBasis = Literal["bpkv", "lowest_price", "lowest_cost"]
 Framework = Literal["none", "single", "multi"]
@@ -852,6 +861,12 @@ class RequirementMatch(BaseModel):
         return self
 
 
+class RequirementMatchBatch(BaseModel):
+    """The final answer of one matching loop over a batch of requirements (match_v2)."""
+
+    matches: list[RequirementMatch]
+
+
 class MatchingOutput(BaseModel):
     matches: list[RequirementMatch]
     award_notes: list[str]  # one short strength or weakness per award criterion
@@ -871,7 +886,11 @@ When the agent loop stops without an answer, `pipeline/match.py` builds the matc
 
 `award_notes` is empty in v1. Award positions are written in the memo draft (5.4).
 
-`RequirementMatch.status` has no `action_required`: a model never produces it. Formal knock-outs are not matched (`needs_matching` in `pipeline/match.py`); code builds their `KnockoutRow` with status `action_required`, no evidence and mitigation `none`.
+`RequirementMatch.status` has no `action_required`: a model never produces it. Only evidence knock-outs are matched (`needs_matching` in `pipeline/match.py` is `knockout_basis(c) == "evidence"`); code builds the `KnockoutRow` of a formal or commitment knock-out with status `action_required`, no evidence and mitigation `none`.
+
+`knockout_basis(c)` in `pipeline/schemas.py`: kind `formal` gives `formal`; kind `exclusion` or `suitability` gives `evidence`; kind `minimum_requirement` gives `evidence` if `c.proof` is not blank or `c.category` is in `EVIDENCE_CATEGORIES`, otherwise `commitment`.
+
+The matching loop answers a batch (`prompts/match_v2.md`, schema `RequirementMatchBatch`, up to 5 requirements, in extraction order). Code owns the pairing: an answer for an ID not in the batch is dropped, the first answer for a duplicate ID is kept, and a requirement without an answer becomes `unclear` with `unclear_reason` `loop_failed` ("the batch answer left it out"). A loop that stops without an answer gives every requirement of the batch the match of the table above; `met` without evidence twice gives `no_evidence_found` for the whole batch. `match_v1.md` stays on disk, unused.
 
 ### 5.4 Memo
 
@@ -979,9 +998,10 @@ class KnockoutRow(BaseModel):
     requirement_id: str = Field(pattern=KO_ID_PATTERN)
     requirement: str
     kind: KnockoutKind
+    basis: KnockoutBasis  # from knockout_basis(); formal iff kind is formal
     proof: str | None
     proof_when: ProofWhen | None
-    status: KnockoutRowStatus  # action_required: a formal requirement, never matched
+    status: KnockoutRowStatus  # action_required: a formal or commitment requirement, not matched
     evidence: list[KbEvidence]
     gap: str | None
     mitigation: Mitigation
@@ -990,8 +1010,12 @@ class KnockoutRow(BaseModel):
 
     @model_validator(mode="after")
     def _formal_rows_are_actions(self) -> Self:
-        if (self.kind in UNMATCHED_KINDS) != (self.status == "action_required"):
-            raise ValueError("a formal knock-out has status 'action_required', and only it does")
+        if (self.basis == "formal") != (self.kind in UNMATCHED_KINDS):
+            raise ValueError("basis 'formal' goes with kind 'formal', and only with it")
+        if (self.basis != "evidence") != (self.status == "action_required"):
+            raise ValueError(
+                "a formal or commitment knock-out has status 'action_required', and only it does"
+            )
         if self.status == "action_required" and (self.evidence or self.mitigation != "none"):
             raise ValueError("an 'action_required' row has no evidence and mitigation 'none'")
         return self
@@ -1099,10 +1123,10 @@ Filled by code, never by the model: `tender`, `deadlines.submission_deadline`, `
 - An unscored dimension, human or copilot, counts 1 for `provisional_min` and 5 for `provisional_max`. `total` is null until all seven are scored.
 - When the human scores are entered, the fit score and the recommendation are computed again.
 
-**Recommendation rules** (`decide_recommendation` in `pipeline/memo.py`, reached through `recommend`, which checks every citation first). The model proposes no value; it writes only `recommendation_reason`. Formal knock-outs are ignored by every rule: a "knock-out" below means one of kind `exclusion`, `suitability` or `minimum_requirement`. A match for a formal knock-out counts as a match without a knock-out. Rules are applied in this order:
+**Recommendation rules** (`decide_recommendation` in `pipeline/memo.py`, reached through `recommend`, which checks every citation first). The model proposes no value; it writes only `recommendation_reason`. Formal and commitment knock-outs are ignored by every rule: a "knock-out" below means one with basis `evidence`. A match for a formal or commitment knock-out counts as a match without a knock-out. Rules are applied in this order:
 
 1. Documents missing (status `docs_unavailable`, or every document scanned or unsupported): `needs_review`.
-2. No knock-out criteria extracted, other than formal ones: `needs_review`.
+2. No evidence knock-out extracted (none, or only formal and commitment ones): `needs_review`, reason `no_knockouts_found`.
 3. A knock-out `not_met` with mitigation `none` that applies to all lots, with both its citations verified: `no_bid`. This wins over every rule below.
 4. Any of the following: `needs_review`.
    - a knock-out `unclear`
@@ -1121,7 +1145,7 @@ A knock-out citation is verified when both `KnockoutCriterion.citation` and `Req
 | Value | When |
 |---|---|
 | `low` | Any one of these: documents missing; no knock-outs extracted; any knock-out citation unverified; a quarter or more of `Memo.citations` unverified; an extraction warning about a key document (scanned, token budget reached) |
-| `high` | All of these: every non-formal knock-out matched with both citations verified; no knock-out `unclear`; all four copilot fit dimensions scored; every citation in `Memo.citations` verified; no extraction warnings |
+| `high` | All of these: every evidence knock-out matched with both citations verified; no knock-out `unclear`; all four copilot fit dimensions scored; every citation in `Memo.citations` verified; no extraction warnings |
 | `medium` | Everything else |
 
 The quarter threshold is a first guess, to be set from the evals.

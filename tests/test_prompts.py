@@ -50,7 +50,7 @@ from pipeline.schemas import (
     Mitigation,
     ProofWhen,
     Recommendation,
-    RequirementMatch,
+    RequirementMatchBatch,
     ScreeningOutput,
     ServiceLine,
     UnclearReason,
@@ -71,7 +71,7 @@ EXAMPLE_COUNT = {
     "screen": 6,
     "extract_map": 2,
     "extract_reduce": 1,
-    "match": 3,
+    "match": 2,
     "memo": 1,
     "memo_reason": 2,
     "chat": 2,
@@ -160,7 +160,9 @@ def test_every_prompt_file_is_registered_a_gateway_block_or_the_smoke_prompt():
     for name in on_disk:
         assert re.fullmatch(r"[a-z][a-z0-9_]*_v[0-9]+\.md", name), name
     others = on_disk - set(registered)
-    assert all(name.startswith("gateway_") or name == "smoke_v1.md" for name in others), others
+    # match_v1 stays on disk: a prompt file is never edited or removed after use.
+    allowed = {"smoke_v1.md", "match_v1.md"}
+    assert all(name.startswith("gateway_") or name in allowed for name in others), others
 
 
 @each_prompt
@@ -176,7 +178,7 @@ def test_the_registry_ties_each_prompt_to_its_stage_and_schema():
         "screen": ("v1", "screening", ScreeningOutput),
         "extract_map": ("v1", "extraction_map", ExtractionPartial),
         "extract_reduce": ("v1", "extraction_reduce", ExtractionOutput),
-        "match": ("v1", "matching", RequirementMatch),
+        "match": ("v2", "matching", RequirementMatchBatch),
         "memo": ("v1", "memo", MemoDraft),
         "memo_reason": ("v1", "memo", MemoReason),
         "chat": ("v1", "chat", ChatAnswer),
@@ -267,9 +269,11 @@ def test_variables_are_trusted_values_only():
 
 def test_matching_sends_the_tender_id_as_a_variable_and_the_criterion_as_data(monkeypatch):
     monkeypatch.delenv("LLM_PAYLOAD_DIR", raising=False)
-    provider = FakeProvider(reply(json.loads(examples(MATCH)[0][1]), model=SONNET))
+    answer = json.loads(examples(MATCH)[0][1])
+    answer["matches"] = [{**answer["matches"][0], "requirement_id": "KO-77"}]
+    provider = FakeProvider(reply(answer, model=SONNET))
     gateway = Gateway({"anthropic": provider}, MemoryCallLog(), secrets=(), sleep=lambda _: None)
-    criterion = KnockoutCriterion(**knockout(requirement_id="KO-07", citation=citation()))
+    criterion = KnockoutCriterion(**knockout(requirement_id="KO-77", citation=citation()))
     result = match_requirement(
         criterion,
         gateway=gateway,
@@ -278,10 +282,10 @@ def test_matching_sends_the_tender_id_as_a_variable_and_the_criterion_as_data(mo
         redactor=Redactor(),
         context=CONTEXT,
     )
-    assert result.status == "met" and result.requirement_id == "KO-07"
+    assert result.status == "met" and result.requirement_id == "KO-77"
     request = provider.requests[0]
     assert "has ID 42." in request.system and "{{" not in request.system
-    assert "KO-07" not in request.system and "KO-07" in request.messages[0].text
+    assert "KO-77" not in request.system and "KO-77" in request.messages[0].text
 
 
 @pytest.mark.parametrize("spec", [SCREEN, MEMO], ids=lambda spec: spec.ref.name)
@@ -402,7 +406,7 @@ def test_matching_is_never_given_formal_requirements_and_cites_facts_directly():
     # The 'met' example cites a fact without a search step.
     shown, output = examples(MATCH)[0]
     assert "get_company_facts returned" in shown and "search_company_kb returned" not in shown
-    assert json.loads(output)["company_evidence"][0]["kb_id"] == 9101
+    assert json.loads(output)["matches"][0]["company_evidence"][0]["kb_id"] == 9101
 
 
 @pytest.mark.parametrize("spec", [MEMO, MEMO_REASON], ids=lambda spec: spec.ref.name)
@@ -430,7 +434,7 @@ def test_each_example_output_validates_against_the_schema(spec):
 def test_the_examples_cover_every_decision_and_status():
     decisions = {json.loads(output)["decision"] for _, output in examples(SCREEN)}
     assert decisions == {"shortlist", "reject", "unsure"}
-    statuses = {json.loads(output)["status"] for _, output in examples(MATCH)}
+    statuses = {m["status"] for _, output in examples(MATCH) for m in json.loads(output)["matches"]}
     assert statuses == set(get_args(MatchStatus))
     assert [json.loads(output)["in_scope"] for _, output in examples(CHAT)] == [True, False]
     [draft] = [json.loads(output) for _, output in examples(MEMO)]

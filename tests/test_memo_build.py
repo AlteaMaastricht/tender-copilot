@@ -574,3 +574,34 @@ def test_the_unverified_share_boundary():
 def test_key_doc_warning_prefixes_match_ids_after_the_name():
     assert "token_budget_reached:9003,9002".startswith(KEY_DOC_WARNINGS)
     assert not "scanned_pages".startswith(KEY_DOC_WARNINGS)
+
+
+def test_commitments_are_action_rows_and_counted_in_a_limitation(tmp_path):
+    commitment = knockout(
+        requirement_id="KO-02",
+        citation=cite(Q_KO),
+        kind="minimum_requirement",
+        category="other",
+        proof=None,
+    )
+    criteria = [knockout(citation=cite(Q_KO)), commitment]
+    result, provider, _ = run(
+        tmp_path,
+        memo_case(
+            knockouts=criteria, matches=[match(requirement_id="KO-01", tender_citation=cite(Q_KO))]
+        ),
+        reply(DRAFT),
+        reply(REASON),
+    )
+    memo = result.memo
+    assert [(r.requirement_id, r.basis, r.status) for r in memo.knockout_table] == [
+        ("KO-01", "evidence", "met"),
+        ("KO-02", "commitment", "action_required"),
+    ]
+    assert "commitments_not_matched:1" in memo.limitations
+    assert "knockout_unmatched" not in memo.recommendation_reason_codes
+
+
+def test_no_commitments_means_no_limitation(tmp_path):
+    result, _, _ = run(tmp_path, memo_case(), reply(DRAFT), reply(REASON))
+    assert not any(x.startswith("commitments_not_matched") for x in result.memo.limitations)

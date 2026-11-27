@@ -303,3 +303,25 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - G1a (a) widened: any failed send with an HTTP error reply (status >= 300) is booked at zero; no status and 2xx stream cuts stay at worst case.
 - G7: `AccountError` (BaseException, in llm/client.py) for 401, 403 and 400 "credit balance"; never retried; record written with a fixed reason (no provider text); run_tender and screen_snapshot exit 4 with partial output; evals stop with exit 4, `stop_reason` "account_error", suite status `stopped_account_error`, interrupted case dropped.
 - Fix round: EVALS.md exit codes and status; distinct suite status; key-absence tests that can fail.
+
+### Entry 3 live run L5: 427081 (27 Nov 2026), STOPPED: account error 400 (credit balance) on the first call
+- Command: `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 3 --overwrite`. run_id c52e138c-823e-45c6-9ae5-e674df7bce43.
+- The first call (screening) got HTTP 400 "credit balance too low". G7 worked: one send, booked at zero, run stopped at once, exit 4. Spend USD 0.
+- The credit top-up has not reached the account or workspace that `APP_ANTHROPIC_API_KEY` uses.
+- Data loss: `--overwrite` deleted `extraction.json` and `extraction_key.json` before the run stopped (the known G6 low item). A copy of the extraction is kept as `extraction_l4.json`, but the key file was not copied, so the next run pays a fresh reduce (about USD 0.37). The map cache is intact.
+
+## Entry 3 live run L6 (27 Nov 2026)
+- Approval: credit confirmed on the APP_ANTHROPIC_API_KEY workspace; `run_tender.py --id 427081 --kb kb --max-cost-usd 3 --overwrite`, no force flags.
+- Result (run_id 83d42e2c-0443-40ca-bcfd-409877abd8ce): screening unsure (USD 0.000605); map cache 7 hits, 0 misses; extraction reduce fresh, USD 0.332178 (90 knock-out criteria, 5 award criteria, 29 contract risks); matching 102 calls, USD 2.254914, stopped at the cost cap before all 90 knock-outs were matched. Stop reason `cost_cap`, exit 3, no memo. Total USD 2.587697 of 3, no failed sends.
+- extraction.json and extraction_key.json are saved (copies: extraction_l6.json, extraction_key_l6.json), so the next run reuses the extraction.
+- Cause: the dry run assumes 10 knock-outs; 427081 has 90, and matching runs one agent loop per knock-out. This is the open design item (tag evidence vs commitment, batch matching).
+- Spend since the 25 Nov reset: about USD 6.62 logged, USD 10.79 with the L4 failed-send estimates.
+
+### Entry 3 step M1: requirement kinds and batched matching (27 Nov 2026), PASS (decider M1)
+- Files: `pipeline/schemas.py` (KnockoutBasis, EVIDENCE_CATEGORIES, knockout_basis, RequirementMatchBatch, KnockoutRow.basis), `pipeline/match.py` (match_batch, batches of 5), `prompts/match_v2.md`, `pipeline/prompt_specs.py`, `agent/loop.py` (8 steps, 150,000 tokens), `pipeline/memo.py`, `pipeline/memo_build.py`, `pipeline/memo_input.py`, `pipeline/memo_render.py`, `evals/budget.py` (matching_estimate), `scripts/run_tender.py` (real-count estimate, stop before matching, resume without --overwrite, run.json knockout_basis and estimate_source), `docs/ARCHITECTURE.md`, tests; `docs/DECISIONS.md`, `docs/plans/pipeline.md`, `docs/BUILD_QUEUE.md`.
+- Tests: 1995 passed, 1 skipped; lint clean. Fakes only; no network, no dependencies, no live model calls.
+- Extraction schemas and prompts unchanged (SHA test); the saved 427081 extraction is a key hit offline. 427081: 9 evidence, 61 commitment, 20 formal knock-outs.
+- 427081 estimate: before USD 1.76 expected / 3.93 upper (10 assumed knock-outs); old design with the real 70 matchable USD 4.88 / 12.57; after USD 0.30 / 0.85 (2 batches, extraction reused).
+- Batch constants (4 expected steps, 11,000 input and 800 output tokens per step) are first figures from the L6 log; replace after a measured batch run.
+- Open (low): the stop-before-matching check runs only after a fresh extraction; on a B8 double "met without evidence" the whole batch gets no_evidence_found.
+- Open (Arthur, M1 question b): memo_v1 and memo_reason_v1 still describe every action_required row as a formal step, so commitments read as paperwork in the memo; changing that needs a new memo prompt version.

@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 from dataclasses import dataclass
+from decimal import Decimal
 
 from llm.client import Gateway
 from llm.log import MemoryCallLog
@@ -364,3 +365,117 @@ def test_a_damaged_key_file_in_a_rerun_calls_the_reduce(tmp_path):
     go(tmp_path, provider, "--overwrite", kb=kb)
     assert map_requests(provider) == 0 and reduce_requests(provider) == 1
     assert run_json(folder)["extraction_reused"] is False
+
+
+# --- decision M1: estimate from the saved extraction, stop before matching, resume ---------
+
+
+def test_the_estimate_uses_the_real_count_when_the_saved_extraction_is_reusable(tmp_path):
+    kb = kb_copy(tmp_path)
+    _, _, folder = go(tmp_path, TenderProvider(), kb=kb)
+    saved = json.loads((folder / "extraction.json").read_text())
+    real = sum(
+        1
+        for c in saved["knockout_criteria"]
+        if c["kind"] in ("exclusion", "suitability")
+        or (c["kind"] == "minimum_requirement" and (c["proof"] or "").strip())
+    )
+    for name in ("run.json", "screening.json", "matching.json", "memo.json", "memo.md"):
+        (folder / name).unlink()
+    provider = TenderProvider()
+    _, out, _ = go(tmp_path, provider, kb=kb)  # no --overwrite: resumes
+    text = "\n".join(out)
+    assert f"the saved extraction's key matches; matching uses its {real} evidence" in text
+    assert "map and reduce are 0" in text
+    report = run_json(folder)
+    assert report["extraction_reused"] is True
+    assert "saved extraction's key matches" in report["estimate_source"]
+    reused = Decimal(report["expected_cost_usd"])
+    # The same tender with nothing saved: map and reduce are priced, ten evidence knock-outs.
+    fresh = TenderProvider()
+    _, out2, folder2 = go(tmp_path / "other", fresh, kb=kb)
+    assert "assumes 10 evidence knock-outs" in "\n".join(out2)
+    assert Decimal(run_json(folder2)["expected_cost_usd"]) > reused
+
+
+def test_a_changed_key_falls_back_to_the_default_estimate(tmp_path):
+    kb = kb_copy(tmp_path)
+    _, _, folder = go(tmp_path, TenderProvider(), kb=kb)
+    for name in ("run.json", "screening.json", "matching.json", "memo.json", "memo.md"):
+        (folder / name).unlink()
+    key = json.loads((folder / "extraction_key.json").read_text())
+    key["key"]["model"] = "other-model"
+    (folder / "extraction_key.json").write_text(json.dumps(key))
+    _, out, _ = go(tmp_path, TenderProvider(), kb=kb)
+    assert "assumes 10 evidence knock-outs" in "\n".join(out)
+
+
+def test_the_run_records_the_knockout_basis_lists(tmp_path):
+    _, _, folder = go(tmp_path, TenderProvider())
+    assert run_json(folder)["knockout_basis"] == {
+        "evidence": ["KO-01", "KO-02"],
+        "commitment": ["KO-03"],
+        "formal": ["KO-04"],
+    }
+
+
+def test_a_run_stops_before_matching_when_matching_and_memo_exceed_the_cap_left(tmp_path):
+    # Reduce bills 1.4M input tokens (USD 2.80 at USD 2 per million); the cap of 2.95 leaves
+    # about USD 0.15 for matching and the memo, which are expected to cost USD 0.18.
+    provider = TenderProvider(heavy=("ExtractionOutput",))
+    code, out, folder = go(tmp_path, provider, cap="2.95")
+    report = run_json(folder)
+    assert code == 3 and report["stop_reason"] == "cost_cap"
+    assert not any(r.tools for r in provider.requests)  # matching never started
+    assert report["stages_completed"] == ["filter", "screening", "extraction"]
+    assert (folder / "extraction.json").exists() and not (folder / "matching.json").exists()
+    assert "stopping before matching" in "\n".join(out)
+
+
+def test_resume_without_overwrite_refuses_when_a_run_output_exists(tmp_path):
+    kb = kb_copy(tmp_path)
+    _, _, folder = go(tmp_path, TenderProvider(), kb=kb)
+    for name in ("run.json", "screening.json", "matching.json", "memo.json", "memo.md"):
+        provider = TenderProvider()
+        # Only this one output is left of the run.
+        shutil.copytree(folder, tmp_path / f"copy-{name}")
+        copy = tmp_path / f"copy-{name}"
+        for other in ("run.json", "screening.json", "matching.json", "memo.json", "memo.md"):
+            if other != name:
+                (copy / other).unlink()
+        code, out, _ = go_in(tmp_path, copy, provider, kb)
+        assert code == 2 and provider.requests == [] and name in "\n".join(out)
+
+
+def go_in(tmp_path, folder, provider, kb):
+    """Run on a folder prepared elsewhere: the copy becomes the tender's output folder."""
+    target = tmp_path / "resume" / "memos" / "9001"
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(folder, target)
+    return go(tmp_path / "resume", provider, kb=kb)
+
+
+def test_resume_without_overwrite_proceeds_with_only_the_map_folder_and_extraction_files(
+    tmp_path,
+):
+    kb = kb_copy(tmp_path)
+    _, _, folder = go(tmp_path, TenderProvider(), kb=kb)
+    for name in ("run.json", "screening.json", "matching.json", "memo.json", "memo.md"):
+        (folder / name).unlink()
+    assert (folder / "map").is_dir() and (folder / "extraction_key.json").exists()
+    provider = TenderProvider()
+    code, _, _ = go(tmp_path, provider, kb=kb)
+    assert code == 0 and reduce_requests(provider) == 0 and map_requests(provider) == 0
+    assert run_json(folder)["extraction_reused"] is True
+
+
+def test_saved_extraction_files_are_kept_when_a_run_stops_before_extraction(tmp_path):
+    kb = kb_copy(tmp_path)
+    _, _, folder = go(tmp_path, TenderProvider(), kb=kb)
+    before = {n: (folder / n).read_bytes() for n in ("extraction.json", "extraction_key.json")}
+    code, _, _ = go(tmp_path, TenderProvider(decision="reject"), "--overwrite", kb=kb)
+    assert code == 0 and run_json(folder)["stop_reason"] == "screening_reject"
+    assert {n: (folder / n).read_bytes() for n in before} == before
+    assert (folder / "map").is_dir()

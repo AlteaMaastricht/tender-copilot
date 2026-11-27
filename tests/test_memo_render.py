@@ -22,7 +22,8 @@ from pipeline.memo_render import (
 )
 from pipeline.schemas import Citation
 from tests.fakes import reply
-from tests.test_memo_build import DRAFT, REASON, memo_case, run
+from tests.test_memo_build import DRAFT, Q_KO, REASON, cite, memo_case, run
+from tests.test_schemas import knockout
 
 HEADINGS = [
     "## 1. Summary",
@@ -275,3 +276,17 @@ def test_forced_run_codes_have_sentences():
 
     for code in ("forced_after_filter", "forced_after_screening"):
         assert "Unknown limitation" not in limitation_sentence(code)
+
+
+def test_commitment_rows_are_labelled_apart_from_formal_rows(tmp_path):
+    criteria = [
+        knockout(citation=cite(Q_KO), kind="minimum_requirement", category="other", proof=None),
+        knockout(requirement_id="KO-02", citation=cite(Q_KO), kind="formal"),
+    ]
+    memo = build(tmp_path, knockouts=criteria, matches=[])
+    md = render_markdown(memo)
+    commitment_row, formal_row = (_row(md, "| KO-01 "), _row(md, "| KO-02 "))
+    assert "commitment (the bid must promise this)" in commitment_row
+    assert "actie nodig" in commitment_row and "actie nodig" in formal_row
+    assert "commitment" not in formal_row and "| formal |" in formal_row
+    assert "1 requirements are commitments the bid must promise" in md

@@ -30,6 +30,15 @@ Extraction reuse (decision G6): `extraction_key.json` records the key of the red
 is unchanged, a rerun reuses the saved extraction.json: no reduce call; citations are verified
 again. run.json says `extraction_reused`. `--no-map-cache` switches reuse off too.
 
+Resume (decision M1): without --overwrite a run refuses only if run.json, screening.json,
+matching.json, memo.json or memo.md exist; map/, extraction.json and extraction_key.json may be
+there, and are used. They are never deleted at the start; extraction.json and its key are
+replaced only when a new extraction is written. The up-front estimate uses the real evidence
+knock-out count, with map and reduce at zero, when the saved extraction's reuse key matches
+(checked offline from the map cache); otherwise it assumes DEFAULT_KNOCKOUTS. After a fresh
+extraction the run stops before matching (cost_cap, exit 3) if matching plus memo is expected
+to cost more than the cap that is left.
+
 Exit codes: 0 finished, 1 a step failed, 2 usage or data error, 3 stopped by the cost cap,
 4 stopped by an account error (HTTP 401, 403 or no credit): the run ends at once, files so far kept.
 """
@@ -47,15 +56,11 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent.loop import MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET  # noqa: E402
 from agent.snapshot_backend import SnapshotToolBackend  # noqa: E402
 from evals.budget import (  # noqa: E402
     DEFAULT_KNOCKOUTS,
     MAP_OUTPUT_TOKENS,
     MAP_SECTION_CHARS,
-    MATCH_EXPECTED_STEPS,
-    MATCH_EXPECTED_TOKENS,
-    MATCH_OUTPUT_TOKENS,
     MEMO_CALLS,
     MEMO_INPUT_TOKENS,
     MEMO_OUTPUT_TOKENS,
@@ -67,6 +72,7 @@ from evals.budget import (  # noqa: E402
     Estimate,
     RunLog,
     _key_document_chars,
+    add_matching,
     capped_gateway,
     prompt_chars,
     tokens,
@@ -96,12 +102,23 @@ from llm.prompts import (  # noqa: E402
 from llm.redact import Redactor  # noqa: E402
 from llm.verified import VERIFIED_FIELD, map_models, reset_verified, set_verified  # noqa: E402
 from pipeline.env import StepEnv  # noqa: E402
-from pipeline.extract import REDUCE_MAX_TOKENS, Window, extract, window_sha256  # noqa: E402
+from pipeline.extract import (  # noqa: E402
+    REDUCE_MAX_TOKENS,
+    Window,
+    extract,
+    is_empty,
+    map_window,
+    reduce_blocks,
+    select_documents,
+    window_sha256,
+    windows,
+)
 from pipeline.filter import apply_hard_filter  # noqa: E402
+from pipeline.inputs import document_tags  # noqa: E402
 from pipeline.match import match_all  # noqa: E402
 from pipeline.memo_render import render_markdown  # noqa: E402
 from pipeline.prompt_specs import prompt_refs  # noqa: E402
-from pipeline.schemas import ExtractionOutput, ExtractionPartial  # noqa: E402
+from pipeline.schemas import ExtractionOutput, ExtractionPartial, knockout_basis  # noqa: E402
 from pipeline.screen import screen  # noqa: E402
 from rag.embed import DEFAULT_MODEL, Embedder, EmbeddingUnavailable, load_embedder  # noqa: E402
 from rag.kb import FileKb, KbError, load_kb  # noqa: E402
@@ -115,14 +132,17 @@ ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT_DIR = ROOT / "data" / "snapshot"
 OUT_DIR = ROOT / "data" / "eval_memos"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_COST_CAP, EXIT_ACCOUNT = 0, 1, 2, 3, 4
-KNOWN_OUTPUTS = (
+# The files of a finished run. Without --overwrite a run refuses if any of them exists; with it,
+# they are deleted at the start. `extraction.json`, `extraction_key.json` and `map/` are not in
+# this list: they are the resume state, replaced only when a new extraction is written (M1).
+RUN_OUTPUTS = (
     "run.json",
     "screening.json",
-    "extraction.json",
     "matching.json",
     "memo.json",
     "memo.md",
 )
+DEFAULT_EVIDENCE_SOURCE = "assumed"
 
 
 class UsageError(Exception):
@@ -231,7 +251,7 @@ class FileExtractionReuse:
     the file still has the SHA-256 recorded next to the key. The saved `verified` flags are
     dropped; the caller runs `finish`, which checks every citation against the page text again.
 
-    Build it before the old outputs are deleted: it reads both files then.
+    Build it before the run starts: it reads both files then. They are not deleted by a run.
     """
 
     FILE = "extraction_key.json"
@@ -274,15 +294,30 @@ class FileExtractionReuse:
             "blocks_sha256": _sha256(sent),
         }
 
+    def peek(
+        self, selection: Any, results: Sequence[Any], blocks: Sequence[Any], env: Any
+    ) -> ExtractionOutput | None:
+        """The saved output when its key equals the one of this input. Changes nothing.
+
+        The caller has checked that every window was a map cache hit."""
+        if (
+            self._saved_output is None
+            or self._key(selection, results, blocks, env) != self._saved_key
+        ):
+            return None
+        try:
+            return ExtractionOutput.model_validate_json(self._saved_output)
+        except ValueError:
+            return None
+
     def lookup(
         self, selection: Any, results: Sequence[Any], blocks: Sequence[Any], env: Any
     ) -> ExtractionOutput | None:
         self.key = self._key(selection, results, blocks, env)
-        if self.map_cache.misses or self._saved_output is None or self.key != self._saved_key:
+        if self.map_cache.misses:
             return None
-        try:
-            saved = ExtractionOutput.model_validate_json(self._saved_output)
-        except ValueError:
+        saved = self.peek(selection, results, blocks, env)
+        if saved is None:
             return None
         self.reused = True
         return reset_verified(saved)
@@ -295,6 +330,83 @@ class FileExtractionReuse:
             return
         text = (folder / "extraction.json").read_text(encoding="utf-8")
         _write_json(sidecar, {"key": self.key, "extraction_sha256": _sha256(text)})
+
+
+class _Miss(Exception):
+    """A window has no map cache entry: the extraction cannot be reused."""
+
+
+class _NoCalls:
+    """A gateway for the offline probe: any call means a cache miss."""
+
+    def call(self, **_: Any) -> Any:
+        raise _Miss
+
+    step = call
+
+
+class _ProbeCache:
+    """A read-only view of the map cache that counts nothing and writes nothing."""
+
+    def __init__(self, cache: FileMapCache) -> None:
+        self._cache = cache
+
+    def has(self, window: Window, env: Any) -> bool:
+        return self._cache.has(window, env)
+
+    def get(self, window: Window, env: Any) -> ExtractionPartial | None:
+        return self._cache._load(window, env)
+
+    def put(self, window: Window, env: Any, partial: ExtractionPartial) -> None:
+        raise AssertionError("the offline probe never writes")
+
+
+def saved_extraction(
+    tender: SnapshotTender,
+    reuse: FileExtractionReuse | None,
+    map_cache: FileMapCache | None,
+    env: StepEnv,
+) -> ExtractionOutput | None:
+    """The saved extraction a run would reuse, found offline: no model call, nothing written.
+
+    Repeats the map step of `extract` against the map cache only. None unless every window is a
+    cache hit and the reuse key of the resulting reduce input equals the saved one."""
+    if reuse is None or map_cache is None:
+        return None
+    selection = select_documents(tender.docs)
+    if not selection.read:
+        return None
+    tags = document_tags(tender.docs)
+    results: list[Any] = []
+    try:
+        for window in windows(selection, tags):
+            results.extend(map_window(window, env, _ProbeCache(map_cache)))  # type: ignore[arg-type]
+    except _Miss:
+        return None
+    if any(r.partial is None for r in results):
+        return None
+    kept = [r for r in results if not is_empty(r.partial)]
+    if not kept:
+        return None
+    return reuse.peek(selection, results, reduce_blocks(selection, tags, results), env)
+
+
+def evidence_count(extraction: ExtractionOutput) -> int:
+    return sum(knockout_basis(c) == "evidence" for c in extraction.knockout_criteria)
+
+
+def after_extraction_estimate(model: str, evidence: int) -> Estimate:
+    """What is still to be paid once the extraction exists: matching and the memo."""
+    estimate = Estimate(PRICES)
+    add_matching(estimate, model, evidence)
+    estimate.add(
+        "memo",
+        model,
+        calls=MEMO_CALLS,
+        tokens_in=MEMO_INPUT_TOKENS // MEMO_CALLS,
+        tokens_out=MEMO_OUTPUT_TOKENS // MEMO_CALLS,
+    )
+    return estimate
 
 
 def _money(text: str) -> Decimal:
@@ -366,9 +478,13 @@ def estimate_one(
     stage2_model: str,
     prompts: Mapping[str, Any],
     prompts_dir: Path,
+    saved_evidence: int | None = None,
 ) -> Estimate:
-    """Estimated cost of one tender, from the figures and rules of `estimate_run` (an estimate:
-    the matching count is the default of 10 knock-outs, not the real one)."""
+    """Estimated cost of one tender, from the figures and rules of `estimate_run`.
+
+    With `saved_evidence` (the evidence knock-out count of a saved extraction whose reuse key
+    matches) map and reduce are zero and matching uses that count. Without it the count is the
+    assumed DEFAULT_KNOCKOUTS and map and reduce are priced."""
     estimate = Estimate(PRICES)
     titles = len(tender.notice.title or "") + sum(len(x.title or "") for x in tender.notice.lots)
     estimate.add(
@@ -381,6 +497,10 @@ def estimate_one(
         tokens_out=SCREEN_OUTPUT_TOKENS,
     )
     if not tender.docs.readable:
+        return estimate
+    if saved_evidence is not None:
+        for stage in after_extraction_estimate(stage2_model, saved_evidence).stages.items():
+            estimate.stages[stage[0]] = stage[1]
         return estimate
     sections = -(-_key_document_chars(tender) // MAP_SECTION_CHARS)
     estimate.add(
@@ -398,22 +518,8 @@ def estimate_one(
         + sections * MAP_OUTPUT_TOKENS,
         tokens_out=REDUCE_OUTPUT_TOKENS,
     )
-    estimate.add(
-        "matching",
-        stage2_model,
-        calls=DEFAULT_KNOCKOUTS * MATCH_EXPECTED_STEPS,
-        tokens_in=MATCH_EXPECTED_TOKENS // MATCH_EXPECTED_STEPS,
-        tokens_out=MATCH_OUTPUT_TOKENS,
-        upper_calls=DEFAULT_KNOCKOUTS * MATCH_MAX_STEPS,
-        upper_in=MATCH_TOKEN_BUDGET // MATCH_MAX_STEPS,
-    )
-    estimate.add(
-        "memo",
-        stage2_model,
-        calls=MEMO_CALLS,
-        tokens_in=MEMO_INPUT_TOKENS // MEMO_CALLS,
-        tokens_out=MEMO_OUTPUT_TOKENS // MEMO_CALLS,
-    )
+    for name, stage in after_extraction_estimate(stage2_model, DEFAULT_KNOCKOUTS).stages.items():
+        estimate.stages[name] = stage
     return estimate
 
 
@@ -462,11 +568,50 @@ def run_tender(
     prompts = prompt_refs()
 
     folder = out_dir / str(publication_id)
-    existing = [p for p in folder.iterdir()] if folder.is_dir() else []
-    if existing and not overwrite:
-        raise UsageError(f"{folder} is not empty; use --overwrite to replace the files of a run")
+    finished = [name for name in RUN_OUTPUTS if (folder / name).exists()]
+    if finished and not overwrite:
+        raise UsageError(
+            f"{folder} holds the outputs of a run ({', '.join(finished)}); "
+            "use --overwrite to replace them"
+        )
 
-    estimate = estimate_one(tender, stage1_model, stage2_model, prompts, prompts_dir)
+    # The resume state is read before anything is written: map/ and the saved extraction.
+    map_cache = FileMapCache(folder / "map", prompts_dir) if use_map_cache else None
+    reuse = FileExtractionReuse(folder, map_cache, prompts_dir) if map_cache is not None else None
+    context = CallContext.new_run(tender_id=publication_id)  # one run ID for every call
+
+    def env(model: str, gateway: Any = None) -> StepEnv:
+        return StepEnv(
+            gateway=gateway,
+            model=model,
+            prompts=prompts,
+            context=context,
+            redactor=Redactor(
+                tender.contact_names,
+                organisations=[b.name for b in tender.notice.buyers if b.name],
+            ),
+        )
+
+    saved = saved_extraction(tender, reuse, map_cache, env(stage2_model, _NoCalls()))
+    estimate = estimate_one(
+        tender,
+        stage1_model,
+        stage2_model,
+        prompts,
+        prompts_dir,
+        saved_evidence=None if saved is None else evidence_count(saved),
+    )
+    if saved is None:
+        estimate_source = (
+            f"estimate: matching assumes {DEFAULT_KNOCKOUTS} evidence knock-outs "
+            "(no saved extraction with a matching key); map and reduce are priced"
+        )
+    else:
+        estimate_source = (
+            f"estimate: the saved extraction's key matches; matching uses its "
+            f"{evidence_count(saved)} evidence knock-outs; map and reduce are 0"
+        )
+    out(estimate_source)
     if estimate.expected_usd > max_cost_usd:
         raise UsageError(
             f"the expected cost USD {estimate.expected_usd:.2f} is over --max-cost-usd "
@@ -483,28 +628,14 @@ def run_tender(
 
     run_log = RunLog(max_cost_usd, sink)
     gateway = capped_gateway(gateway_factory, run_log, max_cost_usd, prompts_dir)
-    context = CallContext.new_run(tender_id=publication_id)  # one run ID for every call
 
-    def env(model: str) -> StepEnv:
-        return StepEnv(
-            gateway=gateway,  # type: ignore[arg-type]
-            model=model,
-            prompts=prompts,
-            context=context,
-            redactor=Redactor(
-                tender.contact_names,
-                organisations=[b.name for b in tender.notice.buyers if b.name],
-            ),
-        )
+    def live(model: str) -> StepEnv:
+        return env(model, gateway)
 
     folder.mkdir(parents=True, exist_ok=True)
-    map_cache = (
-        FileMapCache(folder / "map", prompts_dir) if use_map_cache else None
-    )  # --overwrite keeps map/
-    reuse = (  # reads the saved extraction before the outputs are deleted
-        FileExtractionReuse(folder, map_cache, prompts_dir) if map_cache is not None else None
-    )
-    for name in (*KNOWN_OUTPUTS, FileExtractionReuse.FILE):  # only the files a run writes
+    for (
+        name
+    ) in RUN_OUTPUTS:  # extraction.json and its key stay until a new extraction replaces them
         (folder / name).unlink(missing_ok=True)
     files, drafts = kb_counts(kb)
     line = kb_line(kb_dir, kb, search_mode)
@@ -529,7 +660,9 @@ def run_tender(
         "forced": False,  # SD9 (b): the run went on only because of --force-after-screening
         "forced_codes": [],
         "recommendation": None,
+        "estimate_source": estimate_source,
         "extraction_reused": False,  # G6: the saved extraction.json was used, no reduce call
+        "knockout_basis": None,  # M1: requirement IDs by basis, set after the extraction
         "map_cache": {"hits": 0, "misses": 0, "dir": str(map_cache.dir) if map_cache else None},
         "files": [],
     }
@@ -587,7 +720,7 @@ def run_tender(
                 for name, rule in filtered.rules.items()
                 if rule.outcome == "fail"
             ]
-        screening = screen(tender.notice, filtered, env(stage1_model))
+        screening = screen(tender.notice, filtered, live(stage1_model))
         report["screening_decision"] = screening.decision
         save("screening.json", _dump(screening))
         done("screening")
@@ -598,14 +731,30 @@ def run_tender(
 
         extraction = matching = None
         if tender.docs.readable:
-            extraction = extract(tender.docs, env(stage2_model), map_cache=map_cache, reuse=reuse)
+            extraction = extract(tender.docs, live(stage2_model), map_cache=map_cache, reuse=reuse)
             save("extraction.json", _dump(extraction))
             if reuse is not None:
                 reuse.write(folder)
                 report["extraction_reused"] = reuse.reused
+            else:  # the new extraction.json has no key: drop the old one
+                (folder / FileExtractionReuse.FILE).unlink(missing_ok=True)
             done("extraction")
+            basis: dict[str, list[str]] = {"evidence": [], "commitment": [], "formal": []}
+            for criterion in extraction.knockout_criteria:
+                basis[knockout_basis(criterion)].append(criterion.requirement_id)
+            report["knockout_basis"] = basis
+            if not report["extraction_reused"]:
+                # The up-front estimate assumed a count; now the real one is known (M1).
+                expected = after_extraction_estimate(stage2_model, len(basis["evidence"]))
+                if expected.expected_usd > max_cost_usd - run_log.committed:
+                    out(
+                        f"matching and memo are expected to cost USD {expected.expected_usd:.2f}, "
+                        f"over the USD {max_cost_usd - run_log.committed:.2f} left: stopping "
+                        "before matching"
+                    )
+                    return finish(EXIT_COST_CAP, "cost_cap")
             backend = SnapshotToolBackend(tender, searcher, kb)
-            matching = match_all(extraction, backend=backend, env=env(stage2_model))
+            matching = match_all(extraction, backend=backend, env=live(stage2_model))
             if gateway.tripped:  # some loops were cut short: the result is not a full match
                 return finish(EXIT_COST_CAP, "cost_cap")
             save("matching.json", _dump(matching))
@@ -617,7 +766,7 @@ def run_tender(
             tender.docs,
             extraction,
             matching,
-            env(stage2_model),
+            live(stage2_model),
         )
         if gateway.tripped:
             return finish(EXIT_COST_CAP, "cost_cap")

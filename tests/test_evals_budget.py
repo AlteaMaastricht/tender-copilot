@@ -149,8 +149,8 @@ def test_a_dry_run_counts_the_calls_per_stage(tmp_path):
         # Key documents of 9001 and 9002 each fit one section. 9004 is a scan: no call.
         "extraction_map": (2, 4),
         "extraction_reduce": (2, 4),
-        # 3 + 2 non-formal knock-out labels: 3 steps each expected, 6 at most.
-        "matching": (15, 30),
+        # 3 + 2 non-formal knock-out labels: one loop of 5 per tender, 4 steps expected, 8 at most.
+        "matching": (8, 16),
         # 9001, 9002 and the edge-case tender 9004: two calls each.
         "memo": (6, 12),
         # One chat question: 3 steps expected, 8 at most.
@@ -161,10 +161,10 @@ def test_a_dry_run_counts_the_calls_per_stage(tmp_path):
 def test_a_dry_run_prices_the_calls_from_the_price_table(tmp_path):
     stages = dry_run(tmp_path)[1]["by_stage"]
     # Sonnet: USD 2 in and USD 10 out per million tokens.
-    # Matching: 15 calls of 6,666 tokens in and 400 out.
-    assert Decimal(stages["matching"]["expected_usd"]) == 15 * Decimal("0.017332")
-    # Upper bound: 30 calls of 10,000 tokens in and 400 out.
-    assert Decimal(stages["matching"]["upper_bound_usd"]) == 30 * Decimal("0.024")
+    # Matching: 8 calls of 11,000 tokens in and 800 out.
+    assert Decimal(stages["matching"]["expected_usd"]) == 8 * Decimal("0.030")
+    # Upper bound: 16 calls of 18,750 tokens in and 800 out.
+    assert Decimal(stages["matching"]["upper_bound_usd"]) == 16 * Decimal("0.0455")
     # Memo: 6 calls of 7,500 tokens in and 1,500 out.
     assert Decimal(stages["memo"]["expected_usd"]) == 6 * Decimal("0.03")
     # Chat: 3 calls of 6,666 tokens in and 500 out.

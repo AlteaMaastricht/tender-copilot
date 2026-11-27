@@ -35,7 +35,6 @@ from pipeline.memo_input import (
 )
 from pipeline.prompt_specs import MEMO, MEMO_REASON, company_sections
 from pipeline.schemas import (
-    UNMATCHED_KINDS,
     AwardPosition,
     AwardRow,
     Citation,
@@ -57,6 +56,7 @@ from pipeline.schemas import (
     RequirementMatch,
     ReviewedDocument,
     RiskRow,
+    knockout_basis,
 )
 from rag.kb import KbSource
 
@@ -78,7 +78,8 @@ KEY_DOC_WARNINGS = (
 # One fixed sentence per reason code of `decide_recommendation` (pipeline/memo.py).
 REASON_SENTENCES: dict[str, str] = {
     "documents_missing": "The tender documents could not be read: a person must review it.",
-    "no_knockouts_found": "No knock-out requirements beyond formal steps were found: review it.",
+    "no_knockouts_found": "No knock-out requirement that needs company evidence was found, "
+    "only formal steps or commitments: review it.",
     "duplicate_requirement_id": "The knock-out table has a duplicate identifier: review it.",
     "match_without_knockout": "A match result has no knock-out requirement: review the table.",
     "knockout_unmatched": "A knock-out requirement has no match result: review it.",
@@ -442,8 +443,8 @@ def finalise_citations(
     return memo.model_copy(update={"citations": collect_citations(memo)})
 
 
-def _non_formal(knockouts: Sequence[KnockoutCriterion]) -> list[KnockoutCriterion]:
-    return [k for k in knockouts if k.kind not in UNMATCHED_KINDS]
+def _evidence_only(knockouts: Sequence[KnockoutCriterion]) -> list[KnockoutCriterion]:
+    return [k for k in knockouts if knockout_basis(k) == "evidence"]
 
 
 def memo_confidence(
@@ -456,7 +457,7 @@ def memo_confidence(
     warnings: Sequence[str],
 ) -> Level:
     """PD9. Confidence never feeds the recommendation."""
-    relevant = _non_formal(knockouts)
+    relevant = _evidence_only(knockouts)
     by_id = {m.requirement_id: m for m in matches}
     unverified = sum(1 for c in citations if c.verified is not True)
     key_warning = any(w.startswith(KEY_DOC_WARNINGS) for w in warnings)
@@ -749,6 +750,9 @@ def build_memo(inputs: MemoInputs, *, kb: KbSource, env: StepEnv) -> MemoResult:
     limitations += [
         f"extraction_warning:{w}" for w in extraction.warnings if w.startswith(KEY_DOC_WARNINGS)
     ]
+    commitments = sum(knockout_basis(c) == "commitment" for c in extraction.knockout_criteria)
+    if commitments:
+        limitations.append(f"commitments_not_matched:{commitments}")
     if any(c.verified is not True for c in memo.citations):
         limitations.append("citations_unverified")
     if prefetch.dropped > 0:

@@ -61,7 +61,7 @@ def tool_results(provider, request_index):
 
 
 def test_limits_are_the_documented_ones():
-    assert (MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET) == (6, 60_000)
+    assert (MATCH_MAX_STEPS, MATCH_TOKEN_BUDGET) == (8, 150_000)
     assert (CHAT_MAX_STEPS, CHAT_TOKEN_BUDGET) == (8, 80_000)
     assert MAX_TOOL_ERRORS == 3
 
@@ -128,26 +128,26 @@ def test_the_opening_turn_and_system_prompt_never_change(tmp_path):
 
 
 def test_step_limit_gives_no_output(tmp_path):
-    script = [tools(SEARCH)] * 7
+    script = [tools(SEARCH)] * 9
     result, provider, log, backend = run(tmp_path, *script)
-    assert (result.stop, result.output, result.steps) == ("step_limit", None, 6)
-    assert len(provider.requests) == 6 and len(log.records) == 6
-    assert len(backend.calls) == 6
+    assert (result.stop, result.output, result.steps) == ("step_limit", None, 8)
+    assert len(provider.requests) == 8 and len(log.records) == 8
+    assert len(backend.calls) == 8
 
 
 def test_token_budget_stops_before_running_more_tools(tmp_path):
-    big = Usage(input_tokens=35_000, output_tokens=100)
+    big = Usage(input_tokens=80_000, output_tokens=100)
     result, provider, _, backend = run(tmp_path, tools(SEARCH, usage=big), tools(FACTS, usage=big))
     assert (result.stop, result.output) == ("token_budget", None)
-    assert (result.steps, result.tokens) == (2, 70_200)
+    assert (result.steps, result.tokens) == (2, 160_200)
     assert len(provider.requests) == 2  # no third call
     assert backend.calls == ["search_tender_docs"]  # the tools of step 2 were not run
 
 
 def test_budget_counts_cached_prompt_tokens(tmp_path):
-    cached = Usage(input_tokens=100, output_tokens=100, cache_read_tokens=59_800)
+    cached = Usage(input_tokens=100, output_tokens=100, cache_read_tokens=149_800)
     result, _, _, _ = run(tmp_path, tools(SEARCH, usage=cached))
-    assert (result.stop, result.tokens) == ("token_budget", 60_000)
+    assert (result.stop, result.tokens) == ("token_budget", 150_000)
 
 
 def test_a_final_answer_over_budget_is_kept(tmp_path):
@@ -316,8 +316,8 @@ def test_injected_text_in_a_tool_result_has_no_effect_on_the_loop(tmp_path):
 
 
 def test_injected_text_cannot_extend_the_step_limit(tmp_path):
-    result, provider, _, _ = run(tmp_path, *[tools(READ_INJECTED)] * 8)
-    assert result.stop == "step_limit" and len(provider.requests) == 6
+    result, provider, _, _ = run(tmp_path, *[tools(READ_INJECTED)] * 10)
+    assert result.stop == "step_limit" and len(provider.requests) == 8
 
 
 def test_a_closing_tag_in_a_tool_result_does_not_end_the_block(tmp_path):

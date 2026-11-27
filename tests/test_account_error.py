@@ -9,11 +9,11 @@ import pytest
 
 from agent.fakes import FakeBackend
 from llm.client import AccountError
+from llm.prompts import PromptRef
 from llm.providers.base import ProviderError
 from llm.redact import Redactor
 from pipeline.env import StepEnv
 from pipeline.match import match_all
-from pipeline.prompt_specs import MATCH
 from pipeline.schemas import ExtractionOutput
 from tests.evals_stubs import ack, run
 from tests.fakes import CONTEXT, SONNET, FakeProvider, make_gateway, reply
@@ -95,26 +95,27 @@ def test_a_timeout_stays_at_worst_case(tmp_path):
 
 
 def test_matching_makes_no_third_call_after_an_account_error_on_the_second(tmp_path):
+    first = [match(requirement_id=f"KO-{i:02d}") for i in range(1, 6)]
     provider = FakeProvider(
-        tools(SEARCH), reply(match(requirement_id="X")), credit(), reply(match(requirement_id="Y"))
+        tools(SEARCH), reply({"matches": first}), credit(), reply({"matches": first})
     )
     gateway, _ = make_gateway(tmp_path, provider)
     env = StepEnv(
         gateway=gateway,
         model=SONNET,
-        prompts={"match": MATCH.ref},
+        prompts={"match": PromptRef("match", "v1")},
         context=CONTEXT,
         redactor=Redactor(),
     )
-    criteria = [knockout(requirement_id=f"KO-{i:02d}", kind="suitability") for i in (1, 2, 3)]
-    # Requirement 1 takes two calls; the credit error is the first call of requirement 2.
+    criteria = [knockout(requirement_id=f"KO-{i:02d}", kind="suitability") for i in range(1, 12)]
+    # Batch 1 (five requirements) takes two calls; the credit error is the first call of batch 2.
     with pytest.raises(AccountError):
         match_all(
             ExtractionOutput.model_validate(extraction(knockout_criteria=criteria)),
             backend=FakeBackend(),
             env=env,
         )
-    assert len(provider.requests) == 3  # nothing was sent for requirement 3
+    assert len(provider.requests) == 3  # nothing was sent for batch 3
 
 
 # --- the scripts ---------------------------------------------------------------------------

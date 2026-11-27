@@ -408,3 +408,29 @@ def test_a_match_for_a_formal_knockout_has_no_knockout_to_belong_to():
 def test_a_formal_knockout_cannot_hide_a_confirmed_gap():
     matches = [match(1, "not_met")]
     assert decide([ko(1), formal(2)], matches) == ("no_bid", ("knockout_not_met",))
+
+
+# --- commitments are not evidence knock-outs (decision M1) ---------------------
+
+
+def commitment(n: int = 2) -> KnockoutCriterion:
+    return ko(n).model_copy(update={"kind": "minimum_requirement", "category": "other"})
+
+
+def test_commitments_are_ignored_by_the_rules():
+    # The commitment has no match and would be knockout_unmatched if it counted.
+    assert decide(knockouts=[ko(), commitment()], matches=[match()]) == decide()
+
+
+def test_only_commitments_give_no_knockouts_found():
+    assert decide(knockouts=[commitment()], matches=[]) == (
+        "needs_review",
+        ("no_knockouts_found",),
+    )
+
+
+def test_a_match_for_a_commitment_is_a_match_without_a_knockout():
+    recommendation, reasons = decide(
+        knockouts=[ko(), commitment()], matches=[match(), match(2, "not_met")]
+    )
+    assert recommendation == "needs_review" and reasons == ("match_without_knockout",)

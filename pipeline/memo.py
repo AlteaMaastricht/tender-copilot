@@ -13,13 +13,13 @@ from typing import Literal
 from llm.redact import Redactor
 from pipeline.citations import PageLookup, verify_citations
 from pipeline.schemas import (
-    UNMATCHED_KINDS,
     FitDimension,
     FitDimensionName,
     FitScore,
     KnockoutCriterion,
     Recommendation,
     RequirementMatch,
+    knockout_basis,
 )
 
 # Weight in percent and who scores it, in template order (decision Q9).
@@ -141,15 +141,15 @@ def decide_recommendation(
     reads the `verified` flags that check has set; None counts as unverified.
     A knock-out is verified when both its own citation and its match's tender citation are.
 
-    Formal knock-outs are ignored: they are actions in the bid, not matched. With only formal
-    knock-outs the rules see none, and a match for a formal one has no knock-out to belong to.
+    Formal and commitment knock-outs are ignored: they are actions in the bid, not matched.
+    With only those the rules see none, and a match for one has no knock-out to belong to.
 
     A `not_met` knock-out that applies to named lots only (`applies_to_lots` not empty) gives
     `needs_review` with `lot_specific_knockout`, whatever its mitigation (decision R9).
     """
     if documents_missing:
         return RecommendationResult("needs_review", ("documents_missing",))
-    knockouts = [k for k in knockouts if k.kind not in UNMATCHED_KINDS]
+    knockouts = [k for k in knockouts if knockout_basis(k) == "evidence"]
     if not knockouts:
         return RecommendationResult("needs_review", ("no_knockouts_found",))
 

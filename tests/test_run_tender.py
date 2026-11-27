@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -54,13 +55,17 @@ class TenderProvider(FakeProvider):
     """Answers each model call by the schema in the system prompt; match loops search the KB."""
 
     def __init__(
-        self, decision: str = "shortlist", tokens: int = 1000, heavy: tuple[str, ...] = ()
+        self,
+        decision: str = "shortlist",
+        tokens: int = 1000,
+        heavy: tuple[str, ...] = (),
+        big: Usage | None = None,
     ) -> None:
         super().__init__()
         self.decision = decision
         self.usage = Usage(input_tokens=tokens, output_tokens=200)
         self.heavy = heavy  # "tools" or a schema title: those requests bill 1.4M input tokens
-        self.big = Usage(input_tokens=1_400_000, output_tokens=200)
+        self.big = big or Usage(input_tokens=1_400_000, output_tokens=200)
 
     def _usage_for(self, request: ProviderRequest) -> Usage:
         if "tools" in self.heavy and request.tools:
@@ -76,9 +81,22 @@ class TenderProvider(FakeProvider):
                 return reply(
                     "", tool_calls=(call,), usage=self._usage_for(request), model=request.model
                 )
-            if '"requirement_id":"KO-02"' in request.messages[0].text:
-                return match(status="not_met", gap="No comparable reference.", company_evidence=[])
-            return match(status="met", company_evidence=[kb_evidence()])
+            answers = []
+            for found in re.findall(r'"requirement_id":"(KO-\d+)"', request.messages[0].text):
+                if found == "KO-02":
+                    answers.append(
+                        match(
+                            requirement_id=found,
+                            status="not_met",
+                            gap="No comparable reference.",
+                            company_evidence=[],
+                        )
+                    )
+                else:
+                    answers.append(
+                        match(requirement_id=found, status="met", company_evidence=[kb_evidence()])
+                    )
+            return {"matches": answers}
         finding = {k: v for k, v in _knockout().items() if k != "requirement_id"}
         finding["citation"] = citation(document_id=1, page=2, quote=PAGE_2)
         answers = {
@@ -352,8 +370,11 @@ def test_the_bound_uses_max_tokens_the_model_and_long_rates():
 
 
 def test_the_cap_trips_inside_the_matching_loop(tmp_path):
-    provider = TenderProvider(heavy=("tools",))  # a matching step bills about USD 2.80
-    code, _, folder = go(tmp_path, provider, cap="3")
+    # A matching step bills 140,000 output tokens: below the loop's token budget of 150,000, so
+    # the loop goes on to a second step, which the cap refuses.
+    big = Usage(input_tokens=1_000, output_tokens=140_000)
+    provider = TenderProvider(heavy=("tools",), big=big)
+    code, _, folder = go(tmp_path, provider, cap="2.5")
     report = run_json(folder)
     assert code == 3 and report["stop_reason"] == "cost_cap"
     assert sum(1 for r in provider.requests if r.tools) == 1  # no request after the trip

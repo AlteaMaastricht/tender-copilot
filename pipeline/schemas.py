@@ -132,6 +132,20 @@ KnockoutKind = Literal["exclusion", "suitability", "minimum_requirement", "forma
 # Formal requirements are actions in the bid (sign a form, use a format). They are not matched
 # against company evidence and are ignored by the recommendation rules.
 UNMATCHED_KINDS: frozenset[str] = frozenset({"formal"})
+# How a knock-out is handled (decision M1). Set by code from the extracted fields; the model
+# does not write it. Only "evidence" knock-outs are matched against company evidence.
+KnockoutBasis = Literal["evidence", "commitment", "formal"]
+EVIDENCE_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "exclusion_ground",
+        "financial",
+        "insurance",
+        "certification",
+        "reference_project",
+        "staff_qualification",
+        "legal_form",
+    }
+)
 ProofWhen = Literal["uea", "with_bid", "on_request"]
 AwardBasis = Literal["bpkv", "lowest_price", "lowest_cost"]
 Framework = Literal["none", "single", "multi"]
@@ -165,6 +179,17 @@ class AwardCriterion(BaseModel):
     scoring_method: str | None = Field(description="Scale, panel, page limit or price formula")
     subcriteria: list[AwardCriterion] = []
     citation: Citation
+
+
+def knockout_basis(c: KnockoutCriterion) -> KnockoutBasis:
+    """Formal, evidence (matched against company facts) or commitment (the bid must promise it)."""
+    if c.kind in UNMATCHED_KINDS:
+        return "formal"
+    if c.kind in ("exclusion", "suitability"):
+        return "evidence"
+    if (c.proof or "").strip() or c.category in EVIDENCE_CATEGORIES:
+        return "evidence"
+    return "commitment"
 
 
 class KnockoutFinding(BaseModel):
@@ -251,6 +276,12 @@ class RequirementMatch(BaseModel):
         if self.status == "not_met" and not (self.gap and self.gap.strip()):
             raise ValueError("status 'not_met' needs a gap")
         return self
+
+
+class RequirementMatchBatch(BaseModel):
+    """The final answer of one matching loop over a batch of requirements (match_v2)."""
+
+    matches: list[RequirementMatch]
 
 
 class MatchingOutput(BaseModel):
@@ -375,7 +406,8 @@ class KnockoutRow(BaseModel):
     kind: KnockoutKind
     proof: str | None
     proof_when: ProofWhen | None
-    status: KnockoutRowStatus  # action_required: a formal requirement, never matched
+    basis: KnockoutBasis
+    status: KnockoutRowStatus  # action_required: a formal or commitment requirement, not matched
     evidence: list[KbEvidence]
     gap: str | None
     mitigation: Mitigation
@@ -384,8 +416,12 @@ class KnockoutRow(BaseModel):
 
     @model_validator(mode="after")
     def _formal_rows_are_actions(self) -> Self:
-        if (self.kind in UNMATCHED_KINDS) != (self.status == "action_required"):
-            raise ValueError("a formal knock-out has status 'action_required', and only it does")
+        if (self.basis == "formal") != (self.kind in UNMATCHED_KINDS):
+            raise ValueError("basis 'formal' goes with kind 'formal', and only with it")
+        if (self.basis != "evidence") != (self.status == "action_required"):
+            raise ValueError(
+                "a formal or commitment knock-out has status 'action_required', and only it does"
+            )
         if self.status == "action_required" and (self.evidence or self.mitigation != "none"):
             raise ValueError("an 'action_required' row has no evidence and mitigation 'none'")
         return self

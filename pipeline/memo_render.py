@@ -38,6 +38,8 @@ LIMITATION_TEXT: dict[str, str] = {
     "draft_not_written": "The memo draft was not written by the model; scores and summary are "
     "incomplete.",
     "kb_cut": "Some company knowledge base passages were left out for size.",
+    "commitments_not_matched": "{suffix} requirements are commitments the bid must promise; "
+    "they were not checked against company evidence.",
     "filter_unknown": "The {suffix} rule could not be checked: {suffix}.",
     "extraction_warning": "Extraction warning on a key document: {suffix}.",
     "forced_after_filter": "This run went on although the hard filter failed (forced run); "
@@ -63,6 +65,7 @@ STATUS_LABEL = {
     "unclear": "⚠️ onzeker",
     "action_required": "⚠️ actie nodig",
 }
+COMMITMENT_LABEL = "commitment (the bid must promise this)"
 LEVEL = {"high": "H", "medium": "M", "low": "L"}
 
 
@@ -265,7 +268,7 @@ def _knockouts(memo: Memo, ctx: _Ctx) -> list[str]:
             [
                 ko.requirement_id,
                 req,
-                ko.kind,
+                COMMITMENT_LABEL if ko.basis == "commitment" else ko.kind,
                 " · ".join(x for x in (ko.proof or "", ko.proof_when or "") if x),
                 STATUS_LABEL[ko.status],
                 ctx.kb(ko.evidence) or MISSING,

@@ -429,7 +429,7 @@ Body text in Markdown. Sections start with "## ".
 def match_all(extraction: ExtractionOutput, *, backend: ToolBackend, env: StepEnv) -> MatchingOutput
 ```
 
-**Rules.** For each criterion in `extraction.knockout_criteria` with `needs_matching(...)`, in order, call `match_requirement(criterion, gateway=env.gateway, backend=backend, model=env.model, redactor=env.redactor, context=env.context, prompt=env.prompts["match"])`. Each criterion gets its own loop; the same `CallContext` (one run ID) is reused. `award_notes = []` (5.3). A `ProviderError` inside a loop already becomes `unclear` with `loop_failed` (`run_loop` catches it), so `match_all` does not raise for model failures. Then `verify_citations(output, pages, redactor)` is not run here: `recommend` does it.
+**Rules.** (Amended by M1.) Evidence knock-outs (`knockout_basis(c) == "evidence"`) are matched in batches of up to 5 per loop, in extraction order (`match_batch`, prompt match_v2, schema RequirementMatchBatch). Commitments and formal knock-outs are not sent. Original text: For each criterion in `extraction.knockout_criteria` with `needs_matching(...)`, in order, call `match_requirement(criterion, gateway=env.gateway, backend=backend, model=env.model, redactor=env.redactor, context=env.context, prompt=env.prompts["match"])`. Each criterion gets its own loop; the same `CallContext` (one run ID) is reused. `award_notes = []` (5.3). A `ProviderError` inside a loop already becomes `unclear` with `loop_failed` (`run_loop` catches it), so `match_all` does not raise for model failures. Then `verify_citations(output, pages, redactor)` is not run here: `recommend` does it.
 
 **Tests** (add to `tests/test_match.py`): three knock-outs (one formal): two loops run, the formal one is not sent (`FakeBackend.calls` and provider requests); output order equals input order; `award_notes == []`; one loop hits the step limit → that match is `unclear`/`step_limit`, the other is the model's answer with the code-owned `requirement_id`.
 
@@ -930,3 +930,6 @@ def main(argv: Sequence[str] | None = None) -> int
 - Q8 (memo per lot) stays open; R9 is the interim rule.
 - The judge step (`prompts/judge_v1.md`) waits for Arthur's rubric.
 - The KB content (`kb/*.md`) is Arthur's to write or approve.
+
+### M1. Requirement kinds and batched matching (queue entry 3 extra, 27 Nov 2026)
+Parts (1)-(6) of decision M1 in DECISIONS.md: knockout_basis() in code (extraction schemas and prompts unchanged); commitments become action_required rows with basis "commitment" plus limitation commitments_not_matched:<n>; match_v2 batches of 5 (8 steps, 150,000 tokens per loop); real-count estimate and a stop before matching when over the remaining cap; resume without --overwrite; ARCHITECTURE 2.5, 5.x and the limits table updated. Tests as in the M1 brief. Done when: make test and ruff pass, and the 427081 estimate is reported before and after.

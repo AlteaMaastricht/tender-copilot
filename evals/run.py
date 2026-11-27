@@ -8,7 +8,8 @@ three-provider comparison is this runner run three times. A live run needs a cos
 run counts the calls and estimates the cost without building a gateway. Formulas, label
 formats and the results file are described in docs/EVALS.md.
 
-Exit codes: 0 finished, 2 usage, snapshot or label error, 3 stopped by the cost cap.
+Exit codes: 0 finished, 2 usage, snapshot or label error, 3 stopped by the cost cap,
+4 stopped by an account error (bad key, no credit).
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ from rag.embed import DEFAULT_MODEL as DEFAULT_EMBEDDING_MODEL
 from rag.embed import MODELS, Embedder, EmbeddingUnavailable, load_embedder
 
 ROOT = Path(__file__).resolve().parent.parent
-EXIT_OK, EXIT_USAGE, EXIT_COST_CAP = 0, 2, 3
+EXIT_OK, EXIT_USAGE, EXIT_COST_CAP, EXIT_ACCOUNT = 0, 2, 3, 4
 AS_OF_RULE = "published_plus_1_day"
 SEARCHING_SUITES = frozenset({"knockout", "memo", "edge_cases"})  # steps that search the KB
 SNAPSHOT_DIR = ROOT / "data" / "snapshot"
@@ -360,7 +361,9 @@ def _run(
         "started_at": started.isoformat(timespec="seconds"),
         "finished_at": now().isoformat(timespec="seconds"),
         "completed": not runner.stopped,
-        "stop_reason": "cost_cap" if runner.stopped else None,
+        "stop_reason": (
+            "account_error" if runner.account_error else "cost_cap" if runner.stopped else None
+        ),
         "not_recommended": overall["gate"] == "fail",
         "git_dirty": dirty,
         "params": {
@@ -394,7 +397,9 @@ def _run(
     }
     path = append_run(config.results_dir, day, commit, entry)
     write_cases(config.results_dir, day, commit, str(run_id), runner.cases)
-    _print_summary(results, entry, path, out)
+    _print_summary(results, entry, path, out, runner.account_error)
+    if runner.account_error:
+        return EXIT_ACCOUNT
     return EXIT_COST_CAP if runner.stopped else EXIT_OK
 
 
@@ -403,6 +408,7 @@ def _print_summary(
     entry: Mapping[str, Any],
     path: Path,
     out: Callable[[str], None],
+    account_error: str | None = None,
 ) -> None:
     for name, result in results.items():
         score = suite_score(name, result)
@@ -415,7 +421,9 @@ def _print_summary(
         f"cost USD {cost['total_usd']}  per 100 screened {cost['per_100_screened_usd']}  "
         f"per memo {cost['per_memo_usd']}"
     )
-    if entry["stop_reason"]:
+    if entry["stop_reason"] == "account_error":
+        out(f"stopped: {account_error}; the scores cover the finished cases only")
+    elif entry["stop_reason"]:
         out("stopped: the cost cap was reached; the scores cover the finished cases only")
     out(f"results: {path}")
 

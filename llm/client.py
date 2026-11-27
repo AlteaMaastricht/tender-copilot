@@ -178,13 +178,47 @@ class _Tally:
     stop_reason: str | None = None
 
 
+class AccountError(BaseException):  # noqa: N818 - a stop signal, like CostCapReached
+    """The provider refused the account: bad key (401), no permission (403) or no credit (400).
+
+    Retrying or going on cannot help, so every run stops at once (DECISIONS.md G7). A
+    `BaseException` so that the `except Exception` handlers in matching, the agent loop, memo
+    fallbacks and eval cases cannot swallow it. The gateway has already logged the call (status
+    `provider_error`, booked at zero) when it raises this. `reason` is a fixed phrase: the
+    provider's own text is not kept.
+    """
+
+    def __init__(self, provider: str, status_code: int, reason: str) -> None:
+        self.provider = provider
+        self.status_code = status_code
+        self.reason = reason
+        super().__init__(self.summary)
+
+    @property
+    def summary(self) -> str:
+        """The one line a script prints. Holds no key."""
+        return f"{self.provider.capitalize()} account error {self.status_code}: {self.reason}"
+
+
+def _account_reason(exc: ProviderError) -> str | None:
+    """Why the provider refused the account, or None when this is not an account error."""
+    code = exc.status_code
+    if code == 401:
+        return "API key rejected"
+    if code == 403:
+        return "permission denied"
+    if code == 400 and "credit balance" in str(exc).lower():
+        return "credit balance too low"
+    return None
+
+
 def _bills_nothing(exc: ProviderError) -> bool:
-    """A reply with status 429 or 5xx came back before any output: nothing was billed (G1a).
+    """An HTTP error reply came back before any output: nothing was billed (G1a, widened G7).
 
     No status (timeout, connection error) or a stream cut after a 200 stays at worst case.
     """
     code = exc.status_code
-    return code is not None and (code == 429 or code >= 500)
+    return code is not None and code >= 300
 
 
 def build_system_prompt(
@@ -412,6 +446,10 @@ class Gateway:
                     messages += [assistant, Message("user", text=retry_text)]
                     continue
                 return self._step(output, response, assistant, tally)
+        except AccountError as exc:
+            status = "provider_error"
+            error = self._scrub(f"AccountError {exc.status_code}: {exc.reason}")
+            raise
         except ProviderError as exc:
             status = "provider_error"
             code = f" {exc.status_code}" if exc.status_code is not None else ""
@@ -446,9 +484,10 @@ class Gateway:
         Only the sends are timed. The wait before a retry goes to `backoff_ms`, so latency
         measures the provider and not how long a rate limit told us to wait.
 
-        A failed send reports no usage, so it is booked at its worst case, except a 429 or 5xx
-        reply, which produced no output and bills nothing (G1a): it is counted and booked at
-        zero. A timeout is never
+        A failed send reports no usage, so it is booked at its worst case, except one that got
+        an HTTP error reply (status 300 or more), which produced no output and bills nothing
+        (G1a, widened by G7): it is counted and booked at zero. An account error (401, 403, no
+        credit) is booked, then raised as `AccountError` and never retried. A timeout is never
         retried (the provider may still be generating); other retryable errors are, at most
         three times.
         """
@@ -469,6 +508,9 @@ class Gateway:
                             output_tokens=request.max_tokens,
                         )
                     )
+                if (reason := _account_reason(exc)) is not None:
+                    assert exc.status_code is not None
+                    raise AccountError(provider.name, exc.status_code, reason) from None
                 if not exc.retryable or attempt == MAX_ATTEMPTS - 1:
                     raise
                 error = exc

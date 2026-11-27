@@ -142,7 +142,7 @@ def test_cached_tokens_are_counted_in_input_tokens(tmp_path):
 
 def test_a_key_in_an_error_message_never_reaches_the_log(tmp_path):
     other = "another-secret-value-123"
-    error = ProviderError(f"401 invalid x-api-key {KEY} (Bearer {other})", status_code=401)
+    error = ProviderError(f"401 invalid x-api-key {KEY} (Bearer {other})", status_code=422)
     gateway, log = make_gateway(tmp_path, FakeProvider(error), secrets=[other])
     sink = JsonlCallLog(tmp_path / "calls.jsonl")
     with pytest.raises(ProviderError):
@@ -150,7 +150,7 @@ def test_a_key_in_an_error_message_never_reaches_the_log(tmp_path):
     sink.write(log.records[0])
     for text in (log.records[0].error, sink.path.read_text(), repr(log.records[0])):
         assert KEY not in text and other not in text and "sk-ant" not in text
-    assert log.records[0].error == "ProviderError 401: 401 invalid x-api-key [KEY] (Bearer [KEY])"
+    assert log.records[0].error == "ProviderError 422: 401 invalid x-api-key [KEY] (Bearer [KEY])"
 
 
 def test_keys_are_read_from_the_environment_for_scrubbing(tmp_path, monkeypatch):
@@ -160,14 +160,14 @@ def test_keys_are_read_from_the_environment_for_scrubbing(tmp_path, monkeypatch)
 
     monkeypatch.setenv("MISTRAL_API_KEY", "mistral-fake-key-0123456789")
     log = MemoryCallLog()
-    error = http_error(403)
+    error = http_error(422)
     error.args = ("forbidden for mistral-fake-key-0123456789",)
     gateway = Gateway(
         {"anthropic": FakeProvider(error)}, log, prompts_dir=make_prompts_dir(tmp_path)
     )
     with pytest.raises(ProviderError):
         screen(gateway)
-    assert log.records[0].error == "ProviderError 403: forbidden for [KEY]"
+    assert log.records[0].error == "ProviderError 422: forbidden for [KEY]"
 
 
 def test_error_text_is_shortened(tmp_path):

@@ -31,7 +31,7 @@ from evals.metrics import (
 from evals.snapshot import Snapshot, SnapshotTender, as_of_date, ground_truth, load_tender
 from evals.targets import WAITING_FOR, StepEnv, Targets
 from ingest.parsing import start_of_day
-from llm.client import CallContext, Gateway
+from llm.client import AccountError, CallContext, Gateway
 from llm.prompts import PromptRef
 from llm.redact import Redactor
 from pipeline.filter import FilterResult, apply_hard_filter
@@ -42,7 +42,8 @@ SUITE_ORDER = metrics.SUITES  # cheapest first: retrieval makes no model call
 
 @dataclass(frozen=True, slots=True)
 class SuiteResult:
-    status: str  # ok, no_labels, not_built, no_rubric, stopped_cost_cap, not_run
+    status: str  # ok, no_labels, not_built, no_rubric, stopped_cost_cap,
+    # stopped_account_error, not_run
     n: int = 0
     metrics: dict[str, Any] = field(default_factory=dict)
     detail: str | None = None  # for not_built: what the suite waits for
@@ -138,7 +139,8 @@ class Runner:
         self._clock = clock
 
         self.cases: list[dict[str, Any]] = []
-        self.stopped = False  # the cost cap was reached
+        self.stopped = False  # the cost cap was reached, or the account was refused
+        self.account_error: str | None = None  # set when the provider refused the account (G7)
         self.screened = 0  # tenders sent to the screening model
         self.memo_tenders: set[int] = set()
         self.memos_produced = 0
@@ -158,7 +160,12 @@ class Runner:
             if name not in names:
                 continue
             if self.stopped:
-                results[name] = SuiteResult("not_run", detail="the cost cap was reached")
+                results[name] = SuiteResult(
+                    "not_run",
+                    detail="the account was refused"
+                    if self.account_error
+                    else "the cost cap was reached",
+                )
                 continue
             results[name] = getattr(self, f"_suite_{name}")()
         return results
@@ -171,6 +178,12 @@ class Runner:
                 return
             yield row
 
+    def _stop(self, signal: BaseException) -> None:
+        """End the run: the cap was reached, or the provider refused the account (G7)."""
+        self.stopped = True
+        if isinstance(signal, AccountError):
+            self.account_error = signal.summary
+
     def _tripped(self) -> bool:
         """The gateway refused a call because it could pass the cap."""
         return bool(getattr(self.gateway, "tripped", False))
@@ -178,8 +191,11 @@ class Runner:
     def _cap_hit(self) -> bool:
         return self.log.cap_reached or self._tripped()
 
+    def _stopped_status(self) -> str:
+        return "stopped_account_error" if self.account_error else "stopped_cost_cap"
+
     def _status(self) -> str:
-        return "stopped_cost_cap" if self.stopped else "ok"
+        return self._stopped_status() if self.stopped else "ok"
 
     def _not_built(self, needed: Sequence[str]) -> SuiteResult | None:
         missing = self.targets.missing(needed)
@@ -379,8 +395,8 @@ class Runner:
                     actual=row.actual, filter_passed=row.filter_passed, decision=row.decision,
                     predicted=metrics.screening_positive(row), error=error,
                 )  # fmt: skip
-        except CostCapReached:  # a call the budget refused: stop, drop its case
-            self.stopped = True
+        except (CostCapReached, AccountError) as stop:  # stop, drop the interrupted case
+            self._stop(stop)
         return SuiteResult(
             self._status(), len(rows), metrics.screening_metrics(rows, self.min_precision)
         )
@@ -428,8 +444,8 @@ class Runner:
                     "extraction", label.publication_id, label.publication_id,
                     units={name: values for name, values in grade.units.items()}, error=error,
                 )  # fmt: skip
-        except CostCapReached:  # a call the budget refused: stop, drop its case
-            self.stopped = True
+        except (CostCapReached, AccountError) as stop:  # stop, drop the interrupted case
+            self._stop(stop)
         fields = {name: metrics.field_summary(units[name], count) for name in units}
         return SuiteResult(
             self._status(),
@@ -509,8 +525,8 @@ class Runner:
                     ),
                     error=error,
                 )  # fmt: skip
-        except CostCapReached:  # a call the budget refused: stop, drop its case
-            self.stopped = True
+        except (CostCapReached, AccountError) as stop:  # stop, drop the interrupted case
+            self._stop(stop)
         values = metrics.knockout_metrics(graded)
         values["errors"] = errors
         if wants_status and self.targets.match is None:
@@ -561,8 +577,8 @@ class Runner:
                     scores.append(score)
                 self._row("memo", publication_id, publication_id,
                           memo_sha256=digest, judge_score=score, error=error)  # fmt: skip
-        except CostCapReached:  # a call the budget refused: stop, drop its case
-            self.stopped = True
+        except (CostCapReached, AccountError) as stop:  # stop, drop the interrupted case
+            self._stop(stop)
 
         values: dict[str, Any] = {
             "verified_citation_share": metrics.proportion(verified, total),
@@ -570,7 +586,7 @@ class Runner:
             "errors": errors,
         }
         if self.stopped:
-            return SuiteResult("stopped_cost_cap", count, values)
+            return SuiteResult(self._stopped_status(), count, values)
         if rubric is None:
             return SuiteResult("no_rubric", count, values)
         if not judging:
@@ -606,8 +622,8 @@ class Runner:
                 try:
                     memo = Memo.model_validate_json(data)
                     judged[digest] = self._judge(memo, self._tender(memo.tender_id))
-                except CostCapReached:
-                    self.stopped = True  # the run stops; the check covers fewer memos
+                except (CostCapReached, AccountError) as stop:
+                    self._stop(stop)  # the run stops; the check covers fewer memos
                     break
                 except Exception:
                     continue  # a stored memo that cannot be judged is left out of the check
@@ -649,8 +665,8 @@ class Runner:
                 invalid += status == "invalid_label"
                 self._row("edge_cases", case.case_id, case.publication_id,
                           type=case.type, status=status, failed_keys=keys, error=error)  # fmt: skip
-        except CostCapReached:  # a call the budget refused: stop, drop its case
-            self.stopped = True
+        except (CostCapReached, AccountError) as stop:  # stop, drop the interrupted case
+            self._stop(stop)
         return SuiteResult(
             self._status(),
             passed + failed + invalid,

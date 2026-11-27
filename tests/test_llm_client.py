@@ -139,7 +139,7 @@ def test_a_transient_failure_is_retried(tmp_path, status):
     assert (log.records[0].status, log.records[0].network_retries) == ("ok", 1)
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 404, 413, 422])
+@pytest.mark.parametrize("status", [400, 404, 413, 422])
 def test_a_client_error_is_not_retried(tmp_path, status):
     provider, gateway, log, call = run(tmp_path, http_error(status), reply())
     with pytest.raises(ProviderError):

@@ -442,12 +442,13 @@ def test_a_503_that_ends_the_call_is_still_zero(tmp_path):
     assert (log.records[0].failed_sends, log.records[0].failed_send_estimate_usd) == (4, 0)
 
 
-def test_a_400_reply_is_not_a_429_or_5xx_so_it_stays_at_worst_case(tmp_path):
-    provider = FakeProvider(http_error(400))
+@pytest.mark.parametrize("status", [400, 404, 413, 422])
+def test_any_http_error_reply_is_booked_at_zero(tmp_path, status):  # G1a widened by G7
+    provider = FakeProvider(http_error(status))
     gateway, log = make_gateway(tmp_path, provider)
     with pytest.raises(ProviderError):
         screen(gateway, max_tokens=8_000)
-    assert log.records[0].failed_send_estimate_usd == per_send(provider, 8_000)
+    assert (log.records[0].failed_sends, log.records[0].failed_send_estimate_usd) == (1, 0)
 
 
 def test_a_timeout_and_a_connection_error_stay_at_worst_case(tmp_path):

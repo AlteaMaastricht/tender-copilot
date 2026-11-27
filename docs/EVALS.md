@@ -29,7 +29,7 @@ python -m evals.run --stage1-model M1 --stage2-model M2 [--judge-model MJ]
 - `--embedding-model NAME` (default `bge-m3`) is the embedder for the retrieval suite, recorded in `params.embedding_model`. It is loaded from `data/models/` and never downloaded. When it cannot be loaded (no `embed` extra, or no model on disk), the retrieval suite runs lexical-only, and `params` records `retrieval_mode: "lexical"` and `embedding_unavailable` with the reason (SD2 amendment). Embeddings are cached under `data/embeddings/` (git-ignored). The embedder is also loaded for the knockout, memo and edge-case suites when the snapshot has a KB (their match, chat and memo steps search it); without one they run lexical-only (SD8). `params.search_mode` (`lexical` or `hybrid`) and `params.kb_version` record what the run used; compare runs only with the same values.
 - `--list-docs` prints the documents of one tender with their `doc_key`, for labelling.
 - A live run without `--max-cost-usd` is refused. There is no default cap.
-- Exit codes: 0 finished; 2 usage, snapshot or label error (nothing called, nothing written); 3 stopped by the cost cap (results written).
+- Exit codes: 0 finished; 2 usage, snapshot or label error (nothing called, nothing written); 3 stopped by the cost cap (results written); 4 stopped by an account error (bad key or no credit: results written with `stop_reason: "account_error"`, the interrupted case dropped, later suites `not_run`).
 
 Every model call goes through `llm/client.py`. The runner has no network or database code.
 
@@ -46,7 +46,7 @@ The evals call the real pipeline steps, listed in `evals/targets.py`. A step tha
 | memo | extraction, matching, memo assembly; the judge needs your rubric and `prompts/judge_v1.md` |
 | edge_cases | screening, extraction, matching, memo; chat cases need a chat step |
 
-Suite statuses: `ok`, `no_labels` (label file missing), `not_built`, `no_rubric` (memo only), `stopped_cost_cap` (scores cover the finished cases only), `not_run` (the cap was reached in an earlier suite).
+Suite statuses: `ok`, `no_labels` (label file missing), `not_built`, `no_rubric` (memo only), `stopped_cost_cap` or `stopped_account_error` (scores cover the finished cases only), `not_run` (the cap was reached or the account was refused in an earlier suite).
 
 Suites run in this order: retrieval, screening, extraction, knockout, memo, edge_cases. A step runs once per tender in a run: the extraction of a tender is reused by the knock-out, memo and edge-case suites.
 
@@ -317,6 +317,8 @@ All files are JSONL, UTF-8, one object per line, in `evals/datasets/`. The runne
 Per-case rows go to `evals/results/<date>_<commit>_cases/<run_id>.jsonl`. They hold identifiers and outcomes only: no document text, no model free text, no contact data. A failed step is recorded by its error type, never its message.
 
 **Cost cap.** `--max-cost-usd` has no default (decision Q12 is open). The run's call log adds up `cost_usd` of every call, failed calls included. The runner checks the sum before each case. At or over the cap it starts no further case: the current suite is `stopped_cost_cap`, later suites are `not_run`, the results are written with `completed: false` and `stop_reason: "cost_cap"`, and the exit code is 3. The overshoot is at most one case.
+
+**Account errors.** An HTTP 401, 403 or 400 "credit balance too low" from the provider stops the run at once: the current suite is `stopped_account_error`, the interrupted case is dropped, later suites are `not_run`, the results are written with `completed: false` and `stop_reason: "account_error"`, one line naming the cause is printed (no key), and the exit code is 4.
 
 **Dry run.** No gateway is built, so no model can be called. The code steps still run: snapshot check, label loading, hard filter. The output is the calls per stage and two cost figures from `llm/prices.py`, `expected_usd` and `upper_bound_usd`, with every assumption used. Nothing is written to `evals/results/`. The estimate covers all selected suites as if their steps were built.
 

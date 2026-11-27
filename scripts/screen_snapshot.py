@@ -16,7 +16,9 @@ decision text means `shortlist`). Ties: fewer `key_chars`, then the lower id. "n
 tender qualifies.
 
 Exit codes as run_tender: 0 finished, 1 a screening call failed for some tender (recorded, the
-run went on), 2 usage or data error, 3 stopped by the cost cap (partial results are written).
+run went on), 2 usage or data error, 3 stopped by the cost cap (partial results are written),
+4 stopped by an account error
+(HTTP 401, 403 or no credit; partial results are written, the rest stay not_run).
 Reads the snapshot; writes only under `--out`. Contact names are redacted from model input.
 """
 
@@ -38,7 +40,7 @@ import run_tender as rt  # noqa: E402
 from evals.budget import RunLog  # noqa: E402
 from evals.snapshot import SnapshotError, as_of_date, load_tender, open_snapshot  # noqa: E402
 from ingest.parsing import start_of_day  # noqa: E402
-from llm.client import CallContext, Gateway  # noqa: E402
+from llm.client import AccountError, CallContext, Gateway  # noqa: E402
 from llm.log import CallLog, JsonlCallLog  # noqa: E402
 from llm.prices import PRICES  # noqa: E402
 from llm.prompts import PROMPTS_DIR  # noqa: E402
@@ -53,7 +55,7 @@ from pipeline.screen import screen  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "data" / "eval_memos" / "_screening"
 OUT_FILE = "screening_pass.json"
-EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_COST_CAP = rt.EXIT_OK, 1, 2, 3
+EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_COST_CAP, EXIT_ACCOUNT = rt.EXIT_OK, 1, 2, 3, 4
 CHOSEN_FILTER = ("pass", "unknown")
 CHOSEN_DECISIONS = ("shortlist", "unsure")  # the schema's literals; shortlist is "relevant"
 STATUS_OK, STATUS_NOT_RUN = "ok", "not_run"
@@ -151,6 +153,7 @@ def screen_snapshot(
     run_id = CallContext.new_run().run_id  # one run ID for every call
     stop_reason: str | None = None
     code = EXIT_OK
+    account_line: str | None = None
 
     for tender, row in zip(tenders, rows, strict=True):
         env = StepEnv(
@@ -168,6 +171,11 @@ def screen_snapshot(
         except rt.CostCapReached:
             row["screening_status"] = "cost_cap"
             stop_reason, code = "cost_cap", EXIT_COST_CAP
+            break
+        except AccountError as exc:  # G7: no further call can work; the rest stay not_run
+            row["screening_status"] = "account_error"
+            stop_reason, code = f"account_error:{exc.status_code}", EXIT_ACCOUNT
+            account_line = exc.summary
             break
         except Exception as exc:  # noqa: BLE001 - recorded by type only; text may hold tender text
             if gateway.tripped:
@@ -200,6 +208,8 @@ def screen_snapshot(
     target = out_dir / OUT_FILE
     target.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    if account_line:
+        out(account_line)
     out(f"run_id {run_id}")
     out(f"snapshot {snapshot.version}, model {model}, stop reason: {stop_reason}")
     for line in table(rows):

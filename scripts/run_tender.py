@@ -30,7 +30,8 @@ Extraction reuse (decision G6): `extraction_key.json` records the key of the red
 is unchanged, a rerun reuses the saved extraction.json: no reduce call; citations are verified
 again. run.json says `extraction_reused`. `--no-map-cache` switches reuse off too.
 
-Exit codes: 0 finished, 1 a step failed, 2 usage or data error, 3 stopped by the cost cap.
+Exit codes: 0 finished, 1 a step failed, 2 usage or data error, 3 stopped by the cost cap,
+4 stopped by an account error (HTTP 401, 403 or no credit): the run ends at once, files so far kept.
 """
 
 from __future__ import annotations
@@ -81,6 +82,7 @@ from evals.snapshot import (  # noqa: E402
 from evals.targets import _memo_step  # noqa: E402
 from ingest.parsing import start_of_day  # noqa: E402
 from llm.client import (  # noqa: E402
+    AccountError,
     CallContext,
     Gateway,
     build_system_prompt,
@@ -112,7 +114,7 @@ __all__ = ["CappedGateway", "worst_case_cost"]
 ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT_DIR = ROOT / "data" / "snapshot"
 OUT_DIR = ROOT / "data" / "eval_memos"
-EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_COST_CAP = 0, 1, 2, 3
+EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_COST_CAP, EXIT_ACCOUNT = 0, 1, 2, 3, 4
 KNOWN_OUTPUTS = (
     "run.json",
     "screening.json",
@@ -638,6 +640,9 @@ def run_tender(
         done("memo")
     except CostCapReached:
         return finish(EXIT_COST_CAP, "cost_cap")
+    except AccountError as exc:  # G7: no further call can work
+        out(exc.summary)
+        return finish(EXIT_ACCOUNT, f"account_error:{exc.status_code}")
     except Exception as exc:  # noqa: BLE001 - recorded by type only; its text may hold tender text
         if gateway.tripped:
             return finish(EXIT_COST_CAP, "cost_cap")

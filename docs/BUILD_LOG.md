@@ -288,3 +288,18 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Key: ordered map keys, document selection, reduce prompt version, reduce system-prompt SHA, model, ExtractionOutput schema SHA, reduce max_tokens, SHA of the redacted reduce blocks; plus the SHA of extraction.json. Reuse only on a full map-cache hit with an equal key; reused output is re-verified by `finish()`.
 - Reviewer escalated (no code defect): L3's extraction.json has no key, so the approved run pays a fresh reduce. Decider G6-a (pending Arthur review): run as approved, L3 files copied aside first.
 - Open (low): a rerun with --overwrite that stops before extraction deletes the saved extraction.
+
+### Entry 3 live run L4: 427081 (27 Nov 2026), STOPPED: Anthropic credit balance exhausted
+- Command: `scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 5.5 --overwrite` (decider G6-a; L3 files kept as `extraction_l3_unkeyed.json`, `run_l3_cached_maps.json`). run_id 98ef1d5c-78e6-469e-adbb-6912e2b5e3cd.
+- Screening USD 0.000658. Map cache 7 hits, 0 misses (no map calls). Fresh reduce (no key for L3) USD 0.372254; extraction_key.json written; 90 knock-outs, same count as L3.
+- Matching: 54 calls ok (USD 0.648446), then 24 sends failed with HTTP 400 "Your credit balance is too low to access the Anthropic API". Each was booked at worst case (400 is not covered by G1a (a)): USD 4.1654 of estimates, so committed reached USD 5.186758 and the cap stopped the run (exit 3). No memo.
+- Logged (billed) USD 1.021358. Since the 25 Nov reset: USD 4.03 logged, USD 8.20 counting failed-send estimates.
+- Gaps found: (1) a non-retryable account error (credit balance, auth) does not stop the run; matching kept sending, one requirement after another, until the cap; (2) a 400 that bills nothing is booked at worst case.
+- Blocker: no further live calls are possible until the Anthropic credit is topped up (Arthur).
+
+### Entry 3 step G7: account errors and HTTP error replies (27 Nov 2026), PASS after 1 fix round
+- Files: `llm/client.py`, `evals/run.py`, `evals/suites.py`, `scripts/run_tender.py`, `scripts/screen_snapshot.py`, `docs/ARCHITECTURE.md` (failed_send_estimate_usd row only), `docs/EVALS.md`, `tests/test_account_error.py`, `tests/test_llm_client.py`, `tests/test_llm_streaming.py`, `tests/test_llm_env.py`, `tests/test_llm_log.py`, `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`.
+- Tests: 1953 passed, 1 skipped; lint clean. Fakes only; no network, no dependencies, no live model calls.
+- G1a (a) widened: any failed send with an HTTP error reply (status >= 300) is booked at zero; no status and 2xx stream cuts stay at worst case.
+- G7: `AccountError` (BaseException, in llm/client.py) for 401, 403 and 400 "credit balance"; never retried; record written with a fixed reason (no provider text); run_tender and screen_snapshot exit 4 with partial output; evals stop with exit 4, `stop_reason` "account_error", suite status `stopped_account_error`, interrupted case dropped.
+- Fix round: EVALS.md exit codes and status; distinct suite status; key-absence tests that can fail.

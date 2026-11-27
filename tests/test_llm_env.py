@@ -72,7 +72,7 @@ def test_a_key_from_the_env_file_is_scrubbed_from_logged_errors(env_file, tmp_pa
     from tests.fakes import make_prompts_dir
 
     log = MemoryCallLog()
-    error = ProviderError(f"401 invalid key {FAKE}", status_code=401)
+    error = ProviderError(f"422 invalid key {FAKE}", status_code=422)
     gateway = Gateway(
         {"anthropic": FakeProvider(error)}, log, prompts_dir=make_prompts_dir(tmp_path)
     )
@@ -87,5 +87,5 @@ def test_a_key_from_the_env_file_is_scrubbed_from_logged_errors(env_file, tmp_pa
             redactor=Redactor(),
             context=CONTEXT,
         )
-    assert log.records[0].error == "ProviderError 401: 401 invalid key [KEY]"
+    assert log.records[0].error == "ProviderError 422: 422 invalid key [KEY]"
     assert make_gateway  # fixture helpers stay importable

@@ -278,15 +278,24 @@ def test_forced_run_codes_have_sentences():
         assert "Unknown limitation" not in limitation_sentence(code)
 
 
-def test_commitment_rows_are_labelled_apart_from_formal_rows(tmp_path):
+def test_commitments_have_their_own_section_apart_from_formal_rows(tmp_path):
     criteria = [
         knockout(citation=cite(Q_KO), kind="minimum_requirement", category="other", proof=None),
         knockout(requirement_id="KO-02", citation=cite(Q_KO), kind="formal"),
     ]
     memo = build(tmp_path, knockouts=criteria, matches=[])
     md = render_markdown(memo)
-    commitment_row, formal_row = (_row(md, "| KO-01 "), _row(md, "| KO-02 "))
-    assert "commitment (the bid must promise this)" in commitment_row
-    assert "actie nodig" in commitment_row and "actie nodig" in formal_row
-    assert "commitment" not in formal_row and "| formal |" in formal_row
+    section4 = md[md.index("## 4. Knock-out table") : md.index("## 4b.")]
+    section4b = md[md.index("## 4b.") : md.index("## 5.")]
+    assert "| KO-02 " in section4 and "actie nodig" in _row(section4, "| KO-02 ")
+    assert "| KO-01 " not in section4
+    assert "Check you can deliver this" in section4b and "| KO-01 " in section4b
+    assert "| KO-02 " not in section4b and "formal" not in section4b.lower()
+    assert "actie nodig" not in section4b
+    assert md.index("## 4. ") < md.index("## 4b.") < md.index("## 5.")
     assert "1 requirements are commitments the bid must promise" in md
+
+
+def test_memo_without_commitments_has_no_commitment_section(tmp_path):
+    md = render_markdown(build(tmp_path))
+    assert "## 4b." not in md and "Check you can deliver this" not in md

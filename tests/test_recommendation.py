@@ -12,6 +12,7 @@ from pipeline.schemas import (
     KbEvidence,
     KnockoutCriterion,
     RequirementMatch,
+    knockout_basis,
 )
 
 COPILOT = [name for name, (_, by) in FIT_WEIGHTS.items() if by == "copilot"]
@@ -434,3 +435,13 @@ def test_a_match_for_a_commitment_is_a_match_without_a_knockout():
         knockouts=[ko(), commitment()], matches=[match(), match(2, "not_met")]
     )
     assert recommendation == "needs_review" and reasons == ("match_without_knockout",)
+
+
+def test_many_commitments_beside_met_evidence_knockouts_do_not_force_needs_review():
+    commitments = [
+        ko(n).model_copy(update={"kind": "minimum_requirement", "category": "other"})
+        for n in range(2, 62)
+    ]
+    assert all(knockout_basis(c) == "commitment" for c in commitments)
+    result = decide([ko(1), *commitments], [match(1)])
+    assert result == ("bid", ("fit_bid",))

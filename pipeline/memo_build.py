@@ -265,7 +265,7 @@ def draft_fallback(inputs: MemoInputs, award: Sequence[AwardItem], env: StepEnv)
 @dataclass(frozen=True, slots=True)
 class MemoResult:
     memo: Memo
-    prompt_version: str  # "memo_v1+memo_reason_v1"
+    prompt_version: str  # "memo_v2+memo_reason_v2"
     model: str
     fit_score: int | None
     fit_score_min: int
@@ -315,7 +315,7 @@ def reason_blocks(
     award_rows: Sequence[AwardRow],
     risks: Sequence[RiskRow],
 ) -> list[UntrustedText]:
-    """The four blocks `memo_reason_v1` names. No citations, no quotes, no rationale text.
+    """The four blocks `memo_reason_v2` names. No citations, no quotes, no rationale text.
 
     Human dimensions are never sent (ARCHITECTURE 3, memo_human_inputs): the fit block lists
     the copilot dimensions only.
@@ -332,6 +332,7 @@ def reason_blocks(
                     "requirement_id": r.requirement_id,
                     "requirement": r.requirement,
                     "kind": r.kind,
+                    "basis": r.basis,
                     "status": r.status,
                     "gap": r.gap,
                     "mitigation": r.mitigation,

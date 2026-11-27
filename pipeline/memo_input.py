@@ -202,7 +202,7 @@ def draft_blocks(
     award: Sequence[AwardItem],
     prefetch: Prefetch,
 ) -> list[UntrustedText]:
-    """The four blocks `memo_v1` names, in order."""
+    """The four blocks `memo_v2` names, in order."""
     tags = document_tags(inputs.docs)
     closing = inputs.closing
     facts = {

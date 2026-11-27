@@ -86,6 +86,9 @@ Covers every pass/fail requirement: uitsluitingsgronden, geschiktheidseisen (dra
 
 Mark any requirement that looks disproportionate (Gids Proportionaliteit) and carry it into §7.
 
+## 4b. Commitments: check you can deliver this `[code]`
+Requirements the bid only has to promise (a service level, a delivery term), not matched against the knowledge base. They are not formal steps and do not change the recommendation. Listed apart from section 4 with #, requirement, proof & when, and source. Left out when there are none.
+
 ## 5. Award-criteria strategy `[copilot]`, `[human]`
 Gunningsmaatstaf: BPKV / laagste prijs / laagste kosten (TCO). Scoring method: fictieve korting / weighted points / relative vs absolute price scoring.
 

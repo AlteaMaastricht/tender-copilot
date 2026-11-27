@@ -3,6 +3,8 @@
 The `/build` supervisor runs these entries in order (status `todo` → `running` → `done`). Arthur edits this file to add, reorder or approve runs. An entry marked `STOP` halts the loop for Arthur.
 
 Budget reset: 25 Nov 2026 (USD 5 per run, USD 15 total).
+Spend under that reset, failed-send estimates included (Arthur, 27 Nov 2026: estimates count toward the cap): USD 11.15 of 15.
+Budget reset: 27 Nov 2026 (USD 5 per run, USD 30 total; failed-send estimates count).
 
 ## 1. P0: shared pipeline inputs — done (a87ea51)
 Plan: docs/plans/pipeline.md, steps P0.
@@ -42,5 +44,24 @@ Approvals:
 - Added 27 Nov 2026 after L5 stopped (credit not yet on the key's workspace): credit confirmed on the APP_ANTHROPIC_API_KEY workspace; one more live run of run_tender.py --id 427081 --kb kb --max-cost-usd 3 --overwrite, no force flags.
 - Added 27 Nov 2026 after L6 stopped at the cost cap during matching (90 knock-outs): matching design item from BUILD_LOG — tag knock-outs as evidence or commitment in extraction, settle commitments without a model call, batch evidence knock-outs in matching, and make the dry-run estimate use the real knock-out count (tests with fakes; measure the 427081 estimate before and after). Then one live run of run_tender.py --id 427081 --kb kb --max-cost-usd 3 (no --overwrite, so the saved extraction is reused), no force flags. Commit the build-log and queue changes with the first step.
 
-## 4. STOP — Arthur reviews
+## 4. STOP — Arthur reviews — done (27 Nov 2026; the 427081 memo replaced the 410334 memo; review continues in entry 6)
 Review the 410334 memo, the KB drafts in kb/, and every "Decided (decider)" entry in DECISIONS.md. Write the first labels in evals/datasets/. Then add the next runs (first eval run, database, daily job, fetcher, UI, CRM, deployment) below and raise the budget if needed.
+
+## 5. M2-M4: memo v2, cost constants, batch reason fix — running
+Plan: docs/plans/pipeline.md, steps M2-M4 (added 27 Nov 2026 from this entry).
+Approvals (Arthur, 27 Nov 2026, approved as drafted in docs/REVIEW_ENTRY4.md section 5):
+- M2 memo_v2: new prompts/memo_v2.md and memo_reason_v2.md (v1 kept). Commitments get their own memo section, worded "check you can deliver this", not as formal steps. Commitments alone do not force needs_review. Update memo_render, the PROMPT spec, ARCHITECTURE and tests (fakes only).
+- M3 cost constants from the 427081 L7 run (ebdd9e4d): matching 2 loops, 4 calls (2 steps per loop); memo 2 calls, USD 0.236. Update evals/budget.py with the derivation in a comment.
+- M4 batch reason fix: when the model answers "met" without evidence twice, only the items with that bad answer get no_evidence_found; the others keep their answers or get loop_failed. Tests with fakes.
+- Builds and tests: fakes only, no live model calls.
+- After M2-M4 are committed: one live run of scripts/run_tender.py --id 427081 --kb kb --max-cost-usd 1 --overwrite (extraction reused; matching and memo rerun, expected about USD 0.40), no force flags.
+- Report: the new memo for 427081, estimate vs actual cost, and the M2 section as rendered.
+- Commit the queue and docs/REVIEW_ENTRY4.md with the first step.
+
+## 6. STOP — Arthur reviews kb/ and the decider entries
+Using docs/REVIEW_ENTRY4.md: review kb/ and every "Decided (decider)" entry in DECISIONS.md, and write the 427081 knock-out labels from data/eval_memos/_labels/427081_knockout_template.md.
+
+## 7. M5: KB snapshot — todo (after entry 6)
+Plan: docs/plans/pipeline.md, step M5 (added 27 Nov 2026 from this entry).
+Approvals (Arthur, 27 Nov 2026):
+- M5 scripts/freeze_snapshot.py --kb <dir>: copy a reviewed KB into a new frozen snapshot version (data/snapshot/kb/, manifest kb_version). Run it only after Arthur marks kb/ reviewed. Never edit evals/datasets/.

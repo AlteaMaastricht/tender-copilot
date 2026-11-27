@@ -186,7 +186,7 @@ def test_happy_path_two_calls_and_the_official_deadline(tmp_path):
     assert "deadline_differs_from_documents" in memo.limitations
     assert memo.recommendation == "needs_review"
     assert memo.recommendation_reason_codes == ["awaiting_human_scores"]
-    assert result.prompt_version == "memo_v1+memo_reason_v1"
+    assert result.prompt_version == "memo_v2+memo_reason_v2"
     assert (result.fit_score, result.fit_score_min, result.fit_score_max) == (None, 56, 88)
     assert memo.documents_reviewed[0].tag == "LEIDRAAD"
     assert all(c.verified for c in memo.citations)
@@ -600,6 +600,9 @@ def test_commitments_are_action_rows_and_counted_in_a_limitation(tmp_path):
     ]
     assert "commitments_not_matched:1" in memo.limitations
     assert "knockout_unmatched" not in memo.recommendation_reason_codes
+    user = "\n".join(m.text for m in provider.requests[1].messages)
+    assert '"requirement_id": "KO-01"' in user
+    assert '"basis": "evidence"' in user and '"basis": "commitment"' in user
 
 
 def test_no_commitments_means_no_limitation(tmp_path):

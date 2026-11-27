@@ -160,8 +160,8 @@ def test_every_prompt_file_is_registered_a_gateway_block_or_the_smoke_prompt():
     for name in on_disk:
         assert re.fullmatch(r"[a-z][a-z0-9_]*_v[0-9]+\.md", name), name
     others = on_disk - set(registered)
-    # match_v1 stays on disk: a prompt file is never edited or removed after use.
-    allowed = {"smoke_v1.md", "match_v1.md"}
+    # Used prompt files (match_v1, memo_v1, memo_reason_v1) stay on disk, never edited.
+    allowed = {"smoke_v1.md", "match_v1.md", "memo_v1.md", "memo_reason_v1.md"}
     assert all(name.startswith("gateway_") or name in allowed for name in others), others
 
 
@@ -179,8 +179,8 @@ def test_the_registry_ties_each_prompt_to_its_stage_and_schema():
         "extract_map": ("v1", "extraction_map", ExtractionPartial),
         "extract_reduce": ("v1", "extraction_reduce", ExtractionOutput),
         "match": ("v2", "matching", RequirementMatchBatch),
-        "memo": ("v1", "memo", MemoDraft),
-        "memo_reason": ("v1", "memo", MemoReason),
+        "memo": ("v2", "memo", MemoDraft),
+        "memo_reason": ("v2", "memo", MemoReason),
         "chat": ("v1", "chat", ChatAnswer),
     }
     assert all(spec.stage in get_args(Stage) for spec in ALL)
@@ -571,6 +571,6 @@ def test_memo_reason_prompt_explains_every_reason_code_the_rules_can_give():
         )
     )
     assert "lot_specific_knockout" in codes and len(codes) >= 12
-    prompt = (root / "prompts" / "memo_reason_v1.md").read_text()
+    prompt = (root / "prompts" / "memo_reason_v2.md").read_text()
     missing = sorted(code for code in codes if f"`{code}`" not in prompt)
     assert missing == [], missing

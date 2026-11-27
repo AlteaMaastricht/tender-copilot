@@ -333,3 +333,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Files: data/eval_memos/427081/memo.md, memo.json, matching.json, run.json.
 - Memo cost (USD 0.24) is above the 0.06 estimate; matching (2 loops, 4 calls) is below the 4-step assumption. Replace the batch and memo constants with these figures.
 - Spend since the 25 Nov reset: about USD 6.98 logged, USD 11.15 with the L4 failed-send estimates.
+
+### Entry 5 step M2: memo v2, commitments in their own section (27 Nov 2026), PASS after 1 fix round
+- Files: `prompts/memo_v2.md`, `prompts/memo_reason_v2.md` (v1 kept), `pipeline/prompt_specs.py`, `pipeline/memo_render.py` (section "4b. Commitments: check you can deliver this"), `pipeline/memo_build.py` (basis in the reason block), `pipeline/memo_input.py`, `pipeline/schemas.py`, `docs/ARCHITECTURE.md`, `docs/MEMO_TEMPLATE.md`, tests; `docs/BUILD_QUEUE.md`, `docs/plans/pipeline.md` (M2-M5 sections), `docs/REVIEW_ENTRY4.md`.
+- Tests: 1997 passed, 1 skipped; lint clean. Fakes only.
+- Recorded prompt version: memo_v2+memo_reason_v2. One met evidence knock-out plus 60 commitments gives bid / fit_bid.
+- Fix round 1: test that the reason call sends basis (shown to fail without it), unused constant removed, MEMO_TEMPLATE 4b entry.
+- Open: a tender with only commitments or formal knock-outs (no evidence ones) still gives needs_review / no_knockouts_found (ARCHITECTURE rule 2, from M1). v2 prompts not yet run against a model.

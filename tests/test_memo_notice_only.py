@@ -51,7 +51,7 @@ def test_notice_only_makes_no_model_call_and_needs_review():
     assert memo.framework is None and memo.award_basis is None and memo.citations == []
     assert all(d.score is None for d in memo.fit.dimensions)
     assert memo.deadlines.submission_deadline == CLOSING.moment
-    assert result.prompt_version == "memo_v1+memo_reason_v1"
+    assert result.prompt_version == "memo_v2+memo_reason_v2"
     assert result.fit_score is None and result.citations_total == 0
 
 
@@ -102,14 +102,14 @@ def built(tmp_path, *script, **kwargs):
 
 def test_rescore_with_the_same_recommendation_makes_no_model_call(tmp_path):
     inputs, result = built(tmp_path, reply(DRAFT), reply(REASON))
-    result = replace(result, prompt_version="memo_v1+memo_reason_v0")
+    result = replace(result, prompt_version="memo_v2+memo_reason_v0")
     assert result.memo.recommendation == "needs_review"
     env, provider, _ = make_env()
     env = replace(env, model="claude-haiku-5-5")  # a different model: it must not be recorded
     # One human score is still missing: awaiting_human_scores stays.
     new = rescore(result, inputs, HumanScores(win_probability=3), env=env)
     assert provider.requests == []
-    assert new.prompt_version == "memo_v1+memo_reason_v0" and new.model == result.model
+    assert new.prompt_version == "memo_v2+memo_reason_v0" and new.model == result.model
     assert new.memo.recommendation == "needs_review"
     assert new.memo.recommendation_reason == result.memo.recommendation_reason
     assert new.memo.knockout_table == result.memo.knockout_table
@@ -123,7 +123,7 @@ def test_rescore_with_the_same_recommendation_makes_no_model_call(tmp_path):
 
 def test_rescore_with_a_changed_band_calls_the_reason_step_once(tmp_path):
     inputs, result = built(tmp_path, reply(DRAFT), reply(REASON))
-    result = replace(result, prompt_version="memo_v1+memo_reason_v0")
+    result = replace(result, prompt_version="memo_v2+memo_reason_v0")
     env, provider, log = make_env(reply({**REASON, "recommendation_reason": "Fit is high."}))
     env = replace(env, model="claude-haiku-5-5")
     human = HumanScores(4, 4, 4, {"win_probability": "Zoe Secret rationale"})
@@ -139,7 +139,7 @@ def test_rescore_with_a_changed_band_calls_the_reason_step_once(tmp_path):
     user = "\n".join(m.text for m in provider.requests[0].messages)
     for word in ("win_probability", "commercial", "strategic_value", '"scored_by"'):
         assert word not in user
-    assert new.prompt_version == "memo_v1+memo_reason_v1"
+    assert new.prompt_version == "memo_v2+memo_reason_v2"
     assert new.model == "claude-haiku-5-5" and new.model != result.model
 
 

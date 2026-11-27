@@ -59,7 +59,7 @@ Company KB ──(embedded once)──►  6 extract ──► 7 match (agent lo
 | `app/` | Streamlit: inbox, memo view, chat per tender, approve/reject. |
 | `crm/hubspot.py` | Creates the deal from an approved memo. |
 | `evals/` | Datasets (JSONL, in git), runners, results. `run.py` CLI; `snapshot.py` frozen snapshot and its hash; `labels.py` read-only label loaders; `metrics.py` formulas; `suites.py` the six evals; `targets.py` the pipeline steps they call; `budget.py` cost cap and dry run; `report.py` cost, latency and the results file. See `docs/EVALS.md`. |
-| `prompts/` | Versioned prompt files: `screen_v1`, `extract_map_v1`, `extract_reduce_v1`, `match_v1`, `memo_v1`, `memo_reason_v1`, `chat_v1`, and the gateway blocks. |
+| `prompts/` | Versioned prompt files: `screen_v1`, `extract_map_v1`, `extract_reduce_v1`, `match_v1`, `memo_v1`, `memo_reason_v1` (kept, replaced by `memo_v2`, `memo_reason_v2`), `chat_v1`, and the gateway blocks. |
 
 ### 2.2 Daily job
 
@@ -115,7 +115,7 @@ One call per tender with a small model. Input: redacted notice title, descriptio
 **Match.**
 - Code tags every knock-out with a basis (`knockout_basis` in `pipeline/schemas.py`, decision M1; the extraction schemas and prompts do not change): `formal` (kind `formal`), `evidence` (kind `exclusion` or `suitability`, or a `minimum_requirement` that names a proof or whose category is one of `EVIDENCE_CATEGORIES`) or `commitment` (any other `minimum_requirement`: the bid only has to promise it).
 - Only `evidence` knock-outs are matched, in batches of up to 5 per agent loop, in extraction order (max 8 steps and 150,000 tokens per loop), with the tools in section 4. The loop ends with a `RequirementMatchBatch`; code keys the answers by `requirement_id`, drops an unknown ID, keeps the first answer for a duplicate and makes a missing one `unclear` (`loop_failed`). A loop that stops without an answer makes every requirement of its batch `unclear`.
-- Formal and commitment knock-outs (sign a form, use a format, submit on time; promise a service level) are actions in the bid, not matched. They appear in the memo's knock-out table with status `action_required` (a commitment is labelled "commitment (the bid must promise this)") and are ignored by the recommendation rules. The memo limitation `commitments_not_matched:<n>` counts the commitments.
+- Formal and commitment knock-outs (sign a form, use a format, submit on time; promise a service level) are actions in the bid, not matched. Formal ones appear in the memo's knock-out table (section 4) with status `action_required`. Commitments are a delivery risk to check, not paperwork: they have their own memo section 4b, "Commitments: check you can deliver this", and are not listed as formal steps. The memo prompts `memo_v2` and `memo_reason_v2` see the row `basis` and treat a commitment that way. Both kinds are ignored by the recommendation rules. The memo limitation `commitments_not_matched:<n>` counts the commitments.
 - Numeric and date requirements (turnover, insurance cover, certificate validity, number of references) use `get_company_facts`, not vector search.
 - Award criteria are not matched as met or not met. They get a short strength note for the memo.
 
@@ -1181,7 +1181,7 @@ class AwardPosition(BaseModel):
 
 
 class MemoDraft(BaseModel):
-    """Output of the first memo call (`memo_v1`)."""
+    """Output of the first memo call (`memo_v2`)."""
 
     summary: str = Field(max_length=1200)
     target_lots: list[str]
@@ -1199,16 +1199,16 @@ class MemoDraft(BaseModel):
 
 
 class MemoReason(BaseModel):
-    """Output of the second memo call (`memo_reason_v1`), written for the decided value."""
+    """Output of the second memo call (`memo_reason_v2`), written for the decided value."""
 
     recommendation_reason: str = Field(max_length=600)
     reasons: list[str] = Field(max_length=3)
     conditions: list[str]
 ```
 
-- `memo_v1` returns `MemoDraft`. It holds only `[copilot]` items that extraction and matching have not already produced; those are carried over by code, so the memo call cannot alter them. It has no `[code]` item, no `[human]` item and no contact field. The one exception is `Citation.verified`, which is on the shared citation type and is always overwritten.
+- `memo_v2` returns `MemoDraft`. It holds only `[copilot]` items that extraction and matching have not already produced; those are carried over by code, so the memo call cannot alter them. It has no `[code]` item, no `[human]` item and no contact field. The one exception is `Citation.verified`, which is on the shared citation type and is always overwritten.
 - Code then checks the draft, computes the fit score and decides the recommendation.
-- `memo_reason_v1` receives the decided value and the reason codes as trusted variables and returns `MemoReason`. `conditions` is kept only for `bid_conditional`.
+- `memo_reason_v2` receives the decided value and the reason codes as trusted variables and returns `MemoReason`. `conditions` is kept only for `bid_conditional`.
 - A draft citation counts only when it equals a verified citation in the memo input. The memo calls see no page text.
 - `risk_id` and `question_id` are renumbered by code, and `linked_to` entries without a match are dropped. Award criteria are numbered `AC-01`, ... in the memo input only.
 - If the reason call fails, code writes a fixed sentence from the reason codes and adds `reason_not_written` to `limitations`.

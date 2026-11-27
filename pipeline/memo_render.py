@@ -39,7 +39,7 @@ LIMITATION_TEXT: dict[str, str] = {
     "incomplete.",
     "kb_cut": "Some company knowledge base passages were left out for size.",
     "commitments_not_matched": "{suffix} requirements are commitments the bid must promise; "
-    "they were not checked against company evidence.",
+    "check you can deliver them (section 4b). They were not checked against company evidence.",
     "filter_unknown": "The {suffix} rule could not be checked: {suffix}.",
     "extraction_warning": "Extraction warning on a key document: {suffix}.",
     "forced_after_filter": "This run went on although the hard filter failed (forced run); "
@@ -65,7 +65,10 @@ STATUS_LABEL = {
     "unclear": "⚠️ onzeker",
     "action_required": "⚠️ actie nodig",
 }
-COMMITMENT_LABEL = "commitment (the bid must promise this)"
+COMMITMENT_NOTE = (
+    "Check you can deliver this: nobody has checked these requirements against company "
+    "evidence, and they do not change the recommendation."
+)
 LEVEL = {"high": "H", "medium": "M", "low": "L"}
 
 
@@ -260,6 +263,8 @@ def _fit(memo: Memo, ctx: _Ctx) -> list[str]:
 def _knockouts(memo: Memo, ctx: _Ctx) -> list[str]:
     rows = []
     for ko in memo.knockout_table:
+        if ko.basis == "commitment":
+            continue  # listed in section 4b
         closure = " ".join(
             x for x in (ko.gap or "", "" if ko.mitigation == "none" else ko.mitigation) if x
         )
@@ -268,7 +273,7 @@ def _knockouts(memo: Memo, ctx: _Ctx) -> list[str]:
             [
                 ko.requirement_id,
                 req,
-                COMMITMENT_LABEL if ko.basis == "commitment" else ko.kind,
+                ko.kind,
                 " · ".join(x for x in (ko.proof or "", ko.proof_when or "") if x),
                 STATUS_LABEL[ko.status],
                 ctx.kb(ko.evidence) or MISSING,
@@ -291,6 +296,24 @@ def _knockouts(memo: Memo, ctx: _Ctx) -> list[str]:
         rows,
     )
     return out
+
+
+def _commitments(memo: Memo, ctx: _Ctx) -> list[str]:
+    """Section 4b: commitments the bid must promise, apart from the formal steps in section 4."""
+    rows = [
+        [
+            ko.requirement_id,
+            ko.requirement + (" (possibly disproportionate)" if ko.disproportionate else ""),
+            " · ".join(x for x in (ko.proof or "", ko.proof_when or "") if x),
+            ctx.tag(ko.tender_citation),
+        ]
+        for ko in memo.knockout_table
+        if ko.basis == "commitment"
+    ]
+    if not rows:
+        return []
+    out = ["## 4b. Commitments: check you can deliver this", "", COMMITMENT_NOTE, ""]
+    return out + _table(["#", "Requirement", "Proof & when", "Source"], rows)
 
 
 def _awards(memo: Memo, ctx: _Ctx) -> list[str]:
@@ -406,12 +429,13 @@ def render_markdown(memo: Memo, page_kinds: Mapping[int, str] | None = None) -> 
         _deadlines(memo, ctx),
         _fit(memo, ctx),
         _knockouts(memo, ctx),
+        _commitments(memo, ctx),
         _awards(memo, ctx),
         _risks(memo, ctx),
         _questions(memo, ctx),
         _decision(memo, ctx),
     ]
-    return "\n\n".join("\n".join(p) for p in parts) + "\n"
+    return "\n\n".join("\n".join(p) for p in parts if p) + "\n"
 
 
 __all__ = [

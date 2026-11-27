@@ -538,7 +538,7 @@ class AwardPosition(BaseModel):
 
 
 class MemoDraft(BaseModel):
-    """Output of the first memo call (`memo_v1`)."""
+    """Output of the first memo call (`memo_v2`)."""
 
     summary: str = Field(max_length=1200)
     target_lots: list[str]
@@ -556,7 +556,7 @@ class MemoDraft(BaseModel):
 
 
 class MemoReason(BaseModel):
-    """Output of the second memo call (`memo_reason_v1`), written for the decided value."""
+    """Output of the second memo call (`memo_reason_v2`), written for the decided value."""
 
     recommendation_reason: str = Field(max_length=600)
     reasons: list[str] = Field(max_length=3)

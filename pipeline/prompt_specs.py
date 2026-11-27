@@ -51,9 +51,9 @@ EXTRACT_REDUCE = PromptSpec(
     PromptRef("extract_reduce", "v1"), "extraction_reduce", ExtractionOutput
 )
 MATCH = PromptSpec(PromptRef("match", "v2"), "matching", RequirementMatchBatch, ("tender_id",))
-MEMO = PromptSpec(PromptRef("memo", "v1"), "memo", MemoDraft, ("company_profile",), (2, 4, 5, 9))
+MEMO = PromptSpec(PromptRef("memo", "v2"), "memo", MemoDraft, ("company_profile",), (2, 4, 5, 9))
 MEMO_REASON = PromptSpec(
-    PromptRef("memo_reason", "v1"), "memo", MemoReason, ("recommendation", "reason_codes")
+    PromptRef("memo_reason", "v2"), "memo", MemoReason, ("recommendation", "reason_codes")
 )
 CHAT = PromptSpec(PromptRef("chat", "v1"), "chat", ChatAnswer, ("tender_id",))
 

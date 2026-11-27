@@ -933,3 +933,15 @@ def main(argv: Sequence[str] | None = None) -> int
 
 ### M1. Requirement kinds and batched matching (queue entry 3 extra, 27 Nov 2026)
 Parts (1)-(6) of decision M1 in DECISIONS.md: knockout_basis() in code (extraction schemas and prompts unchanged); commitments become action_required rows with basis "commitment" plus limitation commitments_not_matched:<n>; match_v2 batches of 5 (8 steps, 150,000 tokens per loop); real-count estimate and a stop before matching when over the remaining cap; resume without --overwrite; ARCHITECTURE 2.5, 5.x and the limits table updated. Tests as in the M1 brief. Done when: make test and ruff pass, and the 427081 estimate is reported before and after.
+
+### M2. Memo v2: commitments in their own section (queue entry 5, 27 Nov 2026)
+As approved in docs/BUILD_QUEUE.md entry 5: new prompts/memo_v2.md and prompts/memo_reason_v2.md (v1 files kept). Commitment knock-outs (basis "commitment", decision M1) get their own memo section, worded "check you can deliver this", not as formal steps. Commitments alone do not force needs_review. Update memo_render, the prompt spec (pipeline/prompt_specs.py), docs/ARCHITECTURE.md and tests. Fakes only. Done when: make test and ruff pass.
+
+### M3. Cost constants from the 427081 run (queue entry 5, 27 Nov 2026)
+As approved in entry 5: update the matching and memo constants in evals/budget.py from the L7 run (run_id ebdd9e4d-fb55-4fc5-957c-18bb09a276a5, local llm_calls log): matching 2 loops, 4 calls (2 steps per loop); memo 2 calls, USD 0.236. State the derivation in a comment. Done when: make test and ruff pass and the 427081 estimate is reported before and after.
+
+### M4. Batch reason fix (queue entry 5, 27 Nov 2026)
+As approved in entry 5: when the model answers "met" without evidence twice in a batch, only the items with that bad answer get no_evidence_found; the other items keep their answers or get loop_failed. Update docs/ARCHITECTURE.md 5.3 if it describes the old behaviour. Tests with fakes. Done when: make test and ruff pass.
+
+### M5. Reviewed KB in a frozen snapshot (queue entry 7, 27 Nov 2026)
+As approved in entry 7: scripts/freeze_snapshot.py --kb <dir> copies a reviewed KB into a new frozen snapshot version (data/snapshot/kb/, manifest kb_version). Run only after Arthur marks kb/ reviewed. Never edit evals/datasets/.

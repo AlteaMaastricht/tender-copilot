@@ -470,14 +470,21 @@ class Runner:
             return SuiteResult("no_labels")
         if blocked := self._not_built(["extract"]):
             return blocked
+        excluded_ids = {e.label_id for e in (file.meta.excluded or [])}
         graded: list[TenderKnockouts] = []
         statuses: list[tuple[str | None, str]] = []
-        wants_status = any(row.expected_status is not None for row in file.rows)
+        wants_status = any(
+            row.expected_status is not None for row in file.rows if row.label_id not in excluded_ids
+        )
         errors = 0
         try:
             for publication_id in self._cases(knockout_tenders(self.labels)):
                 tender = self._tender(publication_id)
-                rows = [row for row in file.rows if row.publication_id == publication_id]
+                rows = [
+                    row
+                    for row in file.rows
+                    if row.publication_id == publication_id and row.label_id not in excluded_ids
+                ]
                 labels = [
                     Requirement(row.label_id, row.doc_key, row.page, row.category, row.kind)
                     for row in rows
@@ -523,11 +530,17 @@ class Runner:
                         row.label_id for row in rows
                         if row.kind != metrics.FORMAL and row.label_id not in result.pairs
                     ),
+                    excluded=sorted(
+                        row.label_id
+                        for row in file.rows
+                        if row.publication_id == publication_id and row.label_id in excluded_ids
+                    ),
                     error=error,
                 )  # fmt: skip
         except (CostCapReached, AccountError) as stop:  # stop, drop the interrupted case
             self._stop(stop)
         values = metrics.knockout_metrics(graded)
+        values["excluded"] = sum(1 for row in file.rows if row.label_id in excluded_ids)
         values["errors"] = errors
         if wants_status and self.targets.match is None:
             values["match_accuracy"] = {"status": "not_built", "detail": WAITING_FOR["match"]}

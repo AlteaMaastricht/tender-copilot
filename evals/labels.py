@@ -157,6 +157,13 @@ class _Meta(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class ExcludedKnockout(_Meta):
+    """One label row that is excluded from knock-out match scoring."""
+
+    label_id: str
+    reason: str
+
+
 class CompletenessPage(_Meta):
     doc_key: str = Field(pattern=DOC_KEY_PATTERN)
     page: int = Field(ge=1)
@@ -199,6 +206,7 @@ class LabelMeta(_Meta):
     source: Literal["silver-opus", "gold-arthur"]
     labeler: str = Field(min_length=1)
     created: date
+    excluded: list[ExcludedKnockout] | None = None
     spot_check: SpotCheck | None
     note: str | None = None
 

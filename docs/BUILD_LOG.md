@@ -379,3 +379,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: FIX (EVALS section 7 label, three test gaps, labeler contact check, completeness draw); fix round 1; FIX (agreed >= 0 untested); fix round 2; PASS. Reviewer mutation-checked each spot-check validator in memory.
 - Files: docs/EVALS.md, evals/labels.py, evals/run.py, tests/evals_stubs.py, tests/test_evals_labels.py, tests/test_evals_run.py, tests/test_evals_budget.py, tests/fixtures/evals/datasets/*.meta.json (5), docs/DECISIONS.md (APD3), docs/BUILD_QUEUE.md (6b wording).
 - Tests: make lint clean; make test 2028 passed, 1 skipped (real embed model not installed).
+
+## Entry 6b part 2: excluded field for knockout sidecar and eval (30 Nov 2026), PASS
+- AP7 (Arthur, 30 Nov 2026): specific knock-out label rows are excluded from match scoring when the sidecar marks them with a reason code (e.g. `kb_fitted`). The builder added the field; the reviewer passed.
+- Builder: `ExcludedKnockout` model (label_id, reason) and `excluded: list[ExcludedKnockout] | None` added to `LabelMeta`; `_suite_knockout` filters excluded rows from `G_t`, adds per-tender `excluded` list to the case row and `knockout.excluded` count to suite values; docs/EVALS.md sections 4.4 and 5 updated.
+- Review: PASS on first round. Reviewer noted a confusing superseded docstring paragraph in one test (correctness unaffected, low).
+- Files: `evals/labels.py`, `evals/suites.py`, `docs/EVALS.md`, `tests/test_evals_labels.py`, `tests/test_evals_run.py`.
+- Tests: make lint clean; make test 2034 passed, 1 skipped (real embed model not installed).
+- Open: superseded first paragraph in `test_excluded_knockout_row_is_not_scored_in_G_t_and_appears_in_case_row` docstring (readability only).

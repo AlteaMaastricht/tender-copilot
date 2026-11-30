@@ -136,6 +136,8 @@ Reported per mode and per question language. With an embedder the modes are `hyb
 
 Formal and non-formal requirements are matched apart. A real knock-out that was extracted as a formal action is never checked against company evidence, so it does not count as found.
 
+**Excluded rows.** A knock-out sidecar may mark specific label_ids as `excluded` with a short reason (e.g. `kb_fitted`). Excluded rows are removed from `G_t` before scoring. They are listed per tender in the case row and counted in `knockout.excluded` in the results.
+
 - `recall = Σ_t M_t / Σ_t |G_t|` over labels of kind `exclusion`, `suitability`, `minimum_requirement`, against predictions of those kinds. **This is the headline, the composite value and the gate value.**
 - `recall_macro = mean_t (M_t / |G_t|)`
 - `tenders_all_found = (1/T) · Σ_t 1[M_t == |G_t|]`
@@ -190,6 +192,7 @@ The header of a label file is the sidecar `evals/datasets/<stem>.meta.json`, nex
 
 ```json
 {"source": "silver-opus", "labeler": "<model ID>", "created": "2026-11-30",
+ "excluded": [{"label_id": "427081-KO-20", "reason": "kb_fitted"}],
  "spot_check": {"checked_by": "decider", "date": "2026-11-30", "labels_sha256": "<64 hex>",
                 "seed": 7, "sample": ["412551-KO-02"], "checked": 1, "agreed": 1,
                 "agreement_rate": 1.0,
@@ -198,6 +201,7 @@ The header of a label file is the sidecar `evals/datasets/<stem>.meta.json`, nex
 ```
 
 - `source` is `silver-opus` or `gold-arthur`. `labeler` is the model ID, or `arthur`. `created` is `YYYY-MM-DD`. `spot_check` is `null` or the object above (`completeness` is optional, and may be `null`).
+- `excluded` is optional (omit or null when empty). Each entry has `label_id` (the row to skip) and `reason` (a short code). Unknown fields are rejected.
 - Validation: `labeler` is not empty; `checked` equals `len(sample)` and is at least 1; sample IDs are unique; `0 <= agreed <= checked`; `|agreement_rate - agreed/checked| <= 0.005`; `missed >= 0`. The email and phone check of the rows also runs on `note` and `checked_by`.
 - A `.jsonl` without its `.meta.json` is a label error, and so is a `.meta.json` without its `.jsonl`. The run stops before any call. With neither file the eval reports `no_labels`.
 - Spot-check status: `current` when `labels_sha256` equals the SHA-256 of the `.jsonl`; `stale` when it differs; `none` when `spot_check` is `null`. When `current`, every sample ID must be a row identifier of the file (`label_id`, `question_id`, `case_id`, `publication_id` or `memo_sha256`), else it is a label error. `stale` is not an error: the dry run and the live run print one warning line per stale file and continue.

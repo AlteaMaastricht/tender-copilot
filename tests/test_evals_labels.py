@@ -6,10 +6,12 @@ import hashlib
 import json
 from pathlib import Path
 
+import pydantic
 import pytest
 
 from evals.labels import (
     EdgeCaseLabel,
+    ExcludedKnockout,
     ExtractionLabel,
     KnockoutLabel,
     LabelError,
@@ -419,3 +421,52 @@ def test_the_run_describes_each_label_file_and_warns_about_a_stale_one(tmp_path)
         x.startswith("labels screening.jsonl: 4 rows, silver-opus, spot-check none") for x in out
     )
     assert sum(x.startswith("warning:") for x in out) == 1
+
+
+# --- excluded field (AP7) -------------------------------------------------------
+
+
+def test_label_meta_with_excluded_field_loads_without_error(tmp_path):
+    folder = write(tmp_path, "screening.jsonl", ROW)
+    put_sidecar(
+        folder,
+        sidecar(folder) | {"excluded": [{"label_id": "9001-KO-01", "reason": "kb_fitted"}]},
+    )
+    labels = load_all(folder)
+    assert labels.screening.meta is not None
+    assert labels.screening.meta.excluded is not None
+    assert len(labels.screening.meta.excluded) == 1
+    entry = labels.screening.meta.excluded[0]
+    assert entry.label_id == "9001-KO-01"
+    assert entry.reason == "kb_fitted"
+
+
+def test_excluded_knockout_with_unknown_field_raises_validation_error():
+    with pytest.raises(pydantic.ValidationError):
+        ExcludedKnockout(label_id="9001-KO-01", reason="kb_fitted", colour="red")
+
+
+def test_label_meta_with_unknown_field_raises_label_error(tmp_path):
+    folder = write(tmp_path, "screening.jsonl", ROW)
+    put_sidecar(folder, sidecar(folder) | {"colour": "red"})
+    with pytest.raises(LabelError, match="screening.meta.json: colour"):
+        load_all(folder)
+
+
+def test_label_meta_excluded_null_is_accepted(tmp_path):
+    folder = write(tmp_path, "screening.jsonl", ROW)
+    put_sidecar(folder, sidecar(folder) | {"excluded": None})
+    labels = load_all(folder)
+    assert labels.screening.meta is not None
+    assert labels.screening.meta.excluded is None
+
+
+def test_excluded_knockout_in_sidecar_unknown_field_raises_label_error(tmp_path):
+    folder = write(tmp_path, "screening.jsonl", ROW)
+    put_sidecar(
+        folder,
+        sidecar(folder)
+        | {"excluded": [{"label_id": "9001-KO-01", "reason": "kb_fitted", "extra": 1}]},
+    )
+    with pytest.raises(LabelError, match="screening.meta.json"):
+        load_all(folder)

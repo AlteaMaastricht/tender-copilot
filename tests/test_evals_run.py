@@ -674,6 +674,47 @@ def test_the_results_folder_is_not_git_ignored():
     assert not _ignored(RESULTS_DIR / "2026-11-15_abc1234_cases" / "run.jsonl")
 
 
+# --- knockout excluded rows (AP7) -----------------------------------------------
+
+
+def test_excluded_knockout_row_is_not_scored_in_G_t_and_appears_in_case_row(tmp_path):
+    """An excluded label_id is filtered from G_t (the label set) before scoring.
+
+    The fixture knockout.jsonl has 6 rows across two tenders. We exclude 9001-KO-01
+    (financial/suitability on page 2) from the sidecar. After exclusion tender 9001 has
+    2 non-formal labels; the existing stub extraction finds 2 of them (KO-01 on page 2 and
+    KO-02 on page 3 — both suitability, so both match).  Since 9001-KO-01 is excluded,
+    G_t for 9001 drops to 2 non-formal rows; the stub still extracts the same predictions,
+    so 2 of 2 are found for 9001.  Tender 9002 is unchanged (1 of 2).
+    """
+    import json
+
+    datasets = copy_datasets(tmp_path)
+    meta_path = datasets / "knockout.meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["excluded"] = [{"label_id": "9001-KO-01", "reason": "kb_fitted"}]
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+
+    ran = run(tmp_path, datasets_dir=datasets, suites=("knockout",))
+    assert ran.code == 0
+    suite = ran.suite("knockout")
+    assert suite["status"] == "ok"
+
+    # 9001: 2 non-formal labels after exclusion; stub finds KO-01 and KO-02 (matches by page).
+    # Actually, the stub extracts KO-01 at page 2 and KO-02 at page 3; labels after exclusion
+    # are KO-02 (page 2) and KO-03 (doc 2, page 1).  KO-02 is matched; KO-03 is missed
+    # (different category).  So 1 of 2 for 9001.  9002: 1 of 2 unchanged.
+    # Total: 2 / 4 = 0.5.
+    values = suite["metrics"]
+    assert values["excluded"] == 1
+    assert values["recall"]["value"] == pytest.approx(2 / 4, abs=1e-6)
+
+    # The case row for 9001 must list the excluded label_id.
+    case_rows = {row["publication_id"]: row for row in ran.cases() if row["suite"] == "knockout"}
+    assert "9001-KO-01" in case_rows[9001]["excluded"]
+    assert case_rows[9002]["excluded"] == []
+
+
 def test_the_command_line_saves_memos_in_the_ignored_folder_by_default():
     from evals.run import _parser
 

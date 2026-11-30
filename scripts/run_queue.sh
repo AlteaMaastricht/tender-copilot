@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.." || exit 1
 QUEUE=docs/BUILD_QUEUE.md
 LOG=data/run_queue.log
 LOCKDIR=.claude/run_queue.lockdir
-WAIT_LIMIT=3600      # after a usage limit: wait 60 min, then try again
+WAIT_LIMIT=3600*5      # after a usage limit: wait 60 min, then try again
 WAIT_SKIP=1800       # when every todo entry is waiting for a "Not before" time
 WAIT_ERROR=300
 MAX_ERRORS=3

@@ -71,7 +71,7 @@ Added 30 Nov 2026 (Arthur-proxy setup).
 - Added 30 Nov 2026 (Arthur, AP7): the labeler writes its saved draft (data/eval_memos/_labels/427081_knockout_draft.jsonl) into evals/datasets/ as-is. The sidecar marks 427081-KO-20, -21 and -26 (Arthur's pipeline IDs KO-17, KO-18, KO-23) as excluded from match scoring with reason kb_fitted; the builder adds that field to the sidecar schema and the knockout eval, and the eval report states the exclusion. A fresh decider spot-checks without reading any pipeline output.
 - The decider spot-checks 10 seeded random rows and 2 seeded pages (completeness, reported only) against the documents and reports the spot_check object with labels_sha256; the labeler copies it into knockout.meta.json. Below 80% agreement: the labeler revises once, then the decider re-checks.
 
-## 6c. Review of decider entries — running
+## 6c. Review of decider entries — done (a6da88b)
 - The decider reviews every "pending Arthur review" entry in DECISIONS.md and marks each confirmed or changed (Arthur-proxy, Opus). A changed entry that needs code gets a new queue entry.
 
 ## 6d. Architecture alignment and forced-run transparency — todo

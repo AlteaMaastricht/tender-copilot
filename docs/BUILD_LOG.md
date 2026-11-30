@@ -372,3 +372,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: make lint clean; make test 2003 passed, 1 skipped (real embed model not installed).
 - kb_version: 4a34252e2172db479126ef9c04db6b1d49d73816e334c82ab5b48fe06d2b3dfc.
 - Open: the APD1 dates were chosen after reading the 427081 matching output, so the KB meets 427081's three compliance requirements by construction; 427081 match results on these items are not independent evidence. load_kb needs a Path (a str fails), not introduced here.
+
+## Entry 6b part 1: label sidecars (30 Nov 2026)
+- Decider APD3 (gate): the header of a label file is a sidecar `<stem>.meta.json` (source silver-opus or gold-arthur, labeler, created, spot_check with labels_sha256, seed, sample, agreement rate, optional completeness); JSONL stays rows only; spot-check status current/stale/none; results record source and spot-check per label file; 427081 knock-out labels without expected_status.
+- Builder: docs/EVALS.md sections 5-7 (sidecar format, spot-check and completeness rules, what to label in knockout.jsonl), evals/labels.py (LabelMeta, SpotCheck, Completeness; missing and orphan sidecars are errors), evals/run.py (label lines and stale warnings), fixture sidecars, tests.
+- Review: FIX (EVALS section 7 label, three test gaps, labeler contact check, completeness draw); fix round 1; FIX (agreed >= 0 untested); fix round 2; PASS. Reviewer mutation-checked each spot-check validator in memory.
+- Files: docs/EVALS.md, evals/labels.py, evals/run.py, tests/evals_stubs.py, tests/test_evals_labels.py, tests/test_evals_run.py, tests/test_evals_budget.py, tests/fixtures/evals/datasets/*.meta.json (5), docs/DECISIONS.md (APD3), docs/BUILD_QUEUE.md (6b wording).
+- Tests: make lint clean; make test 2028 passed, 1 skipped (real embed model not installed).

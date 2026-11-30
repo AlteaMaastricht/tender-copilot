@@ -66,9 +66,9 @@ Added 30 Nov 2026 (Arthur-proxy setup).
 - The decider approves each file; the builder then sets draft = false.
 
 ## 6b. Silver knock-out labels for 427081 — running
-- First, the decider settles how the `source = "silver-opus"` header and the agreement rate are stored: docs/EVALS.md section 5 defines JSONL rows only and rejects unknown fields. The builder updates EVALS.md section 5 and the loader to match (tests with fixtures).
-- The labeler drafts the 427081 knock-out labels into evals/datasets/knockout.jsonl.
-- The decider spot-checks 10 random rows against the documents and records the agreement rate. Below 80% agreement: the labeler revises once, then the decider re-checks.
+- First, the decider settles how the `source = "silver-opus"` header and the agreement rate are stored (APD3: sidecar `<stem>.meta.json`). The builder updates EVALS.md sections 5-7, evals/labels.py and evals/run.py to match (tests with fixtures).
+- The labeler drafts the 427081 knock-out labels into evals/datasets/knockout.jsonl and knockout.meta.json (no expected_status).
+- The decider spot-checks 10 seeded random rows and 2 seeded pages (completeness, reported only) against the documents and reports the spot_check object with labels_sha256; the labeler copies it into knockout.meta.json. Below 80% agreement: the labeler revises once, then the decider re-checks.
 
 ## 6c. Review of decider entries — todo
 - The decider reviews every "pending Arthur review" entry in DECISIONS.md and marks each confirmed or changed (Arthur-proxy, Opus). A changed entry that needs code gets a new queue entry.

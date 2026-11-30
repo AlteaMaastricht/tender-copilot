@@ -182,7 +182,38 @@ All from the run's `llm_calls` records. A failed call's billed cost counts.
 
 ## 5. Label formats
 
-All files are JSONL, UTF-8, one object per line, in `evals/datasets/`. The runner only reads them, and records the SHA-256 of each file in every result. A missing file is not an error: its eval reports `no_labels`.
+All files are JSONL, UTF-8, one object per line, in `evals/datasets/`. Each JSONL file has a sidecar `<stem>.meta.json` (its header, see below); `memo_rubric.json` needs none. The runner only reads the label files and the sidecars, and records the SHA-256 of each in every result. A label file that is missing, with no sidecar either, is not an error: its eval reports `no_labels`.
+
+### Header (sidecar)
+
+The header of a label file is the sidecar `evals/datasets/<stem>.meta.json`, next to `<stem>.jsonl`. The JSONL holds rows only, so writing a spot-check later does not change the label hash. JSON, UTF-8; unknown fields are rejected at every level, with the file name in the error.
+
+```json
+{"source": "silver-opus", "labeler": "<model ID>", "created": "2026-11-30",
+ "spot_check": {"checked_by": "decider", "date": "2026-11-30", "labels_sha256": "<64 hex>",
+                "seed": 7, "sample": ["412551-KO-02"], "checked": 1, "agreed": 1,
+                "agreement_rate": 1.0,
+                "completeness": {"pages": [{"doc_key": "a3f9c2d41b07", "page": 3}], "missed": 0}},
+ "note": "optional"}
+```
+
+- `source` is `silver-opus` or `gold-arthur`. `labeler` is the model ID, or `arthur`. `created` is `YYYY-MM-DD`. `spot_check` is `null` or the object above (`completeness` is optional, and may be `null`).
+- Validation: `labeler` is not empty; `checked` equals `len(sample)` and is at least 1; sample IDs are unique; `0 <= agreed <= checked`; `|agreement_rate - agreed/checked| <= 0.005`; `missed >= 0`. The email and phone check of the rows also runs on `note` and `checked_by`.
+- A `.jsonl` without its `.meta.json` is a label error, and so is a `.meta.json` without its `.jsonl`. The run stops before any call. With neither file the eval reports `no_labels`.
+- Spot-check status: `current` when `labels_sha256` equals the SHA-256 of the `.jsonl`; `stale` when it differs; `none` when `spot_check` is `null`. When `current`, every sample ID must be a row identifier of the file (`label_id`, `question_id`, `case_id`, `publication_id` or `memo_sha256`), else it is a label error. `stale` is not an error: the dry run and the live run print one warning line per stale file and continue.
+- The `.jsonl` SHA-256 covers only the label rows; the sidecar has its own `meta_sha256`.
+- Gold files are the same JSONL with `{"source": "gold-arthur", "labeler": "arthur", "created": ..., "spot_check": null}`. Silver becomes gold only when Arthur has checked every row; he sets `source` and `labeler`, and may keep the old `spot_check` as history.
+
+**Spot-check rule.** The sample is `random.Random(seed).sample(sorted(row_ids), min(10, n))`. A row agrees when all of these hold:
+
+- the requirement is stated at that `doc_key` and page (within one page either way);
+- it is in scope: a condition for staying in the procedure, not a wish or an award criterion;
+- `category` and `kind` match the checker's reading;
+- `text` and `threshold` restate it correctly.
+
+`agreement_rate = agreed / checked`. The 80% revision threshold applies to `agreement_rate` only. Completeness is optional: `pages` is the sorted list of (`doc_key`, `page_no`) pairs of all pages of the tender's current documents (`documents.json`), and 2 are drawn with a fresh `random.Random(seed).sample(pages, 2)`, using the same seed as the row sample, and `missed` counts the in-scope requirements on those pages that have no label row. It is reported, not gated. The decider computes `labels_sha256` and reports the full `spot_check` object; the labeler copies it into the sidecar unchanged.
+
+Rules for the rows:
 
 - `note` is always optional and never scored.
 - Unknown fields are rejected, with the file name and line number.
@@ -245,6 +276,15 @@ All files are JSONL, UTF-8, one object per line, in `evals/datasets/`. The runne
 {"publication_id": 412551, "label_id": "412551-KO-03", "doc_key": "a3f9c2d41b07", "page": 22, "category": "financial", "kind": "suitability", "text": "Minimum annual turnover of EUR 1,000,000 in each of the last three years.", "threshold": "EUR 1,000,000 per year", "expected_status": "met"}
 ```
 
+**What to label in `knockout.jsonl`.**
+
+- Scope: every requirement a bidder must meet to stay in the procedure. Not award criteria, not wishes, and not the individual clauses of the draft contract or the GIBIT. Accepting those terms is labelled once, as `kind` `formal` and `category` `other`, when it is a condition of a valid bid.
+- `kind`: `exclusion` is the uitsluitingsgronden. `suitability` is the geschiktheidseisen: financial standing, insurance, certificates, references, staff. `minimum_requirement` is the eisen or knock-out criteria in the programme of requirements, not the scored wensen. `formal` is a condition for a valid bid: signed forms, UEA, price sheet, format, language, submission via TenderNed, bid validity.
+- `category` hints: `exclusion_ground` for exclusion grounds; `security` for information security and privacy (BIO, AVG, processor agreement); `legal_form` for registration, legal form, signing authority and consortium form; `technical_capacity` for functional or technical must-haves; `other` only when nothing fits.
+- Granularity: one row per separately stated item. Grounds referred to as a group get one row; grounds listed one by one get one row each.
+- Location precedence, when a requirement is stated more than once: the main tender document, then the programme of requirements, then annexes and forms, then the UEA, then the notice documents. A Q&A answer that changes a requirement is labelled at the answer, with no row for the old wording. A change found only in the rectification is labelled at the original place, with the changed content and the note "changed by rectification". `page` is the `page_no` in `pages/<doc_key>.jsonl`.
+- `label_id` is `<id>-KO-NN`, with no gaps, in `documents.json` order, then page, then position. On revision never renumber: removed IDs are not reused and new rows take the next free number.
+
 **`edge_cases.jsonl`**: one row per case.
 
 | Field | Type | |
@@ -297,7 +337,11 @@ All files are JSONL, UTF-8, one object per line, in `evals/datasets/`. The runne
                "embedding_model": "bge-m3", "search_mode": "lexical", "kb_version": null},
     "prompt_versions": {"screen": "v1", "extract_map": "v1", "...": "..."},
     "snapshot": {"version": "...", "sha256": "...", "tenders": 150},
-    "labels": {"screening.jsonl": {"sha256": "...", "rows": 60}, "knockout.jsonl": null},
+    "labels": {"screening.jsonl": {"sha256": "...", "rows": 60, "meta_sha256": "...",
+                                   "source": "silver-opus", "labeler": "<model ID>",
+                                   "spot_check": {"status": "current", "agreement_rate": 0.9,
+                                                  "checked": 10, "missed": 0}},
+               "knockout.jsonl": null},
     "suites": {"screening": {"status": "ok", "n": 60,
                              "metrics": {"precision": {"value": 0.0, "n": 0, "ci95": [0.0, 0.0]}}},
                "knockout": {"status": "no_labels"},
@@ -313,6 +357,8 @@ All files are JSONL, UTF-8, one object per line, in `evals/datasets/`. The runne
   }]
 }
 ```
+
+A `labels` entry is null when the file is missing. `spot_check.status` is `current`, `stale` or `none`; the other three fields are null without a spot-check (`missed` also without a completeness check). **Comparison rule:** compare a suite's scores between runs only when that label file's `sha256` is equal. Read `source` and `spot_check.status` before trusting a number: a silver file with a `stale` or `none` check is unchecked ground truth.
 
 Per-case rows go to `evals/results/<date>_<commit>_cases/<run_id>.jsonl`. They hold identifiers and outcomes only: no document text, no model free text, no contact data. A failed step is recorded by its error type, never its message.
 
@@ -347,6 +393,10 @@ Decided 15 Nov 2026 (`DECISIONS.md`, Evals):
 - DPS and submission language are not graded in v1.
 - No `--repeats` option now; it is a week-3 option in `docs/NEXT.md`.
 - Results files in `evals/results/` are committed. A test checks that they hold only scores, costs, versions and identifiers.
+
+Decided (Arthur-proxy, Opus), 30 Nov 2026:
+
+- APD3 (`DECISIONS.md`, 30 Nov 2026): the header of a label file is the sidecar `<stem>.meta.json` (section 5); results record per label file the hashes, source and spot-check (section 6); suite scores are compared only between runs with equal label hashes. 427081 knock-out labels carry no `expected_status`.
 
 Still open:
 

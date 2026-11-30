@@ -20,6 +20,7 @@ from tests.evals_stubs import (
     make_config,
     make_prompts,
     run,
+    write_sidecar,
 )
 from tests.fakes import HAIKU, SONNET, FakeProvider, reply
 
@@ -268,6 +269,7 @@ def test_a_refused_judge_agreement_call_stops_the_run(tmp_path, monkeypatch):
     other = next(row["memo_sha256"] for row in first.cases() if row["publication_id"] == 9002)
     grade = {"publication_id": 9002, "memo_sha256": other, "scores": {"complete": 4, "clear": 4}}
     (datasets / "memo_grades.jsonl").write_text(json.dumps(grade) + "\n")
+    write_sidecar(datasets, "memo_grades.jsonl")
     # Second run: one case (the judge call of 9001 is allowed), then the agreement check has to
     # judge the stored memo of 9002, and the budget refuses that one call.
     _refuse(monkeypatch, {"judge"}, after=1)

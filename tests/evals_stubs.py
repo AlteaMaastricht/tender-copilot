@@ -431,6 +431,22 @@ def run(
     return Ran(code, provider, out, config.results_dir)
 
 
+def write_sidecar(folder: Path, name: str, **changes: Any) -> None:
+    """A gold sidecar with no spot-check for `<stem>.jsonl`, for tests that write a label file."""
+    meta = {
+        "source": "gold-arthur", "labeler": "arthur", "created": "2026-11-30", "spot_check": None,
+    }  # fmt: skip
+    (folder / f"{Path(name).stem}.meta.json").write_text(
+        json.dumps(meta | changes), encoding="utf-8"
+    )
+
+
+def drop_labels(folder: Path, stem: str) -> None:
+    """Remove a label file and its sidecar."""
+    (folder / f"{stem}.jsonl").unlink()
+    (folder / f"{stem}.meta.json").unlink()
+
+
 def copy_datasets(tmp_path: Path, *, rubric: bool = False) -> Path:
     """A private copy of the label fixtures that a test may change."""
     folder = tmp_path / "datasets"

@@ -276,9 +276,14 @@ def _run(
     labels = load_all(config.datasets_dir)
     check_labels(labels, snapshot)
 
+    def report_labels() -> None:
+        for line in (*labels.describe(), *labels.stale_warnings()):
+            out(line)
+
     if config.dry_run:
         out("dry run: no model is called and no results file is written")
         out(f"snapshot {snapshot.version}: {len(snapshot.tender_ids)} tenders")
+        report_labels()
         skipped = skipped_suites(
             config.suites, labels, default_targets(None, snapshot, config.embed_cache_dir)
         )
@@ -301,6 +306,7 @@ def _run(
         out(json.dumps(estimate.to_json(), indent=2))
         return EXIT_OK
 
+    report_labels()
     retrieval_note: dict[str, Any] = {}
     if targets is None:
         embedder = None

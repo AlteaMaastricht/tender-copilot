@@ -1,0 +1,28 @@
+{
+  "source": "silver-opus",
+  "labeler": "claude-opus-4-8",
+  "created": "2026-11-30",
+  "spot_check": {
+    "checked_by": "decider",
+    "date": "2026-11-30",
+    "labels_sha256": "bdba51bafc7fe44950fab9c333e86cdf670e4b2a5d0768b4b633f177b916c07b",
+    "seed": 7,
+    "sample": [
+      "9001-KO-01",
+      "9001-KO-02",
+      "9001-KO-03"
+    ],
+    "checked": 3,
+    "agreed": 3,
+    "agreement_rate": 1.0,
+    "completeness": {
+      "pages": [
+        {
+          "doc_key": "a90010000001",
+          "page": 1
+        }
+      ],
+      "missed": 0
+    }
+  }
+}

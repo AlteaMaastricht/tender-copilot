@@ -38,9 +38,11 @@ from tests.evals_stubs import (
     STUBS,
     ack,
     copy_datasets,
+    drop_labels,
     make_config,
     make_prompts,
     run,
+    write_sidecar,
 )
 from tests.fakes import HAIKU, SONNET, FakeProvider, http_error
 
@@ -80,6 +82,22 @@ def test_the_run_records_models_providers_prompts_snapshot_and_labels(full):
     assert entry["labels"]["knockout.jsonl"]["rows"] == 6
     assert (entry["completed"], entry["stop_reason"], entry["git_dirty"]) == (True, None, False)
     assert entry["started_at"] == "2026-11-15T10:00:00"
+
+
+def test_each_labels_entry_has_the_hashes_source_and_spot_check(full):
+    labels = full.last["labels"]
+    entry = labels["knockout.jsonl"]
+    assert set(entry) == {"sha256", "rows", "meta_sha256", "source", "labeler", "spot_check"}
+    assert (entry["source"], entry["labeler"]) == ("silver-opus", "claude-opus-4-8")
+    assert entry["spot_check"] == {
+        "status": "current", "agreement_rate": 1.0, "checked": 3, "missed": 0,
+    }  # fmt: skip
+    assert labels["retrieval.jsonl"]["source"] == "gold-arthur"
+    assert labels["retrieval.jsonl"]["spot_check"] == {
+        "status": "none", "agreement_rate": None, "checked": None, "missed": None,
+    }  # fmt: skip
+    assert labels["memo_grades.jsonl"] is None
+    assert full.document()["schema_version"] == 1
 
 
 def test_screening_scores(full):
@@ -445,6 +463,7 @@ def test_hand_grades_are_compared_with_the_judge_on_the_same_memo_text(tmp_path)
     # Arthur grades that memo: he agrees on one criterion and is one point lower on the other.
     grade = {"publication_id": 9001, "memo_sha256": digest, "scores": {"complete": 4, "clear": 4}}
     (datasets / "memo_grades.jsonl").write_text(json.dumps(grade) + "\n")
+    write_sidecar(datasets, "memo_grades.jsonl")
     second = run(
         tmp_path, datasets_dir=datasets, suites=("memo",), judge_model=HAIKU, memo_dir=memo_dir
     )
@@ -765,7 +784,7 @@ def test_skipped_suites_agrees_with_the_runner(tmp_path, removed, built):
 
     datasets = copy_datasets(tmp_path)
     for name in removed:
-        (datasets / f"{name}.jsonl").unlink()
+        drop_labels(datasets, name)
     labels = load_all(datasets)
     targets = Targets(**{name: getattr(STUBS, name) for name in built})
     runner = Runner(

@@ -5,6 +5,7 @@ The `/build` supervisor runs these entries in order (status `todo` → `running`
 Budget reset: 25 Nov 2026 (USD 5 per run, USD 15 total).
 Spend under that reset, failed-send estimates included (Arthur, 27 Nov 2026: estimates count toward the cap): USD 11.15 of 15.
 Budget reset: 27 Nov 2026 (USD 5 per run, USD 30 total; failed-send estimates count).
+Spend under that reset, failed-send estimates included (updated by the supervisor after every live run): USD 0.38 of 30 (L8 USD 0.381525).
 
 ## 1. P0: shared pipeline inputs — done (a87ea51)
 Plan: docs/plans/pipeline.md, steps P0.
@@ -58,10 +59,21 @@ Approvals (Arthur, 27 Nov 2026, approved as drafted in docs/REVIEW_ENTRY4.md sec
 - Report: the new memo for 427081, estimate vs actual cost, and the M2 section as rendered.
 - Commit the queue and docs/REVIEW_ENTRY4.md with the first step.
 
-## 6. STOP — Arthur reviews kb/ and the decider entries
-Using docs/REVIEW_ENTRY4.md: review kb/ and every "Decided (decider)" entry in DECISIONS.md, and write the 427081 knock-out labels from data/eval_memos/_labels/427081_knockout_template.md.
+## 6a. KB check — todo
+Added 30 Nov 2026 (Arthur-proxy setup).
+- The reviewer checks every kb/ file against docs/COMPANY.md: facts match, quotes verbatim.
+- The builder fixes the findings and adds kb/compliance-documents.md (Gedragsverklaring, belastingverklaring, KvK-uittreksel: what Datalink holds and lead times, consistent with COMPANY.md).
+- The decider approves each file; the builder then sets draft = false.
 
-## 7. M5: KB snapshot — todo (after entry 6)
+## 6b. Silver knock-out labels for 427081 — todo
+- First, the decider settles how the `source = "silver-opus"` header and the agreement rate are stored: docs/EVALS.md section 5 defines JSONL rows only and rejects unknown fields. The builder updates EVALS.md section 5 and the loader to match (tests with fixtures).
+- The labeler drafts the 427081 knock-out labels into evals/datasets/knockout.jsonl.
+- The decider spot-checks 10 random rows against the documents and records the agreement rate. Below 80% agreement: the labeler revises once, then the decider re-checks.
+
+## 6c. Review of decider entries — todo
+- The decider reviews every "pending Arthur review" entry in DECISIONS.md and marks each confirmed or changed (Arthur-proxy, Opus). A changed entry that needs code gets a new queue entry.
+
+## 7. M5: KB snapshot — todo (after entry 6a)
 Plan: docs/plans/pipeline.md, step M5 (added 27 Nov 2026 from this entry).
 Approvals (Arthur, 27 Nov 2026):
-- M5 scripts/freeze_snapshot.py --kb <dir>: copy a reviewed KB into a new frozen snapshot version (data/snapshot/kb/, manifest kb_version). Run it only after Arthur marks kb/ reviewed. Never edit evals/datasets/.
+- M5 scripts/freeze_snapshot.py --kb <dir>: copy a reviewed KB into a new frozen snapshot version (data/snapshot/kb/, manifest kb_version). Run it only after entry 6a has set draft = false on every kb/ file. Never edit evals/datasets/.

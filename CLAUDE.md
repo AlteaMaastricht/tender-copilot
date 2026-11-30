@@ -23,9 +23,9 @@ Module responsibilities are in `docs/ARCHITECTURE.md` section 2.1.
 - **CRM writes are application code.** `crm/hubspot.py` runs only after an `approvals` row with decision `approved` exists, and is idempotent (one memo, one deal).
 - **Citations are verified in code.** A quote must match the stored page text. Never trust a citation the model produced without this check.
 - **Evals run on the frozen snapshot** (`data/snapshot/`), never on live data.
-- **Eval labels are mine.** Never create or edit files in `evals/datasets/`. Those are hand-made ground truth. You may write the runners that read them.
+- **Eval labels are silver.** Eval labels are drafted by the labeler agent from tender documents only and marked silver-opus. The decider spot-checks a random sample of 10 rows per file against the documents, without seeing the labeler's reasoning or any pipeline output, and records the agreement rate in the label file header. No other agent writes evals/datasets/.
 - **Secrets.** Keys only from `.env` (git-ignored). The Anthropic key for the app is `APP_ANTHROPIC_API_KEY`. Never print, log or commit a key.
-- **Open decisions.** Section 8 of `docs/ARCHITECTURE.md` and section 2 of each plan list open questions. Only I or the `decider` agent (within the mandate in `.claude/agents/decider.md`) may answer them. The decider's answers are recorded as "Decided (decider), pending Arthur review". No other agent decides them.
+- **Open decisions.** Section 8 of `docs/ARCHITECTURE.md` and section 2 of each plan list open questions. Open decisions are answered by Arthur or by the decider acting as his proxy (.claude/agents/decider.md), recorded as Decided (Arthur-proxy, Opus). No other agent decides them.
 - **Tests.** Every module gets tests. Use saved XML and PDF fixtures in `tests/fixtures/`, not live downloads.
 - **Dependencies.** Ask before adding one.
 - **Commits.** Small commits with one-line messages. Commit only when I ask, or when the /build supervisor commits a step the reviewer passed. Never push.

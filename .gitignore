@@ -227,3 +227,5 @@ data/raw/
 
 # Build loop lock (one supervisor at a time)
 .claude/build.lock
+data/run_queue.log
+.claude/run_queue.lockdir/

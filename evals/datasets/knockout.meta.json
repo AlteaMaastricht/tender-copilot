@@ -1,0 +1,27 @@
+{
+  "source": "silver-opus",
+  "labeler": "claude-opus-5-5",
+  "created": "2026-11-30",
+  "spot_check": {
+    "checked_by": "decider",
+    "date": "2026-11-30",
+    "labels_sha256": "9309be7c1b89a2ea5f81f868941e0c427dcdc78e5f54ae4784998188bdad6924",
+    "seed": 20261130,
+    "sample": ["427081-KO-91", "427081-KO-11", "427081-KO-68", "427081-KO-08", "427081-KO-36", "427081-KO-38", "427081-KO-32", "427081-KO-101", "427081-KO-86", "427081-KO-78"],
+    "checked": 10,
+    "agreed": 10,
+    "agreement_rate": 1.0,
+    "completeness": {
+      "pages": [
+        {"doc_key": "e432a57933b7", "page": 24},
+        {"doc_key": "a744afbb410a", "page": 1}
+      ],
+      "missed": 3
+    }
+  },
+  "excluded": [
+    {"label_id": "427081-KO-20", "reason": "kb_fitted"},
+    {"label_id": "427081-KO-21", "reason": "kb_fitted"},
+    {"label_id": "427081-KO-26", "reason": "kb_fitted"}
+  ]
+}

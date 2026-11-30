@@ -387,3 +387,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Files: `evals/labels.py`, `evals/suites.py`, `docs/EVALS.md`, `tests/test_evals_labels.py`, `tests/test_evals_run.py`.
 - Tests: make lint clean; make test 2034 passed, 1 skipped (real embed model not installed).
 - Open: superseded first paragraph in `test_excluded_knockout_row_is_not_scored_in_G_t_and_appears_in_case_row` docstring (readability only).
+
+## Entry 6b label step: 427081 silver knock-out labels (30 Nov 2026)
+- Labeler wrote `data/eval_memos/_labels/427081_knockout_draft.jsonl` (106 rows) into `evals/datasets/knockout.jsonl` as-is.
+- Sidecar `evals/datasets/knockout.meta.json`: source silver-opus, labeler claude-opus-5-5, created 2026-11-30; excluded KO-20, KO-21 and KO-26 (reason kb_fitted, AP7).
+- Decider spot-check (seed 20261130): 10/10 rows agree (rate 1.00); completeness 3 formal conditions flagged on the EF16 notice page (language, variants, e-submission) — reported, not gated; 0 missed on the GIBIT annex page. Decider APD4 recorded in DECISIONS.md.
+- Sidecar validated: spot_check_status current, all excluded IDs present in the JSONL.
+- Files: `evals/datasets/knockout.jsonl`, `evals/datasets/knockout.meta.json`, `docs/DECISIONS.md`.

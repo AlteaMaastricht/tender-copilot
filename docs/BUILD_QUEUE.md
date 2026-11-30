@@ -65,7 +65,7 @@ Added 30 Nov 2026 (Arthur-proxy setup).
 - The builder fixes the findings and adds kb/compliance-documents.md (Gedragsverklaring, belastingverklaring, KvK-uittreksel: what Datalink holds and lead times, consistent with COMPANY.md).
 - The decider approves each file; the builder then sets draft = false.
 
-## 6b. Silver knock-out labels for 427081 — todo (part 1 done, acea781; blocked: settings still deny evals/datasets/ writes; labeler needs a session restart to load AP7)
+## 6b. Silver knock-out labels for 427081 — done (1e5ef08, label step committed below)
 - First, the decider settles how the `source = "silver-opus"` header and the agreement rate are stored (APD3: sidecar `<stem>.meta.json`). The builder updates EVALS.md sections 5-7, evals/labels.py and evals/run.py to match (tests with fixtures).
 - The labeler drafts the 427081 knock-out labels into evals/datasets/knockout.jsonl and knockout.meta.json (no expected_status).
 - Added 30 Nov 2026 (Arthur, AP7): the labeler writes its saved draft (data/eval_memos/_labels/427081_knockout_draft.jsonl) into evals/datasets/ as-is. The sidecar marks 427081-KO-20, -21 and -26 (Arthur's pipeline IDs KO-17, KO-18, KO-23) as excluded from match scoring with reason kb_fitted; the builder adds that field to the sidecar schema and the knockout eval, and the eval report states the exclusion. A fresh decider spot-checks without reading any pipeline output.

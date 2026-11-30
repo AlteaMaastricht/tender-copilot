@@ -3,7 +3,7 @@ doc_slug = "financial-turnover"
 doc_type = "financial"
 title = "Datalink B.V.: annual turnover"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "turnover"

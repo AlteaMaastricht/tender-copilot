@@ -3,7 +3,7 @@ doc_slug = "certifications"
 doc_type = "certification"
 title = "Datalink B.V.: certifications and partnerships"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "certifications"

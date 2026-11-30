@@ -3,7 +3,7 @@ doc_slug = "reference-heldervaart"
 doc_type = "reference"
 title = "Reference: Zorggroep Heldervaart"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "references"

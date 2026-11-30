@@ -3,7 +3,7 @@ doc_slug = "cv-mohamed-el-idrissi"
 doc_type = "cv"
 title = "CV summary: Mohamed El Idrissi"
 language = "en"
-draft = true
+draft = false
 +++
 - Name (fictional): Mohamed El Idrissi
 - Role: Senior data engineer

@@ -2,8 +2,9 @@
 
 One Markdown file per KB document in `kb/`, with TOML front matter between two `+++` lines.
 Facts are declared in the front matter; each fact's `quote` must occur verbatim in exactly one
-passage of its file, so a fact always has a citable passage. A file marked `draft = true` has
-not been reviewed by Arthur yet; the flag travels on every passage of that file.
+passage of its file, so a fact always has a citable passage. A file marked `draft = true`
+has not been reviewed yet (by Arthur or his proxy, APD2); the flag travels on every passage of
+that file.
 """
 
 from __future__ import annotations

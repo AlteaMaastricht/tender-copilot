@@ -1,32 +1,32 @@
 +++
 doc_slug = "policy-bid"
 doc_type = "policy"
-title = "Datalink B.V.: bid policy"
-language = "en"
-draft = true
+title = "Datalink B.V.: biedbeleid"
+language = "nl"
+draft = false
 +++
-## Bid profile
+## Biedprofiel
 
-- Target CPV codes: 72* (IT services), 79* (business services, consulting), 48* (software packages), 73* (research and development services, only AI/data related)
-- Countries: Netherlands only. Tender documents in Dutch or English.
-- Contract value: EUR 50,000 to EUR 2,000,000 total. Above EUR 2M only as a subcontractor or in a consortium.
-- Procedures: open and restricted procedures; framework agreements and dynamic purchasing systems are welcome.
-- Typical buyers: municipalities, provinces, water boards, universities, executive agencies, healthcare organisations, utilities.
-- Team capacity: 3 to 4 concurrent project teams; can staff up to 6 consultants on a single contract.
+- Doel-CPV-codes: 72* (IT-diensten), 79* (zakelijke dienstverlening, advies), 48* (softwarepakketten), 73* (onderzoeks- en ontwikkelingsdiensten, alleen gerelateerd aan AI/data)
+- Landen: alleen Nederland. Aanbestedingsdocumenten in het Nederlands of Engels.
+- Opdrachtwaarde: EUR 50.000 tot EUR 2.000.000 in totaal. Boven EUR 2M alleen als onderaannemer of in een consortium.
+- Procedures: openbare en niet-openbare procedures; raamovereenkomsten en dynamische aankoopsystemen zijn welkom.
+- Typische opdrachtgevers: gemeenten, provincies, waterschappen, universiteiten, uitvoeringsorganisaties, zorginstellingen, nutsbedrijven.
+- Teamcapaciteit: 3 tot 4 gelijktijdige projectteams; kan maximaal 6 consultants op één opdracht inzetten.
 
-## Will not bid on
+## Geen bod op
 
-- Hardware or infrastructure supply (servers, laptops, networks)
-- Staffing-only contracts (detachering) without a defined deliverable
-- Tenders outside the Netherlands
-- Tenders requiring security clearance, on-site presence outside the Netherlands, or 24/7 operations
-- Contracts with unlimited liability or liability above EUR 5M
-- Tenders with less than 10 working days between publication and submission deadline
-- Pure software development of a single custom application with no data or AI component
+- Levering van hardware of infrastructuur (servers, laptops, netwerken)
+- Pure detachering (alleen inzet van personeel) zonder omschreven opleverproduct
+- Aanbestedingen buiten Nederland
+- Aanbestedingen die een veiligheidsonderzoek (VGB), aanwezigheid ter plaatse buiten Nederland of 24/7-dienstverlening vereisen
+- Contracten met onbeperkte aansprakelijkheid of aansprakelijkheid boven EUR 5M
+- Aanbestedingen met minder dan 10 werkdagen tussen publicatie en uiterste inschrijfdatum
+- Pure softwareontwikkeling van één maatwerkapplicatie zonder data- of AI-component
 
-## Win strategy
+## Winstrategie
 
-- Prefer tenders where award criteria weight quality (BPKV/EMVI) at 50% or more over price-only tenders.
-- Highlight ISO 27001, public-sector references and the privacy/GDPR team in every bid.
-- Typical bid effort: 60 to 120 hours; do not bid if the expected win chance is below 20%.
-- Typical hourly rates: EUR 115 to EUR 165 depending on seniority.
+- Geef de voorkeur aan aanbestedingen waarbij de gunningscriteria kwaliteit (BPKV/EMVI) voor 50% of meer laten wegen boven aanbestedingen op alleen prijs.
+- Benadruk ISO 27001, referenties in de publieke sector en het privacy/AVG-team in elk bod.
+- Typische biedinspanning: 60 tot 120 uur; bied niet als de verwachte winkans onder 20% ligt.
+- Typische uurtarieven: EUR 115 tot EUR 165, afhankelijk van senioriteit.

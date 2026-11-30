@@ -3,7 +3,7 @@ doc_slug = "reference-oosterland"
 doc_type = "reference"
 title = "Reference: Provincie Oosterland"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "references"

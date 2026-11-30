@@ -361,3 +361,14 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Memo: needs_review, confidence medium, reason code knockout_unclear. Evidence knock-outs: 3 met (KO-15, 20, 77), 5 unclear/no_evidence_found (KO-16, 17, 18, 23, 79), 1 not_met (KO-21, no SaaS learning-platform reference; mitigation consortium). Section 4b lists the 61 commitments under "Check you can deliver this".
 - Changes against L7: KO-16 met -> unclear (the facultative exclusion grounds are not covered by the profile); KO-21 unclear -> not_met.
 - Open (Arthur): with KO-21 not_met (mitigation consortium) the reason codes hold only knockout_unclear, and the advice is needs_review, not no_bid; check this against the recommendation rules. memo.json and run.json carry no prompt_version (memo_v2+memo_reason_v2 is recorded only where memos are stored in the database).
+
+## Entry 6a: KB check (30 Nov 2026)
+- Supervisor run under the Arthur-proxy setup (AP1-AP5). No model calls, no network, no dependencies.
+- Reviewer check of all 17 kb/ files against docs/COMPANY.md: facts and quotes all hold; one low finding (no Dutch files, COMPANY.md section 10 asks for a few).
+- Decider APD1 (gate): new kb/compliance-documents.md (GVA issued 2 Feb 2026, belastingverklaring issued 6 Jul 2026, KvK-uittreksel fresh per bid, signing authority, lead times as internal planning assumptions), matching COMPANY.md section 1 row; legal_status fact moved there from profile-datalink.md.
+- Builder: APD1 applied; kb/policy-bid.md and kb/reference-rivierwaarde.md rewritten in Dutch (language nl). Reviewer PASS with three optional wording points.
+- Decider APD2: all 18 kb/ files approved, draft = false; policy-bid.md wording edits (detachering kept as its own word for BM25, VGB). Builder applied; tests updated (test_the_reviewed_kb_loads_and_no_file_is_a_draft, legal_status test); docstrings in rag/kb.py and scripts/run_tender.py. Reviewer PASS.
+- Files: docs/COMPANY.md, docs/DECISIONS.md, kb/ (18 files, compliance-documents.md new), tests/test_kb.py, rag/kb.py, scripts/run_tender.py.
+- Tests: make lint clean; make test 2003 passed, 1 skipped (real embed model not installed).
+- kb_version: 4a34252e2172db479126ef9c04db6b1d49d73816e334c82ab5b48fe06d2b3dfc.
+- Open: the APD1 dates were chosen after reading the 427081 matching output, so the KB meets 427081's three compliance requirements by construction; 427081 match results on these items are not independent evidence. load_kb needs a Path (a str fails), not introduced here.

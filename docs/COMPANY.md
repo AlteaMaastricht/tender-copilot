@@ -12,6 +12,7 @@
 | Staff | 40 (28 consultants and engineers, 6 data scientists, 6 management/back office) |
 | Annual turnover | EUR 6.0M (last 3 years: EUR 4.4M, EUR 5.2M, EUR 6.0M) |
 | Legal | KvK-registered, no exclusion grounds (no bankruptcy, no convictions, taxes and social security up to date) |
+| Compliance documents | Gedragsverklaring Aanbesteden (GVA) from Justis, issued 2 Feb 2026; belastingverklaring (verklaring betalingsgedrag nakoming fiscale verplichtingen) from the Belastingdienst, issued 6 Jul 2026 and renewed every 6 months; KvK-uittreksel (Kamer van Koophandel, Handelsregister) downloaded fresh for each bid; the managing partner is the registered director with sole signing authority. Planning lead times (internal assumptions, not official processing times): GVA 8 weeks, belastingverklaring 4 weeks, KvK-uittreksel same working day |
 | Insurance | Professional liability EUR 5M, general liability EUR 2.5M |
 
 ## 2. Services

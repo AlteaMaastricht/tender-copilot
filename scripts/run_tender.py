@@ -18,7 +18,8 @@ Inside a call, the gateway also asks before every network retry and the validati
 plus the retry's worst case must stay within the cap, or the retry is skipped and the run stops
 (decision G1a). The up-front figures are estimates, not bounds. Contact names are redacted
 from everything a model receives.
-The KB folder holds unreviewed drafts (decision SD8); the Markdown says so in its first line.
+The rendered Markdown's first line reports the KB version and how many of its files are
+unreviewed drafts (decisions SD8, APD2).
 
 Map cache (decision G3): each successful map answer is saved in data/eval_memos/<id>/map/, keyed
 by map prompt version, model and a hash of the window text as the model sees it. A rerun reuses

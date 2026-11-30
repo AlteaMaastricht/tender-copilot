@@ -59,7 +59,7 @@ Approvals (Arthur, 27 Nov 2026, approved as drafted in docs/REVIEW_ENTRY4.md sec
 - Report: the new memo for 427081, estimate vs actual cost, and the M2 section as rendered.
 - Commit the queue and docs/REVIEW_ENTRY4.md with the first step.
 
-## 6a. KB check — todo
+## 6a. KB check — running
 Added 30 Nov 2026 (Arthur-proxy setup).
 - The reviewer checks every kb/ file against docs/COMPANY.md: facts match, quotes verbatim.
 - The builder fixes the findings and adds kb/compliance-documents.md (Gedragsverklaring, belastingverklaring, KvK-uittreksel: what Datalink holds and lead times, consistent with COMPANY.md).

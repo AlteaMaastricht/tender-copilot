@@ -3,7 +3,7 @@ doc_slug = "reference-noorderzijl"
 doc_type = "reference"
 title = "Reference: Waterschap Noorderzijl"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "references"

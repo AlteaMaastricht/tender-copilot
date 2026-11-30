@@ -3,17 +3,12 @@ doc_slug = "profile-datalink"
 doc_type = "profile"
 title = "Datalink B.V.: company profile"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "headcount"
 value = 40
 quote = "Staff: 40 (28 consultants and engineers, 6 data scientists, 6 management/back office)"
-
-[[facts]]
-topic = "legal_status"
-value = {kvk_registered = true, exclusion_grounds = false}
-quote = "KvK-registered, no exclusion grounds (no bankruptcy, no convictions, taxes and social security up to date)"
 
 [[facts]]
 topic = "languages"

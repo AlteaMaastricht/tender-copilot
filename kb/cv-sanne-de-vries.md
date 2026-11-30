@@ -3,7 +3,7 @@ doc_slug = "cv-sanne-de-vries"
 doc_type = "cv"
 title = "CV summary: Sanne de Vries"
 language = "en"
-draft = true
+draft = false
 +++
 - Name (fictional): Sanne de Vries
 - Role: Managing partner, bid owner

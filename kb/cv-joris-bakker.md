@@ -3,7 +3,7 @@ doc_slug = "cv-joris-bakker"
 doc_type = "cv"
 title = "CV summary: Joris Bakker"
 language = "en"
-draft = true
+draft = false
 +++
 - Name (fictional): Joris Bakker
 - Role: Lead data architect

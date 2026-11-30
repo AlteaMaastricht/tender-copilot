@@ -3,7 +3,7 @@ doc_slug = "insurance-liability"
 doc_type = "insurance"
 title = "Datalink B.V.: insurance"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "insurance"

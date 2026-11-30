@@ -173,12 +173,17 @@ def test_prefetch_cap_keeps_whole_passages_only(tmp_path: Path) -> None:
     assert [p.doc_slug for p in wide.passages] == ["a", "b"] and wide.dropped == 0
 
 
-# --- the drafted KB ------------------------------------------------------------
+# --- the reviewed KB ------------------------------------------------------------
 
 
-def test_the_drafted_kb_loads_and_every_file_is_a_draft() -> None:
+def test_the_reviewed_kb_loads_and_no_file_is_a_draft() -> None:
     kb = load_kb(ROOT / "kb")
-    assert kb.passages() and all(p.draft for p in kb.passages())
+    assert kb.passages() and not any(p.draft for p in kb.passages())
+    assert len({p.doc_slug for p in kb.passages()}) == 18
+    assert {p.doc_slug for p in kb.passages() if p.language == "nl"} == {
+        "policy-bid",
+        "reference-rivierwaarde",
+    }
     assert {p.doc_type for p in kb.passages()} >= {
         "profile", "certification", "reference", "cv", "policy", "insurance", "financial"
     }  # fmt: skip
@@ -188,7 +193,13 @@ def test_the_drafted_kb_loads_and_every_file_is_a_draft() -> None:
     assert facts["turnover"]["value"]["annual_eur"] == 6_000_000
 
 
-def test_cv_passages_are_not_prefetched_from_the_drafted_kb() -> None:
+def test_legal_status_comes_from_the_compliance_documents_file() -> None:
+    fact = load_kb(ROOT / "kb").facts(FACT_TOPICS)["legal_status"]
+    assert fact["doc_slug"] == "compliance-documents"
+    assert "Gedragsverklaring Aanbesteden" in fact["text"]
+
+
+def test_cv_passages_are_not_prefetched_from_the_kb() -> None:
     result = prefetch_kb(load_kb(ROOT / "kb"))
     assert result.dropped == 0 and result.passages
     assert all(p.doc_type != "cv" for p in result.passages)

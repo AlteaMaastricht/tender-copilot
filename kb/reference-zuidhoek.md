@@ -3,7 +3,7 @@ doc_slug = "reference-zuidhoek"
 doc_type = "reference"
 title = "Reference: Universiteit Zuidhoek"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "references"

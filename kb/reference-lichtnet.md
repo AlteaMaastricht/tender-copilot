@@ -3,7 +3,7 @@ doc_slug = "reference-lichtnet"
 doc_type = "reference"
 title = "Reference: Energiebedrijf Lichtnet"
 language = "en"
-draft = true
+draft = false
 
 [[facts]]
 topic = "references"

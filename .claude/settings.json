@@ -18,9 +18,7 @@
       "Bash(sudo:*)",
       "Read(./.env)",
       "Edit(./.env)",
-      "Write(./.env)",
-      "Edit(./evals/datasets/**)",
-      "Write(./evals/datasets/**)"
+      "Write(./.env)"
     ]
   }
 }

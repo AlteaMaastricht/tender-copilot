@@ -394,3 +394,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Decider spot-check (seed 20261130): 10/10 rows agree (rate 1.00); completeness 3 formal conditions flagged on the EF16 notice page (language, variants, e-submission) — reported, not gated; 0 missed on the GIBIT annex page. Decider APD4 recorded in DECISIONS.md.
 - Sidecar validated: spot_check_status current, all excluded IDs present in the JSONL.
 - Files: `evals/datasets/knockout.jsonl`, `evals/datasets/knockout.meta.json`, `docs/DECISIONS.md`.
+
+## Entry 6c: decider review of pending Arthur review entries (30 Nov 2026)
+- Decider reviewed all 10 "pending Arthur review" entries in DECISIONS.md. No builder, no code changes.
+- Decisions: SD6, SD7, SD8, PD2a, PD13a, PD16, G1a, G6-a, M1 — all confirmed unchanged. SD9 confirmed as past-action record; question (a) rejected (Arthur's SD9 (a) in the Gateway/filter decisions stands); question (b) approved (queue 6d). New decision APD5 added: ARCHITECTURE.md 2.5 line 113 to be aligned with PD2 and forced-run transparency added to run_tender (queue 6d).
+- Section heading renamed "Decided (Arthur-proxy, Opus) — reviewed 30 Nov 2026". S1 entry re-marked "Decided (Arthur), 25 Nov 2026".
+- Files: `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`, `docs/BUILD_LOG.md`.
+- Open: none from this step; queue 6d created for the two follow-up code/doc changes.

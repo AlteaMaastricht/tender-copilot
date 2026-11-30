@@ -71,8 +71,15 @@ Added 30 Nov 2026 (Arthur-proxy setup).
 - Added 30 Nov 2026 (Arthur, AP7): the labeler writes its saved draft (data/eval_memos/_labels/427081_knockout_draft.jsonl) into evals/datasets/ as-is. The sidecar marks 427081-KO-20, -21 and -26 (Arthur's pipeline IDs KO-17, KO-18, KO-23) as excluded from match scoring with reason kb_fitted; the builder adds that field to the sidecar schema and the knockout eval, and the eval report states the exclusion. A fresh decider spot-checks without reading any pipeline output.
 - The decider spot-checks 10 seeded random rows and 2 seeded pages (completeness, reported only) against the documents and reports the spot_check object with labels_sha256; the labeler copies it into knockout.meta.json. Below 80% agreement: the labeler revises once, then the decider re-checks.
 
-## 6c. Review of decider entries — todo
+## 6c. Review of decider entries — running
 - The decider reviews every "pending Arthur review" entry in DECISIONS.md and marks each confirmed or changed (Arthur-proxy, Opus). A changed entry that needs code gets a new queue entry.
+
+## 6d. Architecture alignment and forced-run transparency — todo
+Plan: docs/plans/pipeline.md (no new step; doc and transparency fix only).
+Approvals (Arthur-proxy, Opus, APD5, 30 Nov 2026):
+- ARCHITECTURE.md 2.5 line 113: replace "If the key documents exceed the token budget, the tender is marked `needs_review` instead of being truncated silently." with the PD2/PD2a wording: priority-order cut at 400,000 characters; warning `token_budget_reached`; skipped document IDs listed in memo limitations; confidence low.
+- scripts/run_tender.py and tests: when `--force-after-filter` or `--force-after-screening` is used, run.json records `forced: true` and the `filter_result`; the memo gets limitation `forced_filter_fail:<rule>:<reason>` so a forced diagnostic run cannot be misread as a passing filter. No other behaviour change.
+- Tests with fakes only. No live run.
 
 ## 7. M5: KB snapshot — todo (after entry 6a)
 Plan: docs/plans/pipeline.md, step M5 (added 27 Nov 2026 from this entry).

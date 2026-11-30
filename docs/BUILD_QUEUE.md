@@ -59,13 +59,13 @@ Approvals (Arthur, 27 Nov 2026, approved as drafted in docs/REVIEW_ENTRY4.md sec
 - Report: the new memo for 427081, estimate vs actual cost, and the M2 section as rendered.
 - Commit the queue and docs/REVIEW_ENTRY4.md with the first step.
 
-## 6a. KB check — running
+## 6a. KB check — done (af51086)
 Added 30 Nov 2026 (Arthur-proxy setup).
 - The reviewer checks every kb/ file against docs/COMPANY.md: facts match, quotes verbatim.
 - The builder fixes the findings and adds kb/compliance-documents.md (Gedragsverklaring, belastingverklaring, KvK-uittreksel: what Datalink holds and lead times, consistent with COMPANY.md).
 - The decider approves each file; the builder then sets draft = false.
 
-## 6b. Silver knock-out labels for 427081 — todo
+## 6b. Silver knock-out labels for 427081 — running
 - First, the decider settles how the `source = "silver-opus"` header and the agreement rate are stored: docs/EVALS.md section 5 defines JSONL rows only and rejects unknown fields. The builder updates EVALS.md section 5 and the loader to match (tests with fixtures).
 - The labeler drafts the 427081 knock-out labels into evals/datasets/knockout.jsonl.
 - The decider spot-checks 10 random rows against the documents and records the agreement rate. Below 80% agreement: the labeler revises once, then the decider re-checks.

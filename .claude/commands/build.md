@@ -31,7 +31,8 @@ For each step, in order:
 5. Decide. Call the `decider` with: the plan file and step, the question, the reviewer findings or builder blocker verbatim, the approvals so far, and the remaining budget.
    - DECIDE: write its RECORD into `docs/DECISIONS.md` under the heading "Decided (Arthur-proxy, Opus)"; apply its PLAN_CHANGE to the plan file; then build again (step 2) with its BRIEF added. Commit these doc changes with the step.
    - ESCALATE: stop at step 7.
-   - At most one decider decision per issue; the same issue a second time stops at step 7.
+   - At most one decider decision per issue and 10 per run; the same issue a second time, or an 11th decision, stops at step 7.
+- The decider may not overturn an explicit answer by Arthur in `docs/DECISIONS.md` (rows with status Decided, not Arthur-proxy); it escalates instead, and you stop at step 7.
 6. Never push, never commit outside step 4 or the queue commit, never make a network call, add a dependency or answer an open decision yourself; only the run's approvals and the decider can approve.
 7. Stop and report to Arthur: steps finished (with test counts), commits made, every decider decision of this run (issue and answer, one line each), the question or blocker with your recommendation, and the exact reply that continues the loop.
 

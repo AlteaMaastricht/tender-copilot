@@ -20,8 +20,8 @@ class Rule:
 
 
 # Tuple order is the match order. `order` is the DD5 rule number; the DD5 amendment
-# (25 Nov 2026) checks rules 6 and 7 before rule 3 (qa); amendment 2 puts the UEA and the
-# leidraad part of rule 5 before rule 6.
+# (25 Nov 2026) checks rules 6 and 7 before rule 3 (qa); amendment 2 puts the leidraad names of
+# rule 5 before rule 6, and the UEA (rule 8) before the other guideline names of rule 5.
 RULES: tuple[Rule, ...] = (
     Rule(1, "notice", category="ANK"),
     Rule(2, "notice", names=(r"re:\befe? ?\d{1,2}\b",), prefixes=("aankondiging",)),

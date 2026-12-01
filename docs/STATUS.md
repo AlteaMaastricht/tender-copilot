@@ -90,7 +90,7 @@ flowchart LR
 - Fix `/build` commit rule so `docs/` files the supervisor changes are committed
 - Review follow-ups in `docs/BUILD_LOG.md` (open low findings for M4, M5, the download scripts)
 - Older follow-ups: payload purge scheduling, cost-cap docstring, `agent/fakes.py` out of the package, duplicate `.env` parser in scripts
-- `docs/NEXT.md` is out of date (13 Nov): replace with this file or remove
+- `docs/NEXT.md` is now a short pointer to `docs/BUILD_QUEUE.md` and `docs/BUILD_LOG.md`
 
 ## Open decisions (Arthur)
 

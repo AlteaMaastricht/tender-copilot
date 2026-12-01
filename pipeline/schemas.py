@@ -476,6 +476,8 @@ class ReviewedDocument(BaseModel):
     filename: str
     doc_type: DocType
     published_at: date | None  # TenderNed `datumPublicatie`
+    # How the source tag names a place: "page", "slide", "sheet" or "section". None reads as page.
+    page_kind: Literal["page", "slide", "sheet", "section"] | None = None
 
 
 class Memo(BaseModel):

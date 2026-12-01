@@ -59,6 +59,7 @@ Company KB ──(embedded once)──►  6 extract ──► 7 match (agent lo
 | `app/` | Streamlit: inbox, memo view, chat per tender, approve/reject. |
 | `crm/hubspot.py` | Creates the deal from an approved memo. |
 | `evals/` | Datasets (JSONL, in git), runners, results. `run.py` CLI; `snapshot.py` frozen snapshot and its hash; `labels.py` read-only label loaders; `metrics.py` formulas; `suites.py` the six evals; `targets.py` the pipeline steps they call; `budget.py` cost cap and dry run; `report.py` cost, latency and the results file. See `docs/EVALS.md`. |
+| `kb/` | The company knowledge base: one Markdown file per document (profile, references, certifications, CVs, policy), with TOML front matter. Loaded by `FileKb`; the Markdown files carry `draft = true` until Arthur has reviewed them. Evals never read it: they use the copy frozen into `data/snapshot/kb/` by `scripts/freeze_snapshot.py --kb` (see section 7). |
 | `prompts/` | Versioned prompt files: `screen_v1`, `extract_map_v1`, `extract_reduce_v1`, `match_v1`, `memo_v1`, `memo_reason_v1` (kept, replaced by `memo_v2`, `memo_reason_v2`), `chat_v1`, and the gateway blocks. |
 
 ### 2.2 Daily job
@@ -120,7 +121,8 @@ One call per tender with a small model. Input: redacted notice title, descriptio
 - Award criteria are not matched as met or not met. They get a short strength note for the memo.
 
 **Memo.**
-- Two model calls: the draft, then the reason for the decided value (section 5.4). Before the draft call, code fetches KB passages (profile, references, certifications, policy; no CVs) and company facts and passes them as data.
+- Two model calls: the draft, then the reason for the decided value (section 5.4), with the prompts `memo_v2` and `memo_reason_v2`. Before the draft call, code fetches KB passages (profile, references, certifications, policy; no CVs) and company facts and passes them as data. The KB comes from `kb/` in a live run (`FileKb`) and from the frozen `data/snapshot/kb/` in an eval. `scripts/run_tender.py` records the `kb_version`, the number of draft files and the search mode in `run.json` and in a first line of the rendered memo, so a memo built on unreviewed drafts is visible.
+- Each `ReviewedDocument` carries `page_kind` (`page`, `slide`, `sheet` or `section`, copied from `documents.page_kind`); the renderer uses it to print source tags (`[PvE slide 3]`, `[LEIDRAAD p.1]`).
 - Fit score: the model scores four of the seven dimensions from 1 to 5, each with a rationale and a source. The bid team scores the other three in the UI. Code computes the total and the range it can still reach (section 5.4).
 - Recommendation: decided in code from the knock-out results and the fit score (section 5.4). The model writes only the one-sentence reason.
 - Citation check (`pipeline/citations.py`): the quote must be one contiguous piece of the text of the cited page. Neighbouring pages are not searched, so a quote that runs over a page break fails; the evals count these as false negatives.
@@ -1070,6 +1072,7 @@ class ReviewedDocument(BaseModel):
     filename: str
     doc_type: DocType
     published_at: date | None  # TenderNed `datumPublicatie`
+    page_kind: Literal["page", "slide", "sheet", "section"] | None = None  # from documents.page_kind
 
 
 class Memo(BaseModel):
@@ -1297,11 +1300,13 @@ Contact point, email and phone (BT-502, BT-506, BT-503). Stored in `contacts` on
 | Suite | Tests | Ground truth | Headline metric |
 |---|---|---|---|
 | screening | 2.3 + 2.4 | hand labels | precision and recall with "unsure" counted as shortlisted (Q13); recall at a fixed precision as a secondary number; cost per 100 screened |
-| retrieval | `rag/search.py` | hand-labelled pages | hit@5, MRR; hybrid versus vector-only |
+| retrieval | `rag/search.py` | hand-labelled pages | hit@5, MRR; hybrid versus lexical-only (BM25; the embedding index is added on Linux, SD2 amendment and SD7) |
 | extraction | 2.5 extract | eForms and TenderNed `sluitingsDatum` (6.1) | accuracy per field, with coverage |
 | knockout | 2.5 extract + match | hand annotations | requirement recall; match accuracy |
 | memo | 2.5 memo | rubric | judge score, agreement with hand grades, share of verified citations |
 | edge_cases | whole pipeline | expected behaviour | pass or fail per case |
+
+The match, chat and memo suites read the company KB only from the frozen snapshot. The snapshot version `v2-kb-2026-12-01` holds the reviewed `kb/` (18 files, `kb_version` recorded in `data/snapshot/manifest.json`); the first version, `v1-manual-2026-11-25`, has none. Runs are compared only with the same `search_mode` and `kb_version` (SD8).
 
 Model comparison: three providers on screening and on extraction plus matching, reported as quality, cost and p50/p95 latency from `llm_calls`.
 

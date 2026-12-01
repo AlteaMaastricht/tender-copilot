@@ -118,7 +118,9 @@ def _money(value: Decimal) -> str:
 class _Ctx:
     def __init__(self, memo: Memo, page_kinds: Mapping[int, str]) -> None:
         self.tags = {d.document_id: d.tag for d in memo.documents_reviewed}
-        self.page_kinds = page_kinds
+        self.page_kinds = {
+            d.document_id: d.page_kind for d in memo.documents_reviewed if d.page_kind
+        } | dict(page_kinds)
 
     def tag(self, citation: Citation | None) -> str:
         return source_tag(citation, self.tags, self.page_kinds) if citation else ""
@@ -422,7 +424,10 @@ def _decision(memo: Memo, ctx: _Ctx) -> list[str]:
 
 
 def render_markdown(memo: Memo, page_kinds: Mapping[int, str] | None = None) -> str:
-    """Render sections 1-8. `page_kinds` maps document ID to page_kind (default: pages)."""
+    """Render sections 1-8. Places are named from `documents_reviewed[].page_kind`.
+
+    `page_kinds` (document ID to page_kind) overrides it, for memos stored before the field existed.
+    """
     ctx = _Ctx(memo, page_kinds or {})
     title = memo.tender.title
     parts = [

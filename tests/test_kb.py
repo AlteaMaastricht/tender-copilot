@@ -81,6 +81,22 @@ def test_bad_files_are_errors(tmp_path: Path, name: str, text: str) -> None:
         load_kb(tmp_path)
 
 
+@pytest.mark.parametrize("value", ['"x"', "5"])
+def test_facts_that_are_not_a_list_are_refused_with_that_message(
+    tmp_path: Path, value: str
+) -> None:
+    write(tmp_path, "a.md", doc("a", extra=f"facts = {value}"))
+    with pytest.raises(KbError, match="'facts' must be a list of"):
+        load_kb(tmp_path)
+
+
+@pytest.mark.parametrize("value", ["[1]", '["x"]'])
+def test_a_list_of_non_tables_is_refused_per_fact(tmp_path: Path, value: str) -> None:
+    write(tmp_path, "a.md", doc("a", extra=f"facts = {value}"))
+    with pytest.raises(KbError, match="each fact must be a"):
+        load_kb(tmp_path)
+
+
 def test_a_missing_folder_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(KbError):
         load_kb(tmp_path / "nope")

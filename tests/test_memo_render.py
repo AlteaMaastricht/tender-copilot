@@ -119,6 +119,29 @@ def test_render_markdown_uses_page_kinds(tmp_path):
     assert "[LEIDRAAD slide 1]" in md and "[LEIDRAAD p.1]" not in md
 
 
+def test_page_kind_on_reviewed_document_drives_the_source_word(tmp_path):
+    memo = build(tmp_path)
+    assert all(d.page_kind == "page" for d in memo.documents_reviewed)
+    reviewed = [d.model_copy(update={"page_kind": "slide"}) for d in memo.documents_reviewed]
+    slides = memo.model_copy(update={"documents_reviewed": reviewed})
+    md = render_markdown(slides)
+    assert "[LEIDRAAD slide 1]" in md and "[LEIDRAAD p.1]" not in md
+    # The explicit mapping still overrides, for memos stored before the field existed.
+    assert "[LEIDRAAD sheet 1]" in render_markdown(slides, {1: "sheet"})
+
+
+def test_page_kind_survives_a_json_round_trip(tmp_path):
+    memo = build(tmp_path)
+    reviewed = [d.model_copy(update={"page_kind": "section"}) for d in memo.documents_reviewed]
+    memo = memo.model_copy(update={"documents_reviewed": reviewed})
+    again = type(memo).model_validate_json(memo.model_dump_json())
+    assert [d.page_kind for d in again.documents_reviewed] == ["section"] * len(reviewed)
+    old = memo.model_dump(mode="json")
+    for d in old["documents_reviewed"]:
+        del d["page_kind"]
+    assert type(memo).model_validate(old).documents_reviewed[0].page_kind is None
+
+
 def test_human_score_shows_only_when_the_memo_holds_it(tmp_path):
     def row(md):
         return next(x for x in md.splitlines() if x.startswith("| Win probability"))

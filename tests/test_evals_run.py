@@ -149,6 +149,11 @@ def test_an_unknown_embedding_model_is_refused(tmp_path):
     assert ran.code == 2 and "unknown embedding model" in ran.out[0]
 
 
+def test_an_unknown_embedding_model_is_refused_in_a_dry_run_too(tmp_path):
+    ran = run(tmp_path, embedding_model="nope", dry_run=True, max_cost_usd=None)
+    assert ran.code == 2 and "unknown embedding model" in ran.out[0]
+
+
 def test_a_run_without_the_retrieval_suite_has_no_retrieval_mode(tmp_path):
     ran = run(tmp_path, suites=("screening",))
     assert ran.last["overall"]["retrieval_mode"] is None
@@ -680,12 +685,9 @@ def test_the_results_folder_is_not_git_ignored():
 def test_excluded_knockout_row_is_not_scored_in_G_t_and_appears_in_case_row(tmp_path):
     """An excluded label_id is filtered from G_t (the label set) before scoring.
 
-    The fixture knockout.jsonl has 6 rows across two tenders. We exclude 9001-KO-01
-    (financial/suitability on page 2) from the sidecar. After exclusion tender 9001 has
-    2 non-formal labels; the existing stub extraction finds 2 of them (KO-01 on page 2 and
-    KO-02 on page 3 — both suitability, so both match).  Since 9001-KO-01 is excluded,
-    G_t for 9001 drops to 2 non-formal rows; the stub still extracts the same predictions,
-    so 2 of 2 are found for 9001.  Tender 9002 is unchanged (1 of 2).
+    The fixture knockout.jsonl has 6 rows across two tenders. We exclude 9001-KO-01 from the
+    sidecar. For 9001 the stub still finds KO-02 and misses KO-03 (a different category), so
+    1 of 2; 9002 is unchanged at 1 of 2. Total recall is 2 / 4 = 0.5.
     """
     import json
 
@@ -700,11 +702,8 @@ def test_excluded_knockout_row_is_not_scored_in_G_t_and_appears_in_case_row(tmp_
     suite = ran.suite("knockout")
     assert suite["status"] == "ok"
 
-    # 9001: 2 non-formal labels after exclusion; stub finds KO-01 and KO-02 (matches by page).
-    # Actually, the stub extracts KO-01 at page 2 and KO-02 at page 3; labels after exclusion
-    # are KO-02 (page 2) and KO-03 (doc 2, page 1).  KO-02 is matched; KO-03 is missed
-    # (different category).  So 1 of 2 for 9001.  9002: 1 of 2 unchanged.
-    # Total: 2 / 4 = 0.5.
+    # 9001: labels after exclusion are KO-02 (page 2) and KO-03 (doc 2, page 1); KO-02 is
+    # matched, KO-03 is missed (different category). 9002: 1 of 2. Total 2 / 4 = 0.5.
     values = suite["metrics"]
     assert values["excluded"] == 1
     assert values["recall"]["value"] == pytest.approx(2 / 4, abs=1e-6)

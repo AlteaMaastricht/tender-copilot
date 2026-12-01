@@ -171,3 +171,37 @@ def test_xlsb_is_unsupported(tmp_path):
     path = tmp_path / "a.xlsb"
     path.write_bytes(b"PK")
     assert extract(path, "other").status == "unsupported"
+
+
+def test_nul_is_removed_from_pdf_page_text_and_labels(tmp_path, monkeypatch):
+    import pymupdf
+
+    class FakePage:
+        def get_text(self, *args, **kwargs):
+            return "Voorbeeld\x00tekst " + "x" * 200
+
+        def find_tables(self):
+            raise RuntimeError("no tables")  # a failing find_tables must not fail the file
+
+        def get_label(self):
+            return "i\x00v"
+
+    class FakeDoc:
+        needs_pass = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def __iter__(self):
+            return iter([FakePage()])
+
+    monkeypatch.setattr(pymupdf, "open", lambda path: FakeDoc())
+    result = extract_pdf(tmp_path / "any.pdf")
+    assert result.status == "ok"
+    assert result.pages[0].text.startswith("Voorbeeldtekst ")
+    assert "\x00" not in result.pages[0].text
+    assert result.pages[0].page_label == "iv"
+    assert result.pages[0].has_table is False

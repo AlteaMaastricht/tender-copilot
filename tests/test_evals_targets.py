@@ -267,3 +267,48 @@ def test_an_unavailable_embedder_runs_lexical_only(tmp_path):
     )  # fmt: skip
     assert ran.last["params"]["search_mode"] == "lexical"
     assert Decimal(ran.last["cost"]["total_usd"]) == 0
+
+
+def _memo_inputs_for(tmp_path, monkeypatch, tender_id):
+    """What the memo adapter hands to `build_memo`, with `build_memo` replaced by a spy."""
+    import evals.targets as targets_module
+
+    seen = []
+
+    class Done:
+        memo = None
+
+    monkeypatch.setattr(
+        targets_module, "build_memo", lambda inputs, **_: seen.append(inputs) or Done
+    )
+    snapshot = open_snapshot(copy_snapshot_with_kb(tmp_path))
+    targets = default_targets(None, snapshot, tmp_path / "cache")
+    tender = load_tender(snapshot, tender_id)
+    targets.memo(
+        tender.notice, tender.sluitingsdatum, tender.tenderned, tender.docs, None, None,
+        make_env(SchemaProvider({}), tender_id),
+    )  # fmt: skip
+    return seen[0], tender
+
+
+def test_the_memo_adapter_maps_closing_buyer_type_and_value(tmp_path, monkeypatch):
+    inputs, tender = _memo_inputs_for(tmp_path, monkeypatch, 9001)
+    assert inputs.closing is not None and inputs.closing.has_time is True
+    assert inputs.closing.moment.isoformat() == "2026-04-20T12:00:00+02:00"
+    assert inputs.buyer_type == "la"
+    assert inputs.estimated_value_eur == tender.notice.estimated_value == 417333
+    assert inputs.tender_id == 9001 and inputs.docs is tender.docs
+
+
+def test_the_memo_adapter_keeps_a_date_only_closing_and_a_missing_value(tmp_path, monkeypatch):
+    inputs, _ = _memo_inputs_for(tmp_path, monkeypatch, 9004)
+    assert inputs.closing is not None and inputs.closing.has_time is False
+    assert inputs.closing.moment.date().isoformat() == "2026-06-15"
+    assert inputs.estimated_value_eur is None
+    assert inputs.buyer_type == "la"
+
+
+def test_the_memo_adapter_lists_the_filter_rules_that_are_unknown(tmp_path, monkeypatch):
+    inputs, _ = _memo_inputs_for(tmp_path, monkeypatch, 9004)
+    assert isinstance(inputs.filter_unknown, tuple)
+    assert "value" in inputs.filter_unknown  # no estimated value: the rule cannot decide

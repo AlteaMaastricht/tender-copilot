@@ -795,11 +795,8 @@ def run_tender(
                     ]
                 }
             )
-        kinds = {d.document_id: d.page_kind for d in tender.docs.documents if d.page_kind}
         save("memo.json", _dump(memo))
-        (folder / "memo.md").write_text(
-            f"{line}\n\n{render_markdown(memo, kinds)}", encoding="utf-8"
-        )
+        (folder / "memo.md").write_text(f"{line}\n\n{render_markdown(memo)}", encoding="utf-8")
         report["files"].append("memo.md")
         report["recommendation"] = memo.recommendation
         done("memo")

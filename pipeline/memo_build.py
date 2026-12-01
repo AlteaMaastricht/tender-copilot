@@ -651,6 +651,7 @@ def _reviewed(inputs: MemoInputs) -> list[ReviewedDocument]:
             filename=d.filename,
             doc_type=d.doc_type,  # type: ignore[arg-type]
             published_at=date.fromisoformat(d.published_at) if d.published_at else None,
+            page_kind=d.page_kind,  # type: ignore[arg-type]
         )
         for d in tagged_documents(inputs.docs)
     ]

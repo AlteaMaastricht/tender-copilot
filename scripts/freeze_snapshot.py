@@ -683,8 +683,8 @@ def freeze_kb(
             shutil.copyfile(entry, staging / entry.name)
         if kb_version(staging) != wanted:
             raise FreezeError("the staged KB differs from the KB folder")
-        os.rename(staging, out / "kb")  # (2)
-        created = out / "kb"
+        created = out / "kb"  # set first: an interrupt between the two statements still rolls back
+        os.rename(staging, created)  # (2)
         manifest = build_manifest(  # (3)
             out,
             snapshot_version=version,

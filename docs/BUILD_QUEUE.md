@@ -86,7 +86,7 @@ Plan: docs/plans/pipeline.md, step M5 (added 27 Nov 2026 from this entry).
 Approvals (Arthur, 27 Nov 2026):
 - M5 scripts/freeze_snapshot.py --kb <dir>: copy a reviewed KB into a new frozen snapshot version (data/snapshot/kb/, manifest kb_version). Run it only after entry 6a has set draft = false on every kb/ file. Never edit evals/datasets/.
 
-## 10. Cleanup of low findings — todo
+## 10. Cleanup of low findings — done (c367ec4)
 Plan: docs/BUILD_LOG.md open items.
 Approvals: one batch of the low findings across M4–M6, S1–S5, P1–P12, B7, M1–M4 that need no decision; add page_kind to ReviewedDocument (schema change approved) and pass it to render_markdown; update ARCHITECTURE.md 2.5 and 7 and the CLAUDE.md layout line for kb/; delete or replace docs/NEXT.md. No live calls.
 

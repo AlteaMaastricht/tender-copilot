@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Independent review of the builder's uncommitted changes for one plan step. Read-only. Used by the /build supervisor after each build.
-model: opus
+model: sonnet
 effort: high
 permissionMode: plan
 maxTurns: 40

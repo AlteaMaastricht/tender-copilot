@@ -74,14 +74,14 @@ Added 30 Nov 2026 (Arthur-proxy setup).
 ## 6c. Review of decider entries — done (a6da88b)
 - The decider reviews every "pending Arthur review" entry in DECISIONS.md and marks each confirmed or changed (Arthur-proxy, Opus). A changed entry that needs code gets a new queue entry.
 
-## 6d. Architecture alignment and forced-run transparency — todo
+## 6d. Architecture alignment and forced-run transparency — done (33d1615)
 Plan: docs/plans/pipeline.md (no new step; doc and transparency fix only).
 Approvals (Arthur-proxy, Opus, APD5, 30 Nov 2026):
 - ARCHITECTURE.md 2.5 line 113: replace "If the key documents exceed the token budget, the tender is marked `needs_review` instead of being truncated silently." with the PD2/PD2a wording: priority-order cut at 400,000 characters; warning `token_budget_reached`; skipped document IDs listed in memo limitations; confidence low.
 - scripts/run_tender.py and tests: when `--force-after-filter` or `--force-after-screening` is used, run.json records `forced: true` and the `filter_result`; the memo gets limitation `forced_filter_fail:<rule>:<reason>` so a forced diagnostic run cannot be misread as a passing filter. No other behaviour change.
 - Tests with fakes only. No live run.
 
-## 7. M5: KB snapshot — todo (after entry 6a)
+## 7. M5: KB snapshot — running (after entry 6a)
 Plan: docs/plans/pipeline.md, step M5 (added 27 Nov 2026 from this entry).
 Approvals (Arthur, 27 Nov 2026):
 - M5 scripts/freeze_snapshot.py --kb <dir>: copy a reviewed KB into a new frozen snapshot version (data/snapshot/kb/, manifest kb_version). Run it only after entry 6a has set draft = false on every kb/ file. Never edit evals/datasets/.

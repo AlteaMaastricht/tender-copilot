@@ -637,6 +637,7 @@ def test_a_forced_run_that_fails_before_the_memo_still_records_the_force(tmp_pat
     assert code == 3 and not (folder / "memo.json").exists()
     assert report["forced"] is True and report["forced_codes"] == ["forced_after_filter"]
     assert report["forced_filter_failures"][0]["rule"] == "value"
+    assert report["filter_result"]["value"]["reason"] == "below_50k"
 
 
 def test_a_filtered_out_run_without_force_is_not_forced(tmp_path, monkeypatch):
@@ -645,3 +646,35 @@ def test_a_filtered_out_run_without_force_is_not_forced(tmp_path, monkeypatch):
     report = run_json(folder)
     assert report["stop_reason"] == "filtered_out"
     assert report["forced"] is False and report["forced_codes"] == []
+
+
+def test_a_forced_run_records_the_filter_result_and_one_limitation_per_failed_rule(
+    tmp_path, monkeypatch
+):
+    fail_the_filter(monkeypatch)
+    code, _, folder = go(tmp_path, TenderProvider(), "--force-after-screening")
+    report = run_json(folder)
+    assert code == 0 and report["forced"] is True
+    assert report["filter_result"]["value"] == {
+        "outcome": "fail",
+        "reason": "below_50k",
+        "raw": "LOT-1=1000",
+    }
+    assert all(set(r) == {"outcome", "reason", "raw"} for r in report["filter_result"].values())
+    memo = json.loads((folder / "memo.json").read_text(encoding="utf-8"))
+    assert memo["limitations"].count("forced_filter_fail:value:below_50k") == 1
+    assert "forced diagnostic run, not a passing filter" in (folder / "memo.md").read_text("utf-8")
+    assert memo["limitations"].count("forced_after_filter") == 1
+
+
+def test_a_forced_screening_only_run_has_filter_result_but_no_filter_fail_limitation(tmp_path):
+    code, _, folder = go(tmp_path, TenderProvider(decision="reject"), "--force-after-screening")
+    report = run_json(folder)
+    assert code == 0 and "filter_result" in report
+    memo = json.loads((folder / "memo.json").read_text(encoding="utf-8"))
+    assert not [c for c in memo["limitations"] if c.startswith("forced_filter_fail")]
+
+
+def test_a_run_that_was_not_forced_has_no_filter_result(tmp_path):
+    _, _, folder = go(tmp_path, TenderProvider())
+    assert "filter_result" not in run_json(folder)

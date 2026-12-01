@@ -401,3 +401,11 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Section heading renamed "Decided (Arthur-proxy, Opus) — reviewed 30 Nov 2026". S1 entry re-marked "Decided (Arthur), 25 Nov 2026".
 - Files: `docs/DECISIONS.md`, `docs/BUILD_QUEUE.md`, `docs/BUILD_LOG.md`.
 - Open: none from this step; queue 6d created for the two follow-up code/doc changes.
+
+## Entry 6d: architecture alignment and forced-run transparency (1 Dec 2026), PASS
+- APD5 (Arthur-proxy, Opus): ARCHITECTURE.md 2.5 line 113 now states the PD2/PD2a cut (priority order, whole documents, first document always read, 400,000 characters, warning `token_budget_reached:<ids>`, `needs_review`, limitation `extraction_warning:token_budget_reached:<ids>`, confidence low).
+- run_tender: a forced run records `filter_result` (per rule: outcome, reason, raw) in run.json as soon as it is forced, and the memo gets `forced_filter_fail:<rule>:<reason>` per failed rule, rendered as "The hard filter rule failed (...); this is a forced diagnostic run, not a passing filter." Additive to Arthur's SD9 (b): `forced`, `forced_codes`, `forced_filter_failures` and `forced_after_*` unchanged.
+- Review: FIX (no render sentence for `forced_filter_fail`; `filter_result` written only after screening); fix round 1; PASS.
+- Files: docs/ARCHITECTURE.md, scripts/run_tender.py, pipeline/memo_render.py, tests/test_run_tender.py, tests/test_memo_render.py.
+- Tests: make lint clean; make test 2037 passed, 1 skipped (real embed model not installed). Fakes only, no live calls.
+- Open: none.

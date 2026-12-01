@@ -46,6 +46,8 @@ LIMITATION_TEXT: dict[str, str] = {
     "the tender would normally have been dropped.",
     "forced_after_screening": "This run went on although screening said reject (forced run); "
     "the tender would normally have stopped at screening.",
+    "forced_filter_fail": "The hard filter rule failed ({suffix}); this is a forced diagnostic "
+    "run, not a passing filter.",
 }
 
 SOURCE_WORD = {"slide": "slide", "sheet": "sheet", "section": "section"}

@@ -274,7 +274,11 @@ def test_unknown_code_is_shown_not_dropped():
 def test_forced_run_codes_have_sentences():
     from pipeline.memo_render import limitation_sentence
 
-    for code in ("forced_after_filter", "forced_after_screening"):
+    for code in (
+        "forced_after_filter",
+        "forced_after_screening",
+        "forced_filter_fail:value:below_50k",
+    ):
         assert "Unknown limitation" not in limitation_sentence(code)
 
 

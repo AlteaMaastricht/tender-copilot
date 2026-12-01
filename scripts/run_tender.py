@@ -716,6 +716,10 @@ def run_tender(
             if not force:
                 return finish(EXIT_OK, "filtered_out")
             force_past("forced_after_filter")
+            report["filter_result"] = {  # APD5: a forced run shows the filter outcome per rule
+                name: {"outcome": rule.outcome, "reason": rule.reason, "raw": rule.raw}
+                for name, rule in filtered.rules.items()
+            }
             report["forced_filter_failures"] = [
                 {"rule": name, "reason": rule.reason, "raw": rule.raw}
                 for name, rule in filtered.rules.items()
@@ -729,6 +733,10 @@ def run_tender(
             if not force:
                 return finish(EXIT_OK, "screening_reject")
             force_past("forced_after_screening")
+            report["filter_result"] = {
+                name: {"outcome": rule.outcome, "reason": rule.reason, "raw": rule.raw}
+                for name, rule in filtered.rules.items()
+            }
 
         extraction = matching = None
         if tender.docs.readable:
@@ -772,11 +780,18 @@ def run_tender(
         if gateway.tripped:
             return finish(EXIT_COST_CAP, "cost_cap")
         if report["forced_codes"]:  # the one place forced runs are marked on the memo (SD9 b)
+            forced_marks = [
+                *report["forced_codes"],
+                *(  # APD5: one limitation per failed rule
+                    f"forced_filter_fail:{f['rule']}:{f['reason']}"
+                    for f in report.get("forced_filter_failures", [])
+                ),
+            ]
             memo = memo.model_copy(
                 update={
                     "limitations": [
                         *memo.limitations,
-                        *(c for c in report["forced_codes"] if c not in memo.limitations),
+                        *(c for c in forced_marks if c not in memo.limitations),
                     ]
                 }
             )

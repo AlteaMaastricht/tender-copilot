@@ -81,7 +81,7 @@ Approvals (Arthur-proxy, Opus, APD5, 30 Nov 2026):
 - scripts/run_tender.py and tests: when `--force-after-filter` or `--force-after-screening` is used, run.json records `forced: true` and the `filter_result`; the memo gets limitation `forced_filter_fail:<rule>:<reason>` so a forced diagnostic run cannot be misread as a passing filter. No other behaviour change.
 - Tests with fakes only. No live run.
 
-## 7. M5: KB snapshot — running (after entry 6a)
+## 7. M5: KB snapshot — done (10664c7; snapshot v2-kb-2026-12-01)
 Plan: docs/plans/pipeline.md, step M5 (added 27 Nov 2026 from this entry).
 Approvals (Arthur, 27 Nov 2026):
 - M5 scripts/freeze_snapshot.py --kb <dir>: copy a reviewed KB into a new frozen snapshot version (data/snapshot/kb/, manifest kb_version). Run it only after entry 6a has set draft = false on every kb/ file. Never edit evals/datasets/.

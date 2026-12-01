@@ -20,8 +20,10 @@ from typing import Any
 
 import pytest
 
-from evals.snapshot import SnapshotError, load_tender, open_snapshot
+from evals.snapshot import SnapshotError, build_manifest, load_tender, open_snapshot
+from evals.targets import _load_snapshot_kb
 from ingest.http import HttpClient, HttpError, HttpResponse
+from rag.kb import kb_version
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -725,7 +727,14 @@ def test_the_version_is_required_unless_details_only(world) -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["data/snapshot.tmp/", "data/snapshot.prev/", "data/snapshot_report.json", "data/raw/manual/"],
+    [
+        "data/snapshot.tmp/",
+        "data/snapshot.prev/",
+        "data/snapshot_report.json",
+        "data/raw/manual/",
+        "data/snapshot_manifests/v1.json",
+        "data/snapshot.kb-staging/",
+    ],
 )
 def test_generated_paths_are_git_ignored(path: str) -> None:
     result = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT, check=False)
@@ -794,3 +803,245 @@ def test_zip_members_differing_only_in_case_do_not_overwrite_each_other(one) -> 
         fixture("two_pages.pdf"),
         fixture("sections.docx"),
     }
+
+
+# --- --kb mode (plan M5, APD6) ---------------------------------------------------------------
+
+OLD_VERSION = "v1-test"
+NEW_VERSION = "v2-kb-test"
+KB_FILE = """+++
+doc_slug = "{slug}"
+doc_type = "profile"
+title = "Test {slug}"
+language = "en"
+draft = {draft}
++++
+Some reviewed text.
+
+## Part two
+
+More text.
+"""
+
+
+def _kb_file(folder: Path, slug: str, draft: str = "false") -> None:
+    (folder / f"{slug}.md").write_text(KB_FILE.format(slug=slug, draft=draft), encoding="utf-8")
+
+
+@pytest.fixture
+def kbworld(tmp_path: Path) -> dict[str, Path]:
+    out = tmp_path / "snapshot"
+    tender = out / "tenders" / "1"
+    tender.mkdir(parents=True)
+    (tender / "notice.xml").write_bytes(b"<notice/>")
+    (tender / "documents.json").write_text("{}", encoding="utf-8")
+    manifest = build_manifest(out, snapshot_version=OLD_VERSION, frozen_at="2026-01-01T00:00:00")
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    kb = tmp_path / "kb"
+    kb.mkdir()
+    _kb_file(kb, "alpha")
+    _kb_file(kb, "beta")
+    return {"out": out, "kb": kb, "tmp": tmp_path}
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def run_kb(w: dict[str, Path], version: str = NEW_VERSION) -> int:
+    return fz.main(["--kb", str(w["kb"]), "--out", str(w["out"]), "--version", version])
+
+
+def _backup(w: dict[str, Path]) -> Path:
+    return w["tmp"] / "snapshot_manifests" / f"{OLD_VERSION}.json"
+
+
+def test_kb_freeze_keeps_tenders_and_sets_the_kb_version(kbworld, capsys) -> None:
+    out = kbworld["out"]
+    before = _tree(out)
+    old_manifest = json.loads(before["manifest.json"])
+    old_sha = open_snapshot(out).sha256
+    assert run_kb(kbworld) == 0
+    report = json.loads(capsys.readouterr().out)
+
+    after = _tree(out)
+    for name, data in before.items():
+        if name.startswith("tenders/"):
+            assert after[name] == data
+    new_manifest = json.loads(after["manifest.json"])
+    assert [f for f in new_manifest["files"] if f["path"].startswith("tenders/")] == [
+        f for f in old_manifest["files"] if f["path"].startswith("tenders/")
+    ]
+    assert sorted(f["path"] for f in new_manifest["files"] if f["path"].startswith("kb/")) == [
+        "kb/alpha.md",
+        "kb/beta.md",
+    ]
+    assert new_manifest["snapshot_version"] == NEW_VERSION
+    assert new_manifest["kb_version"] == kb_version(kbworld["kb"]) == kb_version(out / "kb")
+    snapshot = open_snapshot(out)
+    assert _load_snapshot_kb(snapshot).kb_version == new_manifest["kb_version"]
+    assert snapshot.tender_ids == (1,)
+    assert _backup(kbworld).read_bytes() == before["manifest.json"]
+    assert report["old_snapshot_sha256"] == old_sha
+    assert report["new_snapshot_sha256"] == snapshot.sha256 != old_sha
+    assert report["kb_files"] == 2
+    assert not (kbworld["tmp"] / "snapshot.kb-staging").exists()
+
+
+def _refused(w: dict[str, Path], version: str = NEW_VERSION) -> None:
+    before = _tree(w["out"])
+    staging_before = (w["tmp"] / "snapshot.kb-staging").exists()
+    existing = _tree(w["tmp"] / "snapshot_manifests") if _backup(w).parent.exists() else {}
+    assert run_kb(w, version) == 2
+    assert _tree(w["out"]) == before
+    after = _tree(w["tmp"] / "snapshot_manifests") if _backup(w).parent.exists() else {}
+    assert after == existing
+    assert not (w["tmp"] / "snapshot.kb-staging").exists() or staging_before
+
+
+def test_refuses_a_draft_file(kbworld) -> None:
+    _kb_file(kbworld["kb"], "gamma", draft="true")
+    _refused(kbworld)
+
+
+def test_refuses_when_kb_already_exists(kbworld) -> None:
+    (kbworld["out"] / "kb").mkdir()
+    _refused(kbworld)
+
+
+def test_refuses_when_the_manifest_has_a_kb_version(kbworld) -> None:
+    path = kbworld["out"] / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["kb_version"] = "abc"
+    path.write_text(json.dumps(manifest))
+    _refused(kbworld)
+
+
+def test_refuses_a_leftover_staging_folder(kbworld) -> None:
+    staging = kbworld["tmp"] / "snapshot.kb-staging"
+    staging.mkdir()
+    (staging / "x.md").write_text("x")
+    _refused(kbworld)
+    assert (staging / "x.md").exists()
+
+
+def test_refuses_a_hidden_md_file_but_not_other_hidden_files(kbworld) -> None:
+    _kb_file(kbworld["kb"], ".hidden", draft="true")
+    _refused(kbworld)
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "--force",
+        "--limit=3",
+        "--details-only",
+        "--max-requests",
+        "--forc",
+        "--details",
+        "--lim",
+        "--max-req",
+    ],
+)
+def test_from_manual_options_are_refused_with_kb(kbworld, option) -> None:
+    argv = ["--kb", str(kbworld["kb"]), "--out", str(kbworld["out"]), "--version", NEW_VERSION]
+    with pytest.raises(SystemExit) as exc:
+        fz.main([*argv, option])
+    assert exc.value.code == 2
+    assert not (kbworld["out"] / "kb").exists()
+
+
+def test_refuses_the_same_version(kbworld) -> None:
+    _refused(kbworld, OLD_VERSION)
+
+
+def test_refuses_when_the_backup_exists(kbworld) -> None:
+    _backup(kbworld).parent.mkdir()
+    _backup(kbworld).write_text("old")
+    _refused(kbworld)
+
+
+def test_refuses_extra_files_and_subfolders(kbworld) -> None:
+    (kbworld["kb"] / "notes.txt").write_text("x")
+    _refused(kbworld)
+    (kbworld["kb"] / "notes.txt").unlink()
+    (kbworld["kb"] / "sub").mkdir()
+    _refused(kbworld)
+
+
+def test_hidden_files_in_the_kb_folder_are_ignored(kbworld) -> None:
+    (kbworld["kb"] / ".DS_Store").write_bytes(b"x")
+    assert run_kb(kbworld) == 0
+    assert not (kbworld["out"] / "kb" / ".DS_Store").exists()
+
+
+def test_refuses_a_snapshot_that_fails_its_check(kbworld) -> None:
+    (kbworld["out"] / "tenders" / "1" / "notice.xml").write_bytes(b"<changed/>")
+    _refused(kbworld)
+
+
+def test_refuses_an_empty_or_unloadable_kb(kbworld) -> None:
+    (kbworld["kb"] / "beta.md").write_text("no front matter")
+    _refused(kbworld)
+    (kbworld["kb"] / "beta.md").unlink()
+    (kbworld["kb"] / "alpha.md").unlink()
+    _refused(kbworld)
+
+
+@pytest.mark.parametrize("fail_in", ["load", "write_manifest"])
+def test_a_failed_check_after_the_copy_rolls_back(kbworld, monkeypatch, fail_in, capsys) -> None:
+    out = kbworld["out"]
+    before = _tree(out)
+    old_sha = open_snapshot(out).sha256
+    if fail_in == "load":
+
+        def boom(_snapshot):
+            raise SnapshotError("boom")
+
+        monkeypatch.setattr(fz, "_load_snapshot_kb", boom)
+    else:
+        real = fz._write_json
+
+        def failing(path, value):
+            if path.name == "manifest.json":
+                raise OSError("disk full")
+            real(path, value)
+
+        monkeypatch.setattr(fz, "_write_json", failing)
+    assert run_kb(kbworld) == 1
+    assert _tree(out) == before
+    assert not (out / "kb").exists()
+    assert open_snapshot(out).sha256 == old_sha
+    assert "rolled back" in capsys.readouterr().err
+    assert _backup(kbworld).read_bytes() == before["manifest.json"]
+    assert not (kbworld["tmp"] / "snapshot.kb-staging").exists()
+
+
+def test_an_unexpected_error_after_the_copy_also_rolls_back(kbworld, monkeypatch) -> None:
+    out = kbworld["out"]
+    before = _tree(out)
+
+    def boom(_snapshot):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(fz, "_load_snapshot_kb", boom)
+    with pytest.raises(RuntimeError):
+        run_kb(kbworld)
+    assert _tree(out) == before
+    assert not (out / "kb").exists()
+    assert not (kbworld["tmp"] / "snapshot.kb-staging").exists()
+
+
+def test_kb_and_from_manual_are_exclusive_and_one_is_required(kbworld) -> None:
+    with pytest.raises(SystemExit):
+        fz.main(["--kb", str(kbworld["kb"]), "--from-manual", str(kbworld["tmp"])])
+    with pytest.raises(SystemExit):
+        fz.main(["--out", str(kbworld["out"])])
+
+
+def test_kb_mode_builds_no_http_client(kbworld, monkeypatch) -> None:
+    def forbidden(*args, **kwargs):
+        raise AssertionError("an HTTP client was built")
+
+    monkeypatch.setattr(fz, "HttpClient", forbidden)
+    assert run_kb(kbworld) == 0

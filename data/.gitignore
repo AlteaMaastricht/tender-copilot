@@ -13,3 +13,6 @@ snapshot_report.json
 models/
 # Embedding cache for the snapshot index (EMBED_CACHE_DIR, search S4).
 embeddings/
+# Old manifests kept by a KB freeze (`freeze_snapshot.py --kb`), and its staging folder.
+snapshot_manifests/
+snapshot.kb-staging/

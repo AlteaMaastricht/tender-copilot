@@ -4,6 +4,7 @@ Usage:
     python scripts/freeze_snapshot.py --from-manual data/raw/manual --out data/snapshot \
         --version v1-manual-2026-11-26 [--ids data/snapshot_ids.txt] [--limit N]
         [--details-only] [--force] [--max-requests 150]
+    python scripts/freeze_snapshot.py --kb kb --version v2-kb-2026-12-01 [--out data/snapshot]
 
 Tenders come from the ID list (`data/snapshot_ids.txt`), not from the folders that exist.
 Network (anonymous GET, https only, no redirects, 2 s apart, no retries, no document
@@ -15,6 +16,15 @@ Documents are read from `<from-manual>/<id>/`. ZIP files (found by content) are 
 the cache folder, never into the manual folder; the archive is a container record, not a
 document. Nothing read from a file is imported or run. The report holds counts, file names of
 ZIP, unsupported and duplicate files, and no document text or personal names.
+
+`--kb DIR` (plan M5, APD6) adds the reviewed company KB to an existing snapshot without
+touching `tenders/`: no network, no model calls. It refuses (exit 2, nothing written) when the
+snapshot fails its check, already has a KB or `kb/`, the version is the current one, the old
+manifest is already backed up, DIR holds anything but top-level `*.md` files, a file is a
+draft, or the KB is empty. Otherwise it backs the old manifest up to
+`data/snapshot_manifests/<old version>.json`, copies the KB to `<out>/kb`, writes a new manifest
+(new `snapshot_version`, `kb_version` set, the `tenders/` entries unchanged) and checks the
+result. Any failure after the copy removes the new `kb/` and restores the old manifest.
 """
 
 from __future__ import annotations
@@ -40,7 +50,13 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from evals.snapshot import MANIFEST, SnapshotError, build_manifest, open_snapshot  # noqa: E402
+from evals.snapshot import (  # noqa: E402
+    MANIFEST,
+    SnapshotError,
+    build_manifest,
+    open_snapshot,
+)
+from evals.targets import _load_snapshot_kb  # noqa: E402
 from ingest.classify import classify_by_rule  # noqa: E402
 from ingest.documents import file_format  # noqa: E402
 from ingest.extract_text import extract  # noqa: E402
@@ -61,12 +77,17 @@ from ingest.tenderned import (  # noqa: E402
     rectification_id,
     split_contacts,
 )
+from rag.kb import KbError, _split, kb_version, load_kb  # noqa: E402
 
 DATA = REPO_ROOT / "data"
 DEFAULT_IDS = DATA / "snapshot_ids.txt"
 DEFAULT_OUT = DATA / "snapshot"
 DEFAULT_CACHE = DATA / "raw" / "snapshot"
 DEFAULT_REPORT = DATA / "snapshot_report.json"
+MANIFEST_BACKUPS = "snapshot_manifests"
+KB_FORBIDDEN = frozenset(
+    {"--force", "--details-only", "--limit", "--ids", "--max-requests", "--cache", "--report"}
+)
 
 DOC_KEY_LENGTH = 12
 MAX_ARCHIVE_FILES = 500
@@ -578,6 +599,141 @@ def _check_out(out: Path, force: bool) -> None:
             raise FreezeError(f"{_prev(out).name} already exists; move it away first")
 
 
+# --- adding the reviewed KB to an existing snapshot (plan M5, APD6) --------------------------
+
+
+class KbRefused(FreezeError):
+    """A refusal before anything is written (exit 2)."""
+
+
+def _backup_path(out: Path, version: str) -> Path:
+    return out.parent / MANIFEST_BACKUPS / f"{version}.json"
+
+
+def _staging(out: Path) -> Path:
+    return out.with_name(out.name + ".kb-staging")
+
+
+def _kb_entries(manifest: dict[str, Any], prefix: str) -> list[tuple[str, str, int]]:
+    return sorted(
+        (str(f["path"]), str(f["sha256"]), int(f["bytes"]))
+        for f in manifest["files"]
+        if str(f["path"]).startswith(prefix)
+    )
+
+
+def _check_kb_dir(kb_dir: Path) -> list[Path]:
+    """The KB's `*.md` files, or KbRefused. Hidden entries are ignored."""
+    if not kb_dir.is_dir():
+        raise KbRefused(f"{kb_dir}: KB folder not found")
+    everything = sorted(kb_dir.iterdir())
+    hidden_md = [e.name for e in everything if e.name.startswith(".") and e.suffix == ".md"]
+    if hidden_md:  # rag.kb reads hidden *.md files too, so they cannot be ignored
+        raise KbRefused(f"the KB folder holds a hidden *.md file: {hidden_md[0]}")
+    entries = [e for e in everything if not e.name.startswith(".")]
+    stray = [e.name for e in entries if e.is_symlink() or not e.is_file() or e.suffix != ".md"]
+    if stray:
+        raise KbRefused(f"the KB folder holds something other than *.md files: {stray[0]}")
+    if not entries:
+        raise KbRefused("the KB has no files")
+    try:
+        load_kb(kb_dir)
+        for entry in entries:
+            meta, _ = _split(entry.read_text(encoding="utf-8"), entry.name)
+            if meta.get("draft", False) is not False:
+                raise KbRefused(f"{entry.name} is a draft; review it before the freeze")
+    except KbError as exc:
+        raise KbRefused(f"the KB does not load: {exc}") from None
+    return entries
+
+
+def freeze_kb(
+    kb_dir: Path,
+    out: Path,
+    version: str,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> dict[str, Any]:
+    """Add `kb_dir` to the snapshot `out` as a new snapshot_version. No network, no model."""
+    try:
+        old = open_snapshot(out)
+    except SnapshotError as exc:
+        raise KbRefused(f"the snapshot fails its check: {exc}") from None
+    if old.kb_version is not None:
+        raise KbRefused("the snapshot already has a kb_version")
+    if (out / "kb").exists():
+        raise KbRefused(f"{out.name}/kb already exists")
+    if version == old.version:
+        raise KbRefused("the new version equals the current snapshot_version")
+    backup = _backup_path(out, old.version)
+    if backup.exists():
+        raise KbRefused(f"{backup.name} already exists in {MANIFEST_BACKUPS}/")
+    if _staging(out).exists():
+        raise KbRefused(f"{_staging(out).name}: staging folder exists; remove it first")
+    files = _check_kb_dir(kb_dir)
+    wanted = kb_version(kb_dir)
+
+    old_bytes = (out / MANIFEST).read_bytes()
+    old_manifest = json.loads(old_bytes)
+    _write_atomic(backup, old_bytes)  # (1)
+    created: Path | None = None
+    try:
+        staging = _staging(out)
+        staging.mkdir(parents=True)
+        for entry in files:
+            shutil.copyfile(entry, staging / entry.name)
+        if kb_version(staging) != wanted:
+            raise FreezeError("the staged KB differs from the KB folder")
+        os.rename(staging, out / "kb")  # (2)
+        created = out / "kb"
+        manifest = build_manifest(  # (3)
+            out,
+            snapshot_version=version,
+            frozen_at=now().isoformat(timespec="seconds"),
+            kb_version=wanted,
+        )
+        if _kb_entries(manifest, "tenders/") != _kb_entries(old_manifest, "tenders/"):  # (4)
+            raise FreezeError("the tenders/ entries changed")
+        old_paths = {str(f["path"]) for f in old_manifest["files"]}
+        new_paths = [str(f["path"]) for f in manifest["files"] if str(f["path"]) not in old_paths]
+        if not all(p.startswith("kb/") and p.endswith(".md") for p in new_paths) or len(
+            new_paths
+        ) != len(files):
+            raise FreezeError("the new manifest has entries other than the kb/*.md files")
+        if {p for p in old_paths if p not in {str(f["path"]) for f in manifest["files"]}}:
+            raise FreezeError("the new manifest dropped an entry")
+        _write_json(out / MANIFEST, manifest)  # (5)
+        new = open_snapshot(out)  # (6)
+        kb = _load_snapshot_kb(new)
+        if kb is None or kb.kb_version != new.kb_version or new.kb_version != wanted:
+            raise FreezeError("the snapshot KB does not match the manifest")
+    except (FreezeError, SnapshotError, OSError, KbError) as exc:
+        _roll_back(out, created, _staging(out), old_bytes, old.sha256)
+        raise FreezeError(f"rolled back: {type(exc).__name__}: {exc}") from None
+    except BaseException:  # any other failure, also KeyboardInterrupt: undo, then re-raise
+        _roll_back(out, created, _staging(out), old_bytes, old.sha256)
+        raise
+    return {
+        "old_snapshot_version": old.version,
+        "old_snapshot_sha256": old.sha256,
+        "new_snapshot_version": new.version,
+        "new_snapshot_sha256": new.sha256,
+        "kb_version": new.kb_version,
+        "kb_files": len(files),
+        "manifest_backup": str(backup),
+    }
+
+
+def _roll_back(
+    out: Path, created: Path | None, staging: Path, old_bytes: bytes, old_sha: str
+) -> None:
+    shutil.rmtree(staging, ignore_errors=True)
+    if created is not None:
+        shutil.rmtree(created, ignore_errors=True)
+    _write_atomic(out / MANIFEST, old_bytes)
+    if open_snapshot(out).sha256 != old_sha:
+        raise FreezeError("rollback failed: the snapshot hash differs from the old one")
+
+
 # --- the run -------------------------------------------------------------------------------
 
 
@@ -716,8 +872,13 @@ def _stdout_to_stderr() -> Iterator[None]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--from-manual", type=Path, required=True, metavar="DIR")
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n")[0],
+        allow_abbrev=False,  # no abbreviated options
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--from-manual", type=Path, metavar="DIR")
+    mode.add_argument("--kb", type=Path, metavar="DIR", help="add the reviewed KB (M5)")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--version", help="snapshot_version; required unless --details-only")
     parser.add_argument("--ids", type=Path, default=DEFAULT_IDS)
@@ -728,6 +889,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="fetched files")
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
     args = parser.parse_args(argv)
+    if args.kb is not None:
+        if not args.version:
+            parser.error("--kb needs --version")
+        given = [
+            a
+            for a in (argv if argv is not None else sys.argv[1:])
+            if a.split("=", 1)[0] in KB_FORBIDDEN
+        ]
+        if given:
+            parser.error(f"{given[0]} cannot be used with --kb")
+        try:
+            with _stdout_to_stderr():
+                result = freeze_kb(args.kb, args.out, args.version)
+        except KbRefused as exc:
+            print(f"freeze refused, nothing written: {exc}", file=sys.stderr)
+            return 2
+        except (FreezeError, SnapshotError, OSError) as exc:
+            print(f"freeze stopped: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, indent=2))
+        return 0
     options = Options(
         manual=args.from_manual,
         out=args.out,

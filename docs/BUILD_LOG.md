@@ -409,3 +409,12 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Files: docs/ARCHITECTURE.md, scripts/run_tender.py, pipeline/memo_render.py, tests/test_run_tender.py, tests/test_memo_render.py.
 - Tests: make lint clean; make test 2037 passed, 1 skipped (real embed model not installed). Fakes only, no live calls.
 - Open: none.
+
+## Entry 7: M5 KB snapshot freeze (1 Dec 2026), PASS
+- Gate check: decider APD6 (Arthur-proxy, Opus) — Arthur's entry-7 approval covers adding data/snapshot/kb/ and rewriting manifest.json, add-only with a byte-exact backup of the old manifest; M5 plan text updated.
+- Builder: `scripts/freeze_snapshot.py --kb DIR --version V [--out]` (mutually exclusive with --from-manual; no HTTP client; allow_abbrev=False; from-manual options refused with --kb). All refusals (exit 2) before any write: snapshot check, kb_version set, kb/ exists, same version, backup exists, staging exists, non-.md or hidden .md content, KB load failure, draft file, empty KB. Staging outside the snapshot, atomic manifest write, tenders/ entries checked unchanged, open_snapshot and _load_snapshot_kb checked; rollback on any exception keeps the backup. docs/EVALS.md section 3 and data/.gitignore (snapshot_manifests/, snapshot.kb-staging/) updated.
+- Real run (once): `--kb kb --version v2-kb-2026-12-01`, exit 0. Old sha256 b0180db8…a622 (v1-manual-2026-11-25), new sha256 3c2f815a…95a2, kb_version 4a34252e…3dfc, 18 kb files, 481 tender entries unchanged. Backup data/snapshot_manifests/v1-manual-2026-11-25.json. No network, no model calls.
+- Review: FIX (backup deleted on rollback, silent staging rmtree, hidden .md, --force accepted with --kb); fix round 1; FIX (argparse abbreviations, rollback limited to four exception types); fix round 2; PASS.
+- Files: scripts/freeze_snapshot.py, tests/test_freeze_snapshot.py, docs/EVALS.md, data/.gitignore, docs/DECISIONS.md (APD6), docs/plans/pipeline.md (M5).
+- Tests: make lint clean; make test 2064 passed, 1 skipped (real embed model not installed).
+- Open (low, optional): in freeze_kb, set `created = out / "kb"` before the rename so an interrupt between the two statements is rolled back too.

@@ -1,0 +1,8 @@
+{"publication_id": 408865, "skip_fields": ["estimated_value"]}
+{"publication_id": 409819, "overrides": {"estimated_value": 5300000}, "note": "estimated_value: 6dc315bcabbd p8"}
+{"publication_id": 410334, "overrides": {"estimated_value": 1000000}, "note": "estimated_value: 89dbcc901dcd p12"}
+{"publication_id": 413504, "skip_fields": ["duration_months"], "overrides": {"deadline": "2026-04-07T12:00:00"}, "note": "deadline: 86b4bffe69fa p15"}
+{"publication_id": 417894}
+{"publication_id": 422800, "overrides": {"estimated_value": 6500000}, "note": "estimated_value: c9274862ca8c p7"}
+{"publication_id": 427033, "skip_fields": ["deadline", "duration_months"], "overrides": {"estimated_value": 400000}, "note": "estimated_value: 862485a91ffe p6"}
+{"publication_id": 427081, "overrides": {"estimated_value": 215000}, "note": "estimated_value: def131d872b5 p1"}

@@ -90,12 +90,13 @@ Approvals (Arthur, 27 Nov 2026):
 Plan: docs/BUILD_LOG.md open items.
 Approvals: one batch of the low findings across M4–M6, S1–S5, P1–P12, B7, M1–M4 that need no decision; add page_kind to ReviewedDocument (schema change approved) and pass it to render_markdown; update ARCHITECTURE.md 2.5 and 7 and the CLAUDE.md layout line for kb/; delete or replace docs/NEXT.md. No live calls.
 
-## 12. Database — todo
+## 12. Database — blocked (pgvector for local Postgres 16; B0 built, uncommitted)
 Plan: docs/plans/database.md B0–B10 (B7 already built).
 Needs: DATABASE_URL in .env (blocked until present).
 Approvals: dependencies sqlalchemy 2.1.6, psycopg[binary] 3.3.6, pgvector 0.5.1; no alembic, no testcontainers. Local Postgres 16 with pgvector installed by Arthur via Homebrew. CI uses a Postgres service container. Section 2 decisions by the decider.
+Scope per APD8: B0–B3, B8, B9; B4–B6 and daily wiring in 13; B10 in 18.
 
-## 8. Silver labels — todo
+## 8. Silver labels — running (screening, extraction, retrieval done; knock-out merge waits for Arthur, APD9a)
 Not before: Wed 2 Dec 2026 12:00 (Claude Pro weekly reset).
 Approvals: the labeler drafts silver-opus labels from snapshot documents only: relevance (screening) for all 20 tenders, drafted on Sonnet; knock-outs and key dates for 8 tenders spread over CPV groups 72, 79 and 48 (including 427081), and 30 retrieval questions over those 8, on Opus. The decider spot-checks 10 random rows per file without reading pipeline output and records agreement; below 80 %, one revision. No model calls through the gateway.
 
@@ -109,7 +110,7 @@ Approvals: the decider writes the step into docs/plans/pipeline.md as P15 first.
 
 ## 13. Daily job, indexing and the automated fetcher — todo
 Depends on: 12.
-Plans: docs/plans/pipeline.md P13–P14, docs/plans/search.md S6–S8 (lexical), docs/plans/documents.md D1–D10.
+Plans: docs/plans/pipeline.md P13–P14, docs/plans/search.md S6–S8 (lexical), docs/plans/documents.md D1–D10, docs/plans/database.md B4–B6 (after P13, D3, D4) and the B3/B6/B9 daily-job wiring; first `make migrate` against DATABASE_URL before the live ingest.
 Approvals: network to TenderNed and TED only, anonymous, 2 s apart; one live `make ingest` run limited to 5 new tenders, with DAILY_STAGE2_CAP_USD=5 and DAILY_STAGE2_MAX_TENDERS=3 (Q12 interim). D8 cancellations via isVroegtijdigBeeindigd / isGegund. If time is short, the decider may defer D1–D10 and keep the manual snapshot (an accepted limit).
 
 ## 14. Model comparison — todo
@@ -132,7 +133,7 @@ Approvals: private-app token from a free developer or sandbox account. One live 
 ## 18. Deployment and hybrid search — todo
 Depends on: 12, 15.
 Needs: DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_DOMAIN in .env (blocked until present).
-Approvals: Dockerfile to `uv sync --frozen`, copying prompts/, kb/ and COMPANY.md; image build in CI. Deploy to the VM. On the VM: install the embed extra, build the BGE-M3 index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7); record the result. Reviewer on Opus.
+Approvals: Dockerfile to `uv sync --frozen`, copying prompts/, kb/ and COMPANY.md; image build in CI. Deploy to the VM. On the VM: install the embed extra, build the BGE-M3 index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7); record the result. database.md B10 (worker service, migrate on start, infra/backup.sh). Reviewer on Opus.
 
 ## 19. README and write-up — todo
 Depends on: 9.

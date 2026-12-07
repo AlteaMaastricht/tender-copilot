@@ -120,7 +120,7 @@ Also reported, not graded: `notice_deadline_disagreement`, the share of tenders 
 - Reported beside them: TP, FP, FN, TN, and FN split into `lost_in_filter` and `lost_in_model`.
 - Secondary, for the calibration check: for τ in 0.1 … 0.9, positive when shortlisted or unsure with `confidence ≥ τ`, giving P(τ) and R(τ). With `--min-precision P*`: `recall_at_precision = max R(τ) with P(τ) ≥ P*`.
 
-The 60 labels are sampled half from "shortlist" and half from "reject" (ARCHITECTURE 6.4), so these are sample figures, not population estimates. The optional `stratum` field keeps what is needed to reweight them later.
+v1 labels all 20 snapshot tenders (queue 8, APD9) without `stratum`: the snapshot was chosen by CPV group, not sampled from Stage 1 output, so these are figures for the snapshot, not population estimates. The 60-tender sample of ARCHITECTURE 6.4 (half shortlist, half reject, with `stratum`) is not built in v1.
 
 ### 4.3 Retrieval
 
@@ -216,7 +216,7 @@ The header of a label file is the sidecar `evals/datasets/<stem>.meta.json`, nex
 - `category` and `kind` match the checker's reading;
 - `text` and `threshold` restate it correctly.
 
-`agreement_rate = agreed / checked`. The 80% revision threshold applies to `agreement_rate` only. Completeness is optional: `pages` is the sorted list of (`doc_key`, `page_no`) pairs of all pages of the tender's current documents (`documents.json`), and 2 are drawn with a fresh `random.Random(seed).sample(pages, 2)`, using the same seed as the row sample, and `missed` counts the in-scope requirements on those pages that have no label row. It is reported, not gated. The decider computes `labels_sha256` and reports the full `spot_check` object; the labeler copies it into the sidecar unchanged.
+`agreement_rate = agreed / checked`. Agreement for other files: **screening**: the checker's own label, decided before reading the row, equals the row's label. **extraction**: for `deadline`, `lot_count`, `estimated_value` and `framework_max_value`, the truth after overrides matches the checker's reading within the 4.1 tolerances, and every skip is justified. **retrieval**: the question is unambiguous, `language` is right, every listed page states the answer (exact page), and the checker finds no page that states it in full that is missing. In a file covering several tenders, completeness `pages` are drawn from the sorted (doc_key, page_no) pairs of the current documents of all its tenders. The 80% revision threshold applies to `agreement_rate` only. Completeness is optional: `pages` is the sorted list of (`doc_key`, `page_no`) pairs of all pages of the tender's current documents (`documents.json`), and 2 are drawn with a fresh `random.Random(seed).sample(pages, 2)`, using the same seed as the row sample, and `missed` counts the in-scope requirements on those pages that have no label row. It is reported, not gated. The decider computes `labels_sha256` and reports the full `spot_check` object; the labeler copies it into the sidecar unchanged.
 
 Rules for the rows:
 
@@ -238,6 +238,8 @@ Rules for the rows:
 {"publication_id": 412551, "label": "relevant", "stratum": "shortlist", "note": "data platform for a province"}
 ```
 
+**What `relevant` means.** Judged against docs/COMPANY.md sections 2, 4 and 5 from the notice and the documents. `relevant`: the main subject of the contract, or of at least one lot, is a section 2 service (or IT or business consulting where data, AI, BI or cloud-data work is a substantial part), and no section 5 exclusion clearly applies to every lot. Section 5 exclusions: hardware or infrastructure supply; staffing only without a defined deliverable; outside the Netherlands; security clearance, on-site presence abroad or 24/7 operations required; unlimited liability or liability above EUR 5M; fewer than 10 working days from `publicatieDatum` to `sluitingsDatum`; a single custom application with no data or AI component. A value above EUR 2,000,000 alone is not an exclusion (consortium or subcontracting). Borderline cases are `relevant`.
+
 **`retrieval.jsonl`**: one row per question.
 
 | Field | Type | |
@@ -252,6 +254,8 @@ Rules for the rows:
 {"question_id": "RQ-01", "publication_id": 412551, "question": "Wat zijn de gunningscriteria en hun wegingen?", "language": "nl", "answers": [{"doc_key": "a3f9c2d41b07", "pages": [14, 15]}]}
 ```
 
+Questions are unambiguous within the tender, in the asker's own words (no copied sentence or rare phrase from the answer page). `answers` lists every page that states the answer in full, and only those, from readable documents that are current or of doc_type `qa`; a notice-type document only alongside a non-notice page.
+
 **`extraction.jsonl`**: one row per tender in the extraction eval. The values come from the notice and TenderNed; this file only selects tenders and records your corrections.
 
 | Field | Type | |
@@ -263,6 +267,8 @@ Rules for the rows:
 ```json
 {"publication_id": 412551, "skip_fields": ["estimated_value"], "overrides": {"lot_count": 2}, "note": "notice value is the framework maximum"}
 ```
+
+**Key dates and corrections.** Truth stays `sluitingsDatum` and the notice values. `overrides.deadline` is set only when the rectification, then the newest Q&A that moves the closing time, then the guideline, gives a binding closing date and time that differs from `sluitingsDatum` by more than 60 minutes, falls on another date, or replaces a 00:00 or placeholder time; written as Amsterdam local time `YYYY-MM-DDTHH:MM:SS`. `lot_count`, `estimated_value` and `framework_max_value` are overridden only where the documents contradict the notice. Use `skip_fields` where truth is ambiguous or wrong without an override key. A `note` may only name the doc_key and page of a correction.
 
 **`knockout.jsonl`**: one row per requirement. A tender is in the eval when it has at least one row; label every requirement of that tender.
 

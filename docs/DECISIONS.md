@@ -338,13 +338,19 @@ Answers to the open eval questions, 15 Nov 2026 (Arthur):
 
 | # | Topic | Status | Decision |
 |---|---|---|---|
-| E1 | Knock-out recall gate | Proposed | `min_knockout_recall = 0.90` in `evals/weights.toml`. To confirm after the first real run. |
+| E1 | Knock-out recall gate | Decided (Arthur-proxy, Opus), 8 Dec 2026 | `min_knockout_recall = 0.90` in `evals/weights.toml`. Confirmed at 0.90 as the production ship bar; see "Evals confirmation (8 Dec 2026)" below. |
 | E2 | Composite weights and screening value | Decided | Keep the weights above and F2 as the screening value. |
 | E3 | Cost cap | Decided (Q12 stays open) | No default cap; a live run without `--max-cost-usd` is refused. The first real run is about 20 tenders with `MAX_COST=10`. Q12 (the daily job's cap) stays open. |
 | E4 | Git-ignored eval data | Decided | `data/snapshot/` and `data/eval_memos/` are in `data/.gitignore`. `data/eval_memos/` is now the default `--memo-dir` of the command line. A test fails if either path is not ignored, or if `evals/results/` is. |
 | E5 | DPS and submission language | Decided | Dropped from `ARCHITECTURE.md` 6.1 for v1. `ExtractionOutput` has no field for them. |
 | E6 | Run-to-run variation | Decided | No `--repeats` now. Listed in `docs/NEXT.md` as a week-3 option. The Wilson interval covers sampling only. |
 | E7 | Results files | Decided | `evals/results/` is committed. A test checks that a results file and its case rows hold only scores, costs, versions and identifiers: no document text and no quotes. |
+
+### Evals confirmation (8 Dec 2026)
+
+Decided (Arthur-proxy, Opus), 8 Dec 2026 — E1 confirmed. `min_knockout_recall` stays at 0.90 in `evals/weights.toml` as the production ship bar (not a regression floor). The first full run (run_id f5cc9e3d, `evals/results/2026-12-07_100239b.json`) measured `knockout.recall` 0.283 (CI95 [0.246, 0.322], n=545, 8 scored tenders; `recall_formal` 0.438, `recall_macro` 0.401), so the gate reports `fail` / `not_recommended: true` today. That is the intended honest signal: every run will stay flagged until queue entry 11 (extract_map_v2) and later improvements lift recall toward 0.90. No calibrated regression floor is added in v1: with 8 tenders we cannot defend one, and a lower floor would blur the gate between "ship bar" and "no regression". Revisit when a run reaches recall > 0.70 or the labelled snapshot grows.
+
+Options considered: (a) confirm 0.90 as the ship bar (chosen); (b) lower to a calibrated regression floor (~0.50/0.60) — rejected because it risks sanctioning poor performance and blurs the gate's meaning; (c) remove the gate (`not_set`) — rejected because it loses the always-on "not production-ready" signal.
 
 Open:
 

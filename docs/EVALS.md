@@ -397,7 +397,7 @@ The extraction output figures are measured on run 97405323 and the matching and 
 
 Decided 15 Nov 2026 (`DECISIONS.md`, Evals):
 
-- `min_knockout_recall = 0.90` in `evals/weights.toml`, **Proposed**: to confirm after the first real run.
+- `min_knockout_recall = 0.90` in `evals/weights.toml`, **Decided (Arthur-proxy, Opus), 8 Dec 2026**: confirmed at 0.90 after the first real run (recall 0.283, CI95 [0.246, 0.322]); see DECISIONS.md, Evals, row E1.
 - The weights of 4.7 and F2 as the screening value are kept.
 - No default cost cap. The first real run is about 20 tenders with `MAX_COST=10`.
 - `data/snapshot/` and `data/eval_memos/` (the default `--memo-dir`) are git-ignored; a test fails if either is not.

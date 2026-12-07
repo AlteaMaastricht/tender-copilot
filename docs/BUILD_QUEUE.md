@@ -5,7 +5,7 @@ The `/build` supervisor runs these entries in order (status `todo` → `running`
 Budget reset: 25 Nov 2026 (USD 5 per run, USD 15 total).
 Spend under that reset, failed-send estimates included (Arthur, 27 Nov 2026: estimates count toward the cap): USD 11.15 of 15.
 Budget reset: 27 Nov 2026 (USD 5 per run unless the entry states more, as in 9, 11 and 14; USD 60 total of API credit, spend since 27 Nov counts; failed-send estimates count). Raised from USD 30 by Arthur, 30 Nov 2026 (AP8).
-Spend under that reset, failed-send estimates included (updated by the supervisor after every live run): USD 0.38 of 60 (L8 USD 0.381525).
+Spend under that reset, failed-send estimates included (updated by the supervisor after every live run): USD 11.69 of 60 (L8 USD 0.381525; entry 9 eval run USD 11.307733).
 
 ## 1. P0: shared pipeline inputs — done (a87ea51)
 Plan: docs/plans/pipeline.md, steps P0.
@@ -94,7 +94,7 @@ Approvals: one batch of the low findings across M4–M6, S1–S5, P1–P12, B7, 
 Approvals: the labeler drafts silver-opus labels from snapshot documents only: relevance (screening) for all 20 tenders, drafted on Sonnet; knock-outs and key dates for 8 tenders spread over CPV groups 72, 79 and 48 (including 427081), and 30 retrieval questions over those 8, on Opus. The decider spot-checks 10 random rows per file without reading pipeline output and records agreement; below 80 %, one revision. No model calls through the gateway.
 Remaining (AP10): APD9a approved by Arthur, who ran the merge (evals/datasets/knockout.jsonl, 717 rows, sha256 205986d3…6198). The labeler updates knockout.meta.json (spot_check null, note as in APD9a); the decider spot-checks the whole file with seed 2026120703 and completeness over the 8 tenders; the labeler copies the result; commit.
 
-## 9. First full eval run — todo
+## 9. First full eval run — done (5348339, E1 confirmed by decider)
 Depends on: 8.
 Approvals: `make evals MAX_COST=25` on the snapshot with KB (entry 7), all suites that have labels; Haiku stage 1, Sonnet stage 2; extraction cache reused where inputs match. Results file committed under evals/results/. Report per suite with Wilson intervals, cost per tender, and the min_knockout_recall gate (E1, 0.90). The decider confirms or changes E1 from this run. Reviewer on Opus.
 

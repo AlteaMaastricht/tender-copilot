@@ -441,6 +441,22 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 2086 passed, 4 skipped (embed model, database); lint clean. No code changed, no gateway calls, live spend USD 0.
 - Open: RQ-24 two missing notice pages; screening 413124 closest call (SaaS product with BI features, labelled not_relevant); 427081 APD4 completeness misses unchanged; 413504 potential missed price-cap knock-out (reported, not gated).
 
+## Entry 9: first full eval run (7–8 Dec 2026), PASS
+- Run: `make evals MAX_COST=25`, stage1 claude-haiku-5-5, stage2 claude-sonnet-5-5, snapshot v2-kb-2026-12-01, run_id f5cc9e3d.
+- Completed: true, stop_reason: null. Cost USD 11.31 of 25 (extraction_map $5.00, extraction_reduce $2.41, matching $2.90, memo $0.99, screening $0.014). Per 100 screened: $0.072; per memo: $2.26.
+- Calls: 182 total, 178 ok, 1 provider_error, 3 truncated, 5 validation retries.
+- **retrieval** (lexical): n=30, hit@5=0.733 CI95=[0.556, 0.858], MRR@10=0.645. By language: en hit@5=0.500 [0.237, 0.763], nl hit@5=0.850 [0.640, 0.948].
+- **screening**: n=20 (19 passed filter). recall=1.00 CI95=[0.342, 1.0] (tp=2, fn=0), precision=0.25 CI95=[0.071, 0.591] (fp=6), F2=0.625. No lost_in_filter, no lost_in_model.
+- **extraction**: n=8, score=0.556. deadline_date_only accuracy=0.500 CI95=[0.215, 0.785]; lot_count=0.625 CI95=[0.306, 0.863]; estimated_value=0.667 CI95=[0.300, 0.903]. lot_titles and framework_max_value: coverage=0 (no ground truth). 3 extraction errors.
+- **knockout**: n=8 tenders, 545 items (excluding 3 kb_fitted). recall=0.283 CI95=[0.246, 0.322], recall_macro=0.401, precision=0.655 CI95=[0.592, 0.713], recall_formal=0.438 CI95=[0.365, 0.513], recall_page_only=0.378 CI95=[0.338, 0.419]. tenders_all_found=0.0 CI95=[0.0, 0.324]. 3 knockout errors.
+- **memo**: no_rubric (no --judge-model; no memo_rubric.json). verified_citation_share=0.996 CI95=[0.984, 0.999] over 465 citations. 5 memos produced, 3 errors.
+- **edge_cases**: no_labels (expected).
+- Overall partial (4 suites): 0.493. Gate: **fail** (knockout recall 0.283 << E1 0.90).
+- Note: `git_dirty: true` (pre-existing DB-plan uncommitted changes; unrelated to entry 9).
+- Files: evals/results/2026-12-07_100239b.json, evals/results/2026-12-07_100239b_cases/f5cc9e3d-ccf8-426b-acb9-6c2b3ee8ff23.jsonl, docs/BUILD_LOG.md, docs/BUILD_QUEUE.md.
+- Tests: 2086 passed, 4 skipped (embed model, database); lint clean.
+- Open: E1 gate value to be confirmed or changed by the decider (knockout recall 0.283, well below proposed 0.90); memo errors and extraction errors (3 each) — cause unknown (StepFailed likely network or truncation); lot_titles and framework_max_value have no ground truth so coverage=0; screening precision low (0.25) but recall perfect; lexical-only search (no embedder installed).
+
 ## Entry 15: plans for UI, CRM and deployment (7 Dec 2026), done
 - Three decider calls (Opus, read-only) wrote the plans; the supervisor wrote each file from the decider's output (ui.md extracted byte for byte from the saved output; crm.md as returned; deploy.md as returned with one fix: "entry 8, done" → "entry 8, retrieval.jsonl committed"). ui.md: the compose service renamed from `ui` to `app` in two lines to match deploy.md.
 - docs/plans/ui.md U0–U8 (APD10): streamlit 1.67.0, DB9 inbox order by deadline, approval write path (approvals row only, final per memo version, one approval per tender), structured memo view with escaped untrusted text and a citation panel, human fit scores with re-scoring, session-only chat with a required CHAT_DAILY_CAP_USD, contacts page only for an approved memo. Entry 16 now depends on 12, 13 and 15 (UI9).

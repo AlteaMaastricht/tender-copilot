@@ -118,19 +118,22 @@ Depends on: 9.
 Needs: MISTRAL_API_KEY in .env (blocked until present).
 Approvals: the decider writes the run plan first. Compare stage 2 on Sonnet against Mistral (already in llm/providers) on the same 10 tenders, at most USD 8, with a Mistral price row with source and date. Report quality, cost and latency per model. OpenAI is out of scope for v1.
 
-## 15. Plans for UI, CRM and deployment — todo
+## 15. Plans for UI, CRM and deployment — done
 Approvals: the decider (Opus, plan mode) writes docs/plans/ui.md (Streamlit inbox, memo view with citations, approve/reject writing an approvals row, chat), docs/plans/crm.md (crm/hubspot.py, idempotent, only after an approved row, sandbox account) and docs/plans/deploy.md (one Hetzner VM, Docker compose, Postgres, BGE-M3 embeddings index, HTTPS via Caddy, secrets from .env, daily job by cron, backups). No code.
 
 ## 16. Streamlit UI — todo
-Depends on: 12, 15.
+Depends on: 12, 13, 15 (UI9, APD10).
+Plan: docs/plans/ui.md U0–U8.
 Approvals: dependency streamlit (newest at least 14 days old). No contact data in the UI except through the contacts view for an approved memo. Tests for the approval write path.
 
 ## 17. HubSpot — todo
+Plan: docs/plans/crm.md C0–C6.
 Depends on: 16.
 Needs: HUBSPOT_TOKEN in .env (blocked until present).
 Approvals: private-app token from a free developer or sandbox account. One live test: one approved memo creates one deal, a second run creates none. Reviewer on Opus.
 
 ## 18. Deployment and hybrid search — todo
+Plan: docs/plans/deploy.md V0–V9 (V8 after 16, V9 after 13 and DV9).
 Depends on: 12, 15.
 Needs: DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_DOMAIN in .env (blocked until present).
 Approvals: Dockerfile to `uv sync --frozen`, copying prompts/, kb/ and COMPANY.md; image build in CI. Deploy to the VM. On the VM: install the embed extra, build the BGE-M3 index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7); record the result. database.md B10 (worker service, migrate on start, infra/backup.sh). Reviewer on Opus.

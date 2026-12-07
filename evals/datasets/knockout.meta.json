@@ -4,24 +4,36 @@
   "created": "2026-11-30",
   "spot_check": {
     "checked_by": "decider",
-    "date": "2026-11-30",
-    "labels_sha256": "9309be7c1b89a2ea5f81f868941e0c427dcdc78e5f54ae4784998188bdad6924",
-    "seed": 20261130,
-    "sample": ["427081-KO-91", "427081-KO-11", "427081-KO-68", "427081-KO-08", "427081-KO-36", "427081-KO-38", "427081-KO-32", "427081-KO-101", "427081-KO-86", "427081-KO-78"],
+    "date": "2026-12-07",
+    "labels_sha256": "205986d3c058cb8ecd68f524c9cbf3e45764e5c93bc9317b8d820b5856ae6198",
+    "seed": 2026120703,
+    "sample": [
+      "427081-KO-66",
+      "408865-KO-25",
+      "408865-KO-66",
+      "408865-KO-102",
+      "410334-KO-02",
+      "413504-KO-26",
+      "417894-KO-18",
+      "417894-KO-107",
+      "427033-KO-47",
+      "427033-KO-48"
+    ],
     "checked": 10,
     "agreed": 10,
     "agreement_rate": 1.0,
     "completeness": {
       "pages": [
-        {"doc_key": "e432a57933b7", "page": 24},
-        {"doc_key": "a744afbb410a", "page": 1}
+        {"doc_key": "86b4bffe69fa", "page": 15},
+        {"doc_key": "89dbcc901dcd", "page": 17}
       ],
-      "missed": 3
+      "missed": 1
     }
   },
   "excluded": [
     {"label_id": "427081-KO-20", "reason": "kb_fitted"},
     {"label_id": "427081-KO-21", "reason": "kb_fitted"},
     {"label_id": "427081-KO-26", "reason": "kb_fitted"}
-  ]
+  ],
+  "note": "APD4 spot-check (seed 20261130, 2026-11-30, 427081 rows only): 10/10 agreed; completeness 3 missed on e432a57933b7 p24 and a744afbb410a p1. Superseded by the full-file check above (8 tenders, 717 rows). Completeness probe: 86b4bffe69fa p15 has 1 potential missed knock-out (EUR 140/hour price cap for 413504); 89dbcc901dcd p17 is procedural with 0 missed."
 }

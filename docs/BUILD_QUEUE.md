@@ -90,7 +90,7 @@ Approvals (Arthur, 27 Nov 2026):
 Plan: docs/BUILD_LOG.md open items.
 Approvals: one batch of the low findings across M4–M6, S1–S5, P1–P12, B7, M1–M4 that need no decision; add page_kind to ReviewedDocument (schema change approved) and pass it to render_markdown; update ARCHITECTURE.md 2.5 and 7 and the CLAUDE.md layout line for kb/; delete or replace docs/NEXT.md. No live calls.
 
-## 8. Silver labels — todo (finish the knock-out file; screening, extraction and retrieval done in 63d3f3d)
+## 8. Silver labels — done (63d3f3d, 8c76fff)
 Approvals: the labeler drafts silver-opus labels from snapshot documents only: relevance (screening) for all 20 tenders, drafted on Sonnet; knock-outs and key dates for 8 tenders spread over CPV groups 72, 79 and 48 (including 427081), and 30 retrieval questions over those 8, on Opus. The decider spot-checks 10 random rows per file without reading pipeline output and records agreement; below 80 %, one revision. No model calls through the gateway.
 Remaining (AP10): APD9a approved by Arthur, who ran the merge (evals/datasets/knockout.jsonl, 717 rows, sha256 205986d3…6198). The labeler updates knockout.meta.json (spot_check null, note as in APD9a); the decider spot-checks the whole file with seed 2026120703 and completeness over the 8 tenders; the labeler copies the result; commit.
 

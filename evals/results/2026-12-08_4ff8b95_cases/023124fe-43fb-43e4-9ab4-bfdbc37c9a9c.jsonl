@@ -1,0 +1,4 @@
+{"suite": "extraction", "case": 409819, "publication_id": 409819, "units": {"deadline_date_only": [0.0], "deadline": [0.0], "lot_count": [0.0], "estimated_value": [0.0]}, "error": "OutputTruncated"}
+{"suite": "extraction", "case": 410334, "publication_id": 410334, "units": {"deadline_date_only": [1.0], "deadline": [1.0], "lot_count": [1.0], "estimated_value": [1.0], "duration_months": [1.0]}, "error": null}
+{"suite": "extraction", "case": 413504, "publication_id": 413504, "units": {"deadline_date_only": [1.0], "deadline": [1.0], "lot_count": [1.0], "estimated_value": [1.0]}, "error": null}
+{"suite": "extraction", "case": 427033, "publication_id": 427033, "units": {"deadline_date_only": [0.0], "lot_count": [0.0], "estimated_value": [0.0]}, "error": "ProviderError"}

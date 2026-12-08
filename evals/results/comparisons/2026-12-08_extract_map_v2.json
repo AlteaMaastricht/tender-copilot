@@ -1,0 +1,884 @@
+{
+  "ids": [
+    409819,
+    410334,
+    413504,
+    427033,
+    427081
+  ],
+  "baseline": {
+    "run_id": "f5cc9e3d-ccf8-426b-acb9-6c2b3ee8ff23",
+    "knockout": {
+      "labels": 232,
+      "matched": 154,
+      "predictions": 235,
+      "recall": {
+        "value": 0.6637931034482759,
+        "n": 232,
+        "ci95": [
+          0.6007732797832255,
+          0.7214769084787267
+        ]
+      },
+      "recall_macro": 0.6413874938311028,
+      "precision": {
+        "value": 0.6553191489361702,
+        "n": 235,
+        "ci95": [
+          0.592494356406365,
+          0.7131475418224191
+        ]
+      },
+      "tenders_all_found": {
+        "value": 0.0,
+        "n": 5,
+        "ci95": [
+          0.0,
+          0.43449149475208104
+        ]
+      },
+      "errors": 0
+    },
+    "extraction": {
+      "fields": {
+        "deadline": {
+          "accuracy": 0.75,
+          "n": 4,
+          "ci95": [
+            0.30063605244263664,
+            0.9544139373553638
+          ],
+          "coverage": 0.8,
+          "low_coverage": false
+        },
+        "deadline_date_only": {
+          "accuracy": 0.8,
+          "n": 5,
+          "ci95": [
+            0.37552826411853885,
+            0.9637768390302125
+          ],
+          "coverage": 1.0,
+          "low_coverage": false
+        },
+        "lot_count": {
+          "accuracy": 1.0,
+          "n": 5,
+          "ci95": [
+            0.565508505247919,
+            1.0
+          ],
+          "coverage": 1.0,
+          "low_coverage": false
+        },
+        "lot_titles": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": 0.0,
+          "low_coverage": true
+        },
+        "estimated_value": {
+          "accuracy": 0.8,
+          "n": 5,
+          "ci95": [
+            0.37552826411853885,
+            0.9637768390302125
+          ],
+          "coverage": 1.0,
+          "low_coverage": false
+        },
+        "framework_max_value": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": 0.0,
+          "low_coverage": true
+        },
+        "duration_months": {
+          "accuracy": 1.0,
+          "n": 2,
+          "ci95": [
+            0.3423719528896193,
+            1.0
+          ],
+          "coverage": 0.4,
+          "low_coverage": false
+        }
+      },
+      "errors": 0
+    },
+    "calls": {
+      "by_stage": {
+        "extraction_map": {
+          "calls": 40,
+          "tokens_in": 522864,
+          "tokens_out": 191986,
+          "cost_usd": "2.965588",
+          "failed_sends": 0,
+          "failed_send_estimate_usd": "0.000000",
+          "truncated": 1,
+          "validation_retries": 1
+        },
+        "extraction_reduce": {
+          "calls": 5,
+          "tokens_in": 141313,
+          "tokens_out": 129678,
+          "cost_usd": "1.579406",
+          "failed_sends": 0,
+          "failed_send_estimate_usd": "0.000000",
+          "truncated": 0,
+          "validation_retries": 0
+        }
+      },
+      "extraction_cost_usd": "4.544994"
+    },
+    "per_tender": {
+      "409819": {
+        "knockout": {
+          "labels": 49,
+          "matched": 39,
+          "predictions": 58,
+          "recall": {
+            "value": 0.7959183673469388,
+            "n": 49,
+            "ci95": [
+              0.6636272988905617,
+              0.8851827295718618
+            ]
+          },
+          "recall_macro": 0.7959183673469388,
+          "precision": {
+            "value": 0.6724137931034483,
+            "n": 58,
+            "ci95": [
+              0.5442381364257336,
+              0.779168761196579
+            ]
+          },
+          "tenders_all_found": {
+            "value": 0.0,
+            "n": 1,
+            "ci95": [
+              0.0,
+              0.7934567085261071
+            ]
+          },
+          "errors": 0
+        },
+        "extraction": {
+          "fields": {
+            "deadline": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "deadline_date_only": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_count": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_titles": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "estimated_value": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "framework_max_value": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "duration_months": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            }
+          },
+          "errors": 0
+        },
+        "calls": {
+          "by_stage": {
+            "extraction_map": {
+              "calls": 9,
+              "tokens_in": 125777,
+              "tokens_out": 54613,
+              "cost_usd": "0.797684",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 1,
+              "validation_retries": 0
+            },
+            "extraction_reduce": {
+              "calls": 1,
+              "tokens_in": 31652,
+              "tokens_out": 29336,
+              "cost_usd": "0.356664",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            }
+          },
+          "extraction_cost_usd": "1.154348"
+        }
+      },
+      "410334": {
+        "knockout": {
+          "labels": 34,
+          "matched": 17,
+          "predictions": 30,
+          "recall": {
+            "value": 0.5,
+            "n": 34,
+            "ci95": [
+              0.3406906262804899,
+              0.6593093737195102
+            ]
+          },
+          "recall_macro": 0.5,
+          "precision": {
+            "value": 0.5666666666666667,
+            "n": 30,
+            "ci95": [
+              0.39197009545408734,
+              0.7262276256938489
+            ]
+          },
+          "tenders_all_found": {
+            "value": 0.0,
+            "n": 1,
+            "ci95": [
+              0.0,
+              0.7934567085261071
+            ]
+          },
+          "errors": 0
+        },
+        "extraction": {
+          "fields": {
+            "deadline": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "deadline_date_only": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_count": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_titles": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "estimated_value": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "framework_max_value": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "duration_months": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            }
+          },
+          "errors": 0
+        },
+        "calls": {
+          "by_stage": {
+            "extraction_map": {
+              "calls": 8,
+              "tokens_in": 111792,
+              "tokens_out": 29580,
+              "cost_usd": "0.519384",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            },
+            "extraction_reduce": {
+              "calls": 1,
+              "tokens_in": 23333,
+              "tokens_out": 21223,
+              "cost_usd": "0.258896",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            }
+          },
+          "extraction_cost_usd": "0.778280"
+        }
+      },
+      "413504": {
+        "knockout": {
+          "labels": 19,
+          "matched": 12,
+          "predictions": 25,
+          "recall": {
+            "value": 0.631578947368421,
+            "n": 19,
+            "ci95": [
+              0.41039157498156714,
+              0.8085072762372616
+            ]
+          },
+          "recall_macro": 0.631578947368421,
+          "precision": {
+            "value": 0.48,
+            "n": 25,
+            "ci95": [
+              0.30031003928960015,
+              0.665017820468527
+            ]
+          },
+          "tenders_all_found": {
+            "value": 0.0,
+            "n": 1,
+            "ci95": [
+              0.0,
+              0.7934567085261071
+            ]
+          },
+          "errors": 0
+        },
+        "extraction": {
+          "fields": {
+            "deadline": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "deadline_date_only": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_count": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_titles": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "estimated_value": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "framework_max_value": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "duration_months": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            }
+          },
+          "errors": 0
+        },
+        "calls": {
+          "by_stage": {
+            "extraction_map": {
+              "calls": 11,
+              "tokens_in": 132537,
+              "tokens_out": 41539,
+              "cost_usd": "0.680464",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 1
+            },
+            "extraction_reduce": {
+              "calls": 1,
+              "tokens_in": 28643,
+              "tokens_out": 27160,
+              "cost_usd": "0.328886",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            }
+          },
+          "extraction_cost_usd": "1.009350"
+        }
+      },
+      "427033": {
+        "knockout": {
+          "labels": 56,
+          "matched": 27,
+          "predictions": 52,
+          "recall": {
+            "value": 0.48214285714285715,
+            "n": 56,
+            "ci95": [
+              0.35668005624426746,
+              0.609898377487451
+            ]
+          },
+          "recall_macro": 0.48214285714285715,
+          "precision": {
+            "value": 0.5192307692307693,
+            "n": 52,
+            "ci95": [
+              0.3868545397052721,
+              0.6489610529711556
+            ]
+          },
+          "tenders_all_found": {
+            "value": 0.0,
+            "n": 1,
+            "ci95": [
+              0.0,
+              0.7934567085261071
+            ]
+          },
+          "errors": 0
+        },
+        "extraction": {
+          "fields": {
+            "deadline": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "deadline_date_only": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_count": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_titles": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "estimated_value": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "framework_max_value": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "duration_months": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            }
+          },
+          "errors": 0
+        },
+        "calls": {
+          "by_stage": {
+            "extraction_map": {
+              "calls": 5,
+              "tokens_in": 53685,
+              "tokens_out": 27690,
+              "cost_usd": "0.384270",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            },
+            "extraction_reduce": {
+              "calls": 1,
+              "tokens_in": 26466,
+              "tokens_out": 24002,
+              "cost_usd": "0.292952",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            }
+          },
+          "extraction_cost_usd": "0.677222"
+        }
+      },
+      "427081": {
+        "knockout": {
+          "labels": 74,
+          "matched": 59,
+          "predictions": 70,
+          "recall": {
+            "value": 0.7972972972972973,
+            "n": 74,
+            "ci95": [
+              0.692120095441773,
+              0.8731303618972333
+            ]
+          },
+          "recall_macro": 0.7972972972972973,
+          "precision": {
+            "value": 0.8428571428571429,
+            "n": 70,
+            "ci95": [
+              0.7401153685651781,
+              0.9099247172401133
+            ]
+          },
+          "tenders_all_found": {
+            "value": 0.0,
+            "n": 1,
+            "ci95": [
+              0.0,
+              0.7934567085261071
+            ]
+          },
+          "errors": 0
+        },
+        "extraction": {
+          "fields": {
+            "deadline": {
+              "accuracy": 0.0,
+              "n": 1,
+              "ci95": [
+                0.0,
+                0.7934567085261071
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "deadline_date_only": {
+              "accuracy": 0.0,
+              "n": 1,
+              "ci95": [
+                0.0,
+                0.7934567085261071
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_count": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "lot_titles": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "estimated_value": {
+              "accuracy": 0.0,
+              "n": 1,
+              "ci95": [
+                0.0,
+                0.7934567085261071
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            },
+            "framework_max_value": {
+              "accuracy": null,
+              "n": 0,
+              "ci95": null,
+              "coverage": 0.0,
+              "low_coverage": true
+            },
+            "duration_months": {
+              "accuracy": 1.0,
+              "n": 1,
+              "ci95": [
+                0.20654329147389294,
+                1.0
+              ],
+              "coverage": 1.0,
+              "low_coverage": false
+            }
+          },
+          "errors": 0
+        },
+        "calls": {
+          "by_stage": {
+            "extraction_map": {
+              "calls": 7,
+              "tokens_in": 99073,
+              "tokens_out": 38564,
+              "cost_usd": "0.583786",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            },
+            "extraction_reduce": {
+              "calls": 1,
+              "tokens_in": 31219,
+              "tokens_out": 27957,
+              "cost_usd": "0.342008",
+              "failed_sends": 0,
+              "failed_send_estimate_usd": "0.000000",
+              "truncated": 0,
+              "validation_retries": 0
+            }
+          },
+          "extraction_cost_usd": "0.925794"
+        }
+      }
+    }
+  },
+  "candidate": {
+    "run_id": "023124fe-43fb-43e4-9ab4-bfdbc37c9a9c",
+    "knockout": {
+      "labels": 0,
+      "matched": 0,
+      "predictions": 0,
+      "recall": {
+        "value": null,
+        "n": 0,
+        "ci95": null
+      },
+      "recall_macro": null,
+      "precision": {
+        "value": null,
+        "n": 0,
+        "ci95": null
+      },
+      "tenders_all_found": {
+        "value": null,
+        "n": 0,
+        "ci95": null
+      },
+      "errors": 0
+    },
+    "extraction": {
+      "fields": {
+        "deadline": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": null,
+          "low_coverage": true
+        },
+        "deadline_date_only": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": null,
+          "low_coverage": true
+        },
+        "lot_count": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": null,
+          "low_coverage": true
+        },
+        "lot_titles": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": null,
+          "low_coverage": true
+        },
+        "estimated_value": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": null,
+          "low_coverage": true
+        },
+        "framework_max_value": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": null,
+          "low_coverage": true
+        },
+        "duration_months": {
+          "accuracy": null,
+          "n": 0,
+          "ci95": null,
+          "coverage": null,
+          "low_coverage": true
+        }
+      },
+      "errors": 0
+    },
+    "calls": {
+      "by_stage": {
+        "extraction_map": {
+          "calls": 34,
+          "tokens_in": 446987,
+          "tokens_out": 137774,
+          "cost_usd": "2.271714",
+          "failed_sends": 1,
+          "failed_send_estimate_usd": "0.000000",
+          "truncated": 0,
+          "validation_retries": 2
+        },
+        "extraction_reduce": {
+          "calls": 4,
+          "tokens_in": 106854,
+          "tokens_out": 99003,
+          "cost_usd": "1.203738",
+          "failed_sends": 1,
+          "failed_send_estimate_usd": "0.449238",
+          "truncated": 1,
+          "validation_retries": 1
+        }
+      },
+      "extraction_cost_usd": "3.924690"
+    },
+    "per_tender": {}
+  },
+  "prompt_files": {
+    "baseline": {
+      "file": "extract_map_v1.md",
+      "sha256": "5e5c8412fe9f11a70c297f7747261e406655cc445b104cdfb6fb738a755aa70c"
+    },
+    "candidate": {
+      "file": "extract_map_v2.md",
+      "sha256": "798938c7f9445e339ca1b79429c8d0a97fcd09ac1a00a8a04a635d3e76894e82"
+    }
+  },
+  "limit": "one run per version; the interval covers label sampling, not model variation",
+  "verdict": "inconclusive",
+  "problems": [
+    "the candidate run is not complete (completed is not true)",
+    "the candidate run stopped: account_error",
+    "the candidate run did not grade tender(s) [409819, 410334, 413504, 427033, 427081]"
+  ]
+}

@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-08",
+  "git_commit": "4ff8b95",
+  "runs": [
+    {
+      "run_id": "023124fe-43fb-43e4-9ab4-bfdbc37c9a9c",
+      "started_at": "2026-12-08T20:35:40",
+      "finished_at": "2026-12-08T20:58:20",
+      "completed": false,
+      "stop_reason": "account_error",
+      "not_recommended": false,
+      "git_dirty": true,
+      "params": {
+        "stage1_model": "claude-haiku-5-5",
+        "stage1_provider": "anthropic",
+        "stage2_model": "claude-sonnet-5-5",
+        "stage2_provider": "anthropic",
+        "judge_model": null,
+        "max_cost_usd": "6",
+        "suites": [
+          "extraction",
+          "knockout"
+        ],
+        "limit": null,
+        "publication_ids": [
+          409819,
+          410334,
+          413504,
+          427033,
+          427081
+        ],
+        "min_precision": null,
+        "as_of_rule": "published_plus_1_day",
+        "search_mode": "lexical",
+        "kb_version": "4a34252e2172db479126ef9c04db6b1d49d73816e334c82ab5b48fe06d2b3dfc",
+        "embedding_unavailable": "install the embed extra",
+        "retrieval_mode": "lexical",
+        "embedding_model": "bge-m3"
+      },
+      "prompt_versions": {
+        "chat": "v1",
+        "extract_map": "v2",
+        "extract_reduce": "v1",
+        "match": "v2",
+        "memo": "v2",
+        "memo_reason": "v2",
+        "screen": "v1"
+      },
+      "snapshot": {
+        "version": "v2-kb-2026-12-01",
+        "sha256": "3c2f815ad86a21d1934bfa3faf4cc8d8178cdd201283de33e043340b8fa895a2",
+        "tenders": 20
+      },
+      "labels": {
+        "screening.jsonl": {
+          "sha256": "2e8a2a6e7bb3e7553b20015bc8381c3a52ba752bcc1822be2915bf4340a9ea8b",
+          "rows": 5,
+          "meta_sha256": "8e902925fd2e58f904ce676fbac92b8fe03da052661a70eef155827e8a324662",
+          "source": "silver-opus",
+          "labeler": "claude-sonnet-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 10,
+            "missed": null
+          }
+        },
+        "retrieval.jsonl": {
+          "sha256": "30ad9d7282f66dc5c28fa3485e9a6975d4b0bd442b93a357feaaee71abdd4930",
+          "rows": 18,
+          "meta_sha256": "c4b78d6bba0e01fbb00883b426031aeafb1b485b14b8b77526fa11f7039f4b1b",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 0.9,
+            "checked": 10,
+            "missed": null
+          }
+        },
+        "extraction.jsonl": {
+          "sha256": "a008c700bdf8f9cb8e6fe1fe2ed38e36bb35ceea84a44f6a30ae77cfc3c47b5f",
+          "rows": 5,
+          "meta_sha256": "f30ed691105e1f8956db0e029e84a28f4b924ef143de1924b1f555f0c5bfc711",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 8,
+            "missed": null
+          }
+        },
+        "knockout.jsonl": {
+          "sha256": "205986d3c058cb8ecd68f524c9cbf3e45764e5c93bc9317b8d820b5856ae6198",
+          "rows": 338,
+          "meta_sha256": "489ba3d0ea09873f5cd1cd4d859c2b2ce14dc53cd94a971096463eaa43e9ec24",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 10,
+            "missed": 1
+          }
+        },
+        "edge_cases.jsonl": null,
+        "memo_grades.jsonl": null,
+        "memo_rubric.json": null
+      },
+      "suites": {
+        "extraction": {
+          "status": "stopped_account_error",
+          "n": 4,
+          "metrics": {
+            "extraction_score": 0.555556,
+            "fields": {
+              "deadline": {
+                "accuracy": 0.666667,
+                "n": 3,
+                "ci95": [
+                  0.207655,
+                  0.93851
+                ],
+                "coverage": 0.75,
+                "low_coverage": false
+              },
+              "deadline_date_only": {
+                "accuracy": 0.5,
+                "n": 4,
+                "ci95": [
+                  0.150036,
+                  0.849964
+                ],
+                "coverage": 1.0,
+                "low_coverage": false
+              },
+              "lot_count": {
+                "accuracy": 0.5,
+                "n": 4,
+                "ci95": [
+                  0.150036,
+                  0.849964
+                ],
+                "coverage": 1.0,
+                "low_coverage": false
+              },
+              "lot_titles": {
+                "accuracy": null,
+                "n": 0,
+                "ci95": null,
+                "coverage": 0.0,
+                "low_coverage": true
+              },
+              "estimated_value": {
+                "accuracy": 0.5,
+                "n": 4,
+                "ci95": [
+                  0.150036,
+                  0.849964
+                ],
+                "coverage": 1.0,
+                "low_coverage": false
+              },
+              "framework_max_value": {
+                "accuracy": null,
+                "n": 0,
+                "ci95": null,
+                "coverage": 0.0,
+                "low_coverage": true
+              },
+              "duration_months": {
+                "accuracy": 1.0,
+                "n": 1,
+                "ci95": [
+                  0.206543,
+                  1.0
+                ],
+                "coverage": 0.25,
+                "low_coverage": true
+              }
+            },
+            "fields_without_ground_truth": [
+              "award_types",
+              "award_weights",
+              "selection_types",
+              "selection_threshold",
+              "is_framework",
+              "security_clearance"
+            ],
+            "vat_explained": 0,
+            "notice_deadline_disagreement": {
+              "value": 0.25,
+              "n": 4,
+              "ci95": [
+                0.045586,
+                0.699364
+              ]
+            },
+            "errors": 2
+          }
+        },
+        "knockout": {
+          "status": "not_run",
+          "detail": "the account was refused"
+        }
+      },
+      "overall": {
+        "value": null,
+        "partial": null,
+        "suites_included": [],
+        "weights": {
+          "knockout": 0.3,
+          "extraction": 0.2,
+          "screening": 0.2,
+          "retrieval": 0.1,
+          "memo": 0.1,
+          "edge_cases": 0.1
+        },
+        "gate": "not_evaluated",
+        "min_knockout_recall": 0.9,
+        "retrieval_mode": null
+      },
+      "cost": {
+        "total_usd": "3.475452",
+        "per_100_screened_usd": null,
+        "screened": 0,
+        "per_memo_usd": null,
+        "memos_produced": 0,
+        "memos_failed": 0,
+        "eval_overhead_usd": "0.000000",
+        "by_stage": {
+          "extraction_map": "2.271714",
+          "extraction_reduce": "1.203738"
+        }
+      },
+      "latency_ms": {
+        "extraction_map": {
+          "per_call": {
+            "n": 34,
+            "p50": 19459,
+            "p95": 56485
+          },
+          "per_tender": {
+            "n": 5,
+            "p50": 154326.0,
+            "p95": 279126.0
+          }
+        },
+        "extraction_reduce": {
+          "per_call": {
+            "n": 4,
+            "p50": 136975,
+            "p95": 164019
+          },
+          "per_tender": {
+            "n": 4,
+            "p50": 136975.0,
+            "p95": 164019.0
+          }
+        }
+      },
+      "calls": {
+        "total": 38,
+        "by_status": {
+          "ok": 35,
+          "provider_error": 2,
+          "truncated": 1
+        },
+        "validation_retries": 3,
+        "network_retries": 0
+      }
+    }
+  ]
+}

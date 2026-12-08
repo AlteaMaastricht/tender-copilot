@@ -531,3 +531,13 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no fix rounds).
 - Tests: make test 2279 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. Fakes only; no network, no model calls, no dependencies.
 - Open (low, reviewer): a candidate case row with `error` still counts as graded, so a provider failure would give `drop` rather than `inconclusive`; per the APD17 brief, any failure in the live run is reported and v1 stays.
+
+### P15b: live run of extract_map_v2 (8 Dec 2026), INCONCLUSIVE (account error)
+- Preconditions held: knockout.jsonl sha256 205986d3…6198, extraction.jsonl a008c700…, snapshot v2-kb-2026-12-01 3c2f815a…, no diff in pipeline/extract.py or llm/ since 100239b. Dry run: only extraction_map (51 calls) and extraction_reduce (5 calls), estimate USD 5.55 of the USD 6 cap.
+- Live run (once): `make evals MAX_COST=6 ARGS="--suites extraction,knockout --ids 409819,410334,413504,427033,427081 --prompt extract_map=v2"`, run 023124fe, exit 4. Stopped at 20:58 by `Anthropic account error 400: credit balance too low`; extraction suite stopped_account_error (4 cases), knockout not run. No rerun, as APD17 requires. git_dirty true (uncommitted B0 database work, APD15), expected.
+- Cost: map 34 calls, 446,987 in / 137,774 out, USD 2.271714; reduce 4 calls, 106,854 / 99,003, USD 1.203738; failed-send estimates USD 0.449238 (reduce) and 0 (map); total USD 3.924690 (3.475452 + 0.449238). Truncations: 1 (reduce); validation retries 3 (map 2, reduce 1); provider errors 2.
+- Case errors: 409819 OutputTruncated, 427033 ProviderError; 410334 and 413504 finished; 427081 not reached.
+- compare.py (evals/results/comparisons/2026-12-08_extract_map_v2.json): verdict inconclusive (candidate not complete, stopped account_error, no tender graded for knock-outs). v1 baseline recall 154/232 = 0.664, Wilson [0.601, 0.721], precision 0.655, macro 0.641, USD 4.544994. APD17-result recorded in docs/DECISIONS.md: inconclusive, v1 stays.
+- Files: evals/results/2026-12-08_4ff8b95.json, evals/results/2026-12-08_4ff8b95_cases/023124fe-43fb-43e4-9ab4-bfdbc37c9a9c.jsonl, evals/results/comparisons/2026-12-08_extract_map_v2.json, docs/DECISIONS.md, docs/BUILD_LOG.md. No code changed, no dependencies.
+- Open: a fresh measurement needs a refilled account and a new queue entry (decider).
+- Supervisor: spend verified from data/llm_calls.jsonl for run 023124fe (38 calls, USD 3.924690 incl. failed-send estimate USD 0.449238). Review: PASS; reviewer note: the 427033 ProviderError message is also the credit-balance error, so both provider errors come from the exhausted Anthropic credit. Spend line: USD 15.75 of 60. Arthur must top up credit before any further live run.

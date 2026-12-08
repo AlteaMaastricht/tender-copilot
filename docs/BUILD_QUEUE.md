@@ -98,7 +98,7 @@ Remaining (AP10): APD9a approved by Arthur, who ran the merge (evals/datasets/kn
 Depends on: 8.
 Approvals: `make evals MAX_COST=25` on the snapshot with KB (entry 7), all suites that have labels; Haiku stage 1, Sonnet stage 2; extraction cache reused where inputs match. Results file committed under evals/results/. Report per suite with Wilson intervals, cost per tender, and the min_knockout_recall gate (E1, 0.90). The decider confirms or changes E1 from this run. Reviewer on Opus.
 
-## 15. UI plan (file-based, AP10) — done (see BUILD_LOG.md, 8 Dec 2026)
+## 15. UI plan (file-based, AP10) — done (90be616)
 Approvals (AP10): the decider rewrites only docs/plans/ui.md for a UI without a database. It reads memos and runs from data/eval_memos/ and tender data from the snapshot (data/snapshot/), never Postgres. Approve/reject appends to data/approvals.jsonl (git-ignored). A CRM write is a dry run that records what would be sent to HubSpot (a git-ignored file under data/, named in the plan), and happens only for a memo with an approved record. Keep the rest of APD10 where it fits (escaped untrusted text, citation panel, session-only chat with a required cap, contacts only for an approved memo). docs/plans/crm.md and docs/plans/deploy.md stay as roadmap plans, unchanged. No code.
 
 ## 16. Streamlit UI (no database) — todo

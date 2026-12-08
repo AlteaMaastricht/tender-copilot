@@ -106,12 +106,12 @@ Depends on: 15.
 Plan: docs/plans/ui.md (as rewritten in entry 15).
 Approvals: dependency streamlit (newest at least 14 days old). Reads memos and runs from data/eval_memos/ and the snapshot; no database. Approve/reject writes to data/approvals.jsonl (git-ignored). The CRM write is a dry run that records what would be sent to HubSpot, and no CRM write (dry run included) happens without an approved record. No contact data in the UI except through the contacts view for an approved memo. Tests for the approval write path and the dry-run gate.
 
-## 11. Measured improvement: extract_map_v2 — running
+## 11. Measured improvement: extract_map_v2 — done (4ff8b95, 5d109ce; verdict inconclusive, run stopped on Anthropic credit balance, v1 stays, APD17-result)
 Depends on: 9, 16.
 Deadline (AP10): runs only if entries 9 and 16 are done before Thu 10 Dec 2026 12:00; otherwise the supervisor sets it to "deferred (roadmap, AP10)" and skips it.
 Approvals: the decider writes the step into docs/plans/pipeline.md as P15 first. New prompt file prompts/extract_map_v2.md (v1 stays) with shorter outputs. Eval extraction on the same 5 tenders with v1 (cached) and v2, live, at most USD 6. Keep v2 only if extraction recall does not drop by more than its Wilson interval; record tokens, cost and recall before and after in DECISIONS.md.
 
-## 19. README and write-up — todo
+## 19. README and write-up — running
 Depends on: 9, 16.
 Approvals: README with what it does, architecture diagram, how to run (including the Streamlit UI), measured results that exist (eval tables, cost per tender, the matching redesign 4.88 → 0.36 USD, extract_map_v2 if entry 11 ran), limits stated honestly (manual snapshot, lexical-only search, silver labels with their agreement rates, Arthur-proxy decisions, the KB fitted for 3 items of 427081, redaction limits, the UI reads files instead of a database, the CRM write is a dry run), PyMuPDF AGPL note, GDPR section (contacts, redaction, retention, payload logging off), EU AI Act section (risk class, human approval before any CRM write, transparency), how it was built (builder, reviewer, decider loop), and a "Roadmap" section listing the deferred entries 12, 13, 14, 17 and 18 (and 11 if deferred) with one line each. Update docs/STATUS.md to final. Rerun if 11 finishes later.
 

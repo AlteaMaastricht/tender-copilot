@@ -465,3 +465,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Queue: entries 16, 17 and 18 now name their plans.
 - No code, no tests run (docs only), no network by the supervisor (the decider read pypi.org for streamlit, uv and pyyaml release dates); live spend USD 0.
 - Open: Arthur's account work for 17 (HubSpot demo account, HUBSPOT_TOKEN) and 18 (Hetzner VM, DNS, DEPLOY_* names, VM .env); HubSpot API assumptions confirmed only in C6; DV9 daily caps; the reviewer did not review these plans (no builder step).
+
+## Entry 15 (rewrite): UI plan file-based rewrite (8 Dec 2026), PASS
+- Decider (Opus) rewrote `docs/plans/ui.md` to drop the database (AP10). The supervisor applied the PLAN_CHANGE and reviewer returned PASS.
+- `docs/plans/ui.md` rewritten from U0–U8 (database) to U0–U6 (file-based). Key changes: `PgUiStore`/`TenderStore`/`db/ui_store.py`/`db/contacts_view.py` removed; replaced by `FileStore` over `data/eval_memos/` and `data/snapshot/`. Approvals append to `data/approvals.jsonl` (fcntl-locked). CRM is a dry run to `data/crm_dry_run/<id>.json`. Contacts gated by approvals file. Human scores write to `data/eval_memos/<id>/human_scores.json`. Gateway call log at `data/llm_calls/<date>.jsonl`. Entry 16 depends on 15 only.
+- `docs/DECISIONS.md`: added APD14 (file-based UI plan rewrite, 8 Dec 2026). APD10 UI8 note (references superseded `db/contacts_view`) is historical; APD14 governs.
+- No code, no tests run (docs only). Live model spend: USD 0 (plan-only entry, no gateway calls).
+- Open (low): APD10 UI8 note in DECISIONS.md still names `db/contacts_view.contacts_for_approved_memo`; APD14 supersedes it. A cross-reference in APD10 would prevent confusion but is not a blocker for entry 16.

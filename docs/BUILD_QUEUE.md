@@ -101,12 +101,12 @@ Approvals: `make evals MAX_COST=25` on the snapshot with KB (entry 7), all suite
 ## 15. UI plan (file-based, AP10) — done (90be616)
 Approvals (AP10): the decider rewrites only docs/plans/ui.md for a UI without a database. It reads memos and runs from data/eval_memos/ and tender data from the snapshot (data/snapshot/), never Postgres. Approve/reject appends to data/approvals.jsonl (git-ignored). A CRM write is a dry run that records what would be sent to HubSpot (a git-ignored file under data/, named in the plan), and happens only for a memo with an approved record. Keep the rest of APD10 where it fits (escaped untrusted text, citation panel, session-only chat with a required cap, contacts only for an approved memo). docs/plans/crm.md and docs/plans/deploy.md stay as roadmap plans, unchanged. No code.
 
-## 16. Streamlit UI (no database) — running
+## 16. Streamlit UI (no database) — done (b98e5b6, 2ef533b, 234532a, 1d58e90, 922d111, e6607a9, ce34803; U6 manual check USD 0.14)
 Depends on: 15.
 Plan: docs/plans/ui.md (as rewritten in entry 15).
 Approvals: dependency streamlit (newest at least 14 days old). Reads memos and runs from data/eval_memos/ and the snapshot; no database. Approve/reject writes to data/approvals.jsonl (git-ignored). The CRM write is a dry run that records what would be sent to HubSpot, and no CRM write (dry run included) happens without an approved record. No contact data in the UI except through the contacts view for an approved memo. Tests for the approval write path and the dry-run gate.
 
-## 11. Measured improvement: extract_map_v2 — todo
+## 11. Measured improvement: extract_map_v2 — running
 Depends on: 9, 16.
 Deadline (AP10): runs only if entries 9 and 16 are done before Thu 10 Dec 2026 12:00; otherwise the supervisor sets it to "deferred (roadmap, AP10)" and skips it.
 Approvals: the decider writes the step into docs/plans/pipeline.md as P15 first. New prompt file prompts/extract_map_v2.md (v1 stays) with shorter outputs. Eval extraction on the same 5 tenders with v1 (cached) and v2, live, at most USD 6. Keep v2 only if extraction recall does not drop by more than its Wilson interval; record tokens, cost and recall before and after in DECISIONS.md.

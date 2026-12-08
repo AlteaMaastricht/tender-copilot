@@ -12,10 +12,17 @@ from pathlib import Path
 
 import pytest
 
-from app.approvals import COMMENT_MAX, DecisionRefused, DryRunNotWritten, comment_required, decide
+from app.approvals import (
+    COMMENT_MAX,
+    DecisionRefused,
+    DryRunNotWritten,
+    append_decision,
+    comment_required,
+    decide,
+)
 from app.crm_dry_run import DryRunRefused, build_payload, write_crm_dry_run
 from app.paths import Paths
-from app.store import FileStore
+from app.store import ApprovalRecord, FileStore
 from ingest.parsing import AMSTERDAM
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ui_data"
@@ -280,6 +287,36 @@ def test_payload_without_tenderned_detail(store, paths) -> None:
     assert dry["deal"]["deadline_at"] is None
     assert dry["deal"]["estimated_value_eur"] is None
     assert rec.crm_status == "pending"
+
+
+def test_append_decision_direct(tmp_path: Path) -> None:
+    """append_decision writes one valid approval.v1 line under its own lock."""
+    paths = Paths(DATA_ROOT=tmp_path / "data")
+    record = ApprovalRecord(
+        tender_id=42,
+        memo_version=3,
+        memo_sha256="abc123",
+        decision="approved",
+        decided_by="test_user",
+        comment="looks good",
+        decided_at=NOW,
+        recommendation="bid",
+        crm_status="pending",
+    )
+    append_decision(paths, record)
+    lines = [json.loads(x) for x in paths.APPROVALS.read_text().splitlines() if x.strip()]
+    assert len(lines) == 1
+    line = lines[0]
+    assert line["schema"] == "approval.v1"
+    assert line["tender_id"] == 42
+    assert line["memo_version"] == 3
+    assert line["memo_sha256"] == "abc123"
+    assert line["decision"] == "approved"
+    assert line["decided_by"] == "test_user"
+    assert line["comment"] == "looks good"
+    assert line["decided_at"] == NOW.isoformat()
+    assert line["recommendation"] == "bid"
+    assert line["crm_status"] == "pending"
 
 
 def test_no_contact_or_crm_import() -> None:

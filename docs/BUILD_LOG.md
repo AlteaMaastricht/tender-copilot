@@ -493,3 +493,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: FIX (estimated_value_eur read from a field TenderFacts does not have, so always null; silent dry-run skip after the append; race test without a barrier; tab kept in comments); fix round 1; PASS.
 - Tests: make test 2127 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. data/approvals.jsonl and data/crm_dry_run/ are git-ignored.
 - Open: U3's decision form must catch `DryRunNotWritten` and show that the decision is recorded but the dry run is missing.
+
+### U3: memo view with citations and the decision form (8 Dec 2026), PASS
+- Files: `app/memo_view.py` (citation views, sections, `build_redactor`, `refusal_code` in `decide` order), `app/pages/memo.py` (structured view, citation panel with re-check, approve/reject form catching `DryRunNotWritten`), `app/safe_text.py` (`safe_url`: https only, no credentials), `app/services.py` (`paths`, `user`), `tests/test_memo_view.py`, `tests/test_safe_text.py`, `tests/test_ui_memo_page.py`, `tests/ui_memo.py`, `tests/test_approvals.py` (direct `append_decision` test).
+- Resumed from an interrupted run's uncommitted U3 work; the builder fixed one failing AppTest (session_state access) and reverted that run's unapproved reorder of refusals in `app/approvals.py` (file identical to HEAD).
+- Review: PASS (no fix rounds).
+- Tests: make test 2169 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. No network, no model calls, no dependencies.
+- Open (low, reviewer): `build_redactor` returns no names when contacts.json exists but is malformed, so citation page text would show names unredacted (emails and phones still redacted); fail closed in a later step.

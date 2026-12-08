@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from app.paths import Paths
 from app.store import FileStore
 
 
@@ -35,6 +36,8 @@ class Services:
     """
 
     store: FileStore | None = None
+    paths: Paths | None = None
+    user: Callable[[], str] = field(default=lambda: "local")
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 

@@ -1,6 +1,219 @@
-"""Memo page stub – built in U3."""
+"""Memo page: structured memo, citation panel and decision form (plan U3, UI7)."""
+
+from datetime import UTC, datetime
 
 import streamlit as st
 
+from app.approvals import DecisionRefused, DryRunNotWritten, decide
+from app.memo_view import (
+    AWARD_HEADERS,
+    COMMITMENT_HEADERS,
+    DEADLINE_HEADERS,
+    FIT_HEADERS,
+    KNOCKOUT_HEADERS,
+    QUESTION_HEADERS,
+    REFUSAL_TEXT,
+    RISK_HEADERS,
+    build_redactor,
+    citation_views,
+    load_memo,
+    refusal_code,
+    sections,
+)
+from app.safe_text import plain, safe_url
+from app.store import ApprovalRecord
+from ingest.parsing import AMSTERDAM
+
+
+def _table(headers: tuple[str, ...], rows) -> None:
+    if rows:
+        st.dataframe([dict(zip(headers, row, strict=True)) for row in rows], hide_index=True)
+    else:
+        st.caption("None.")
+
+
+def _int_param(name: str) -> int | None:
+    raw = st.query_params.get(name)
+    return int(raw) if isinstance(raw, str) and raw.isdigit() else None
+
+
+def _decision_lines(approvals: list[ApprovalRecord]) -> None:
+    for a in approvals:
+        when = a.decided_at.astimezone(AMSTERDAM).strftime("%Y-%m-%d %H:%M")
+        st.markdown(
+            plain(
+                f"Version {a.memo_version}: {a.decision} by {a.decided_by} at {when}"
+                f" (CRM status: {a.crm_status})"
+            )
+        )
+        if a.comment:
+            st.markdown(plain(a.comment))
+
+
 st.title("Memo")
-st.info("not built yet")
+services = st.session_state.get("services")
+store = getattr(services, "store", None)
+tender_id = _int_param("tender")
+if store is None or tender_id is None:
+    st.info("Open a memo from the inbox.")
+    st.stop()
+
+paths = services.paths
+now = services.now() if getattr(services, "now", None) else datetime.now(UTC)
+version = _int_param("version")
+record = store.memo(tender_id, version)
+if record is None:
+    st.warning("No memo found for this tender.")
+    st.stop()
+
+display = store.tender_display(tender_id)
+versions = store.versions(tender_id)
+approvals = store.approvals_for_tender(tender_id)
+
+# -- header -------------------------------------------------------------------------------
+title = display.title if display else ""
+st.subheader(plain(title))
+if display:
+    st.markdown(plain(display.buyer_name))
+tenderned_url = safe_url(display.tenderned_url if display else None)
+if tenderned_url:
+    st.link_button("Open on TenderNed", tenderned_url)
+numbers = sorted((v.version for v in versions), reverse=True)
+st.caption(f"Version {record.version} of {len(numbers)} (newest first: {numbers})")
+for number in numbers:
+    if number != record.version and st.button(
+        f"Show version {number} (read-only)", key=f"v{number}"
+    ):
+        st.query_params["version"] = str(number)
+        st.rerun()
+if not record.is_current:
+    st.warning("This is an older version. It is read-only.")
+
+tags: list[str] = []
+if record.tender_status != "memo_ready":
+    tags.append("re-analysis pending")
+if record.documents_access != "tenderned":
+    tags.append("documents not accessible")
+if record.is_cancelled:
+    tags.append("cancelled")
+if record.deadline_at is not None and record.deadline_at <= now:
+    tags.append("closed")
+if tags:
+    st.caption(plain(", ".join(tags)))
+if record.documents_access != "tenderned":
+    st.warning("The tender documents are not accessible; this memo rests on the notice only.")
+    buyer_url = safe_url(record.documents_url)
+    if buyer_url:
+        st.link_button("Open the buyer platform", buyer_url)
+
+memo = load_memo(record)
+if memo is None:
+    st.warning(
+        "This memo no longer matches the current schema. The stored Markdown is shown as text."
+    )
+    st.text(record.rendered_md)
+else:
+    s = sections(memo, now)
+    st.header("1. Advice")
+    st.markdown(f"**{plain(s.label)}**  \n{plain(s.reason)}")
+    for reason in s.reasons:
+        st.markdown(f"- {plain(reason)}")
+    for condition in s.conditions:
+        st.markdown(f"- Condition: {plain(condition)}")
+    st.markdown(plain(f"Confidence: {s.confidence}. Fit: {s.fit_text}"))
+    st.markdown(plain(memo.summary))
+
+    st.header("2. Deadlines")
+    _table(DEADLINE_HEADERS, s.deadlines)
+    if s.working_days_left is not None:
+        left = s.working_days_left
+        st.caption("Closed." if left < 0 else f"{left} working days left.")
+
+    st.header("3. Fit")
+    _table(FIT_HEADERS, s.fit)
+    st.header("4. Knock-out requirements")
+    _table(KNOCKOUT_HEADERS, s.knockouts)
+    if s.commitments:
+        st.header("4b. Commitments: check you can deliver this")
+        _table(COMMITMENT_HEADERS, s.commitments)
+    st.header("5. Award criteria")
+    st.markdown(plain(f"Award basis: {s.award_basis}"))
+    _table(AWARD_HEADERS, s.awards)
+    if s.price_quality_tradeoff:
+        st.markdown(plain(f"Quality versus price: {s.price_quality_tradeoff}"))
+    st.header("6. Risks")
+    _table(RISK_HEADERS, s.risks)
+    st.header("7. Questions for the Nota van Inlichtingen")
+    _table(QUESTION_HEADERS, s.questions)
+    if s.limitations:
+        st.header("Limitations")
+        for sentence in s.limitations:
+            st.markdown(f"- {plain(sentence)}")
+
+    st.header("Citations")
+    redactor = build_redactor(paths, tender_id)
+    for view in citation_views(memo, store.docs(tender_id), redactor):
+        with st.expander(plain(f"{view.tag} {view.quote[:60]}")):
+            st.markdown(plain(f"Source: {view.tag}"))
+            st.text(view.quote)
+            st.markdown(plain(f"Stored flag: {view.stored_verified}. Re-check: {view.recheck}"))
+            if view.differs:
+                st.warning("Verification differs from when the memo was built.")
+            if view.page_text is not None:
+                st.text(view.page_text)
+            else:
+                st.caption("The page text is not available.")
+
+# -- decision -----------------------------------------------------------------------------
+st.header("Decision")
+notice = st.session_state.pop("decision_notice", None)
+if notice:
+    {"success": st.success, "warning": st.warning, "error": st.error}[notice[0]](notice[1])
+_decision_lines(approvals)
+recommendation = str(record.content.get("recommendation", ""))
+decided_here = any(a.memo_sha256 == record.memo_sha256 for a in approvals)
+reason_approve = refusal_code(record, approvals, now, "approved")
+reason_reject = refusal_code(record, approvals, now, "rejected")
+if decided_here:
+    st.caption("This memo has been decided. A decision cannot be changed here.")
+else:
+    with st.form("decision"):
+        comment = st.text_area("Comment (required for a rejection, or approving a no-bid)")
+        approve = st.form_submit_button("Approve (bid)", disabled=reason_approve is not None)
+        reject = st.form_submit_button("Reject (no bid)", disabled=reason_reject is not None)
+    for code in dict.fromkeys(c for c in (reason_approve, reason_reject) if c):
+        st.caption(plain(REFUSAL_TEXT[code]))
+    if approve or reject:
+        try:
+            decide(
+                store,
+                paths,
+                tender_id,
+                record.version,
+                "approved" if approve else "rejected",
+                user=services.user(),
+                comment=comment,
+                now=now,
+            )
+        except DryRunNotWritten:
+            st.session_state["decision_notice"] = (
+                "warning",
+                "The decision is recorded, but the CRM dry run is missing. "
+                "The CRM status stays pending.",
+            )
+        except DecisionRefused as refused:
+            st.session_state["decision_notice"] = (
+                "error",
+                REFUSAL_TEXT.get(refused.code, "The decision was refused."),
+            )
+        else:
+            st.session_state["decision_notice"] = ("success", "Decision recorded.")
+        st.rerun()
+
+if record.rendered_md:
+    st.download_button(
+        "Download memo (Markdown)",
+        record.rendered_md,
+        file_name=f"memo_{tender_id}_v{record.version}.md",
+        mime="text/markdown",
+    )

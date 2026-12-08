@@ -506,3 +506,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: FIX (pydantic ValidationError text with tender text could reach `st.error` as Markdown; misleading "scores may be saved" message); fix round 1; PASS.
 - Tests: make test 2187 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. Fakes only; no network, no model calls, no dependencies.
 - Open (low): the invalid-extraction test reaches the generic handler via `load_tender` (ui_data fixture has no notice.xml), not the pydantic path itself; that test calls `monkeypatch.undo()`, which also reverts the autouse `.env` guard (harmless, no model call); `pipeline/memo_input.py` imports `app.paths.Paths` under TYPE_CHECKING (layering); `default_services` still raises until U6.
+
+### U5: chat per tender (8 Dec 2026), PASS
+- Files: `app/chat.py` (`ask`, `ChatSession`, `ChatShown`, `ChatRefused`, read-only `ChatBackend` over FileStore docs and KB, no contact fields; refusals chat_off / empty / too_long / cap_reached before any call; one CallContext run per session; only answer text kept in turns), `app/pages/chat.py` (cap state, history, escaped answers, source tags, "niet geverifieerd", KB lines "(not verified)", cost per answer), `app/services.py` (`chat_model`, `chat_cap_usd`, `cost_today` over `data/llm_calls/<utc_date>.jsonl` incl. failed-send estimates, `kb`), `tests/test_ui_chat.py` (15 tests).
+- Review: PASS (no fix rounds).
+- Tests: make test 2202 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. FakeProvider only; no network, no model calls, no dependencies.
+- Open (low, for U6): `cost_today` returns 0 when the log is unreadable or paths is None (cap passes silently; fail closed); `ask` asserts a gateway (show a message instead); `Services.kb` not wired until U6.

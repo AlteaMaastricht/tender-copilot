@@ -11,11 +11,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from decimal import Decimal
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from ingest.parsing import AMSTERDAM, Closing
+from evals.snapshot import Snapshot, TenderDocs, as_of_date, deadline_truth, load_tender
+from ingest.parsing import AMSTERDAM, Closing, start_of_day
 from ingest.ted import TedNotice
 from llm.prompts import UntrustedText
+from pipeline.filter import apply_hard_filter
 from pipeline.inputs import DocsView, document_tags, tagged_documents
 from pipeline.kb_prefetch import Prefetch
 from pipeline.match import needs_matching
@@ -28,6 +31,9 @@ from pipeline.schemas import (
     TenderFacts,
     knockout_basis,
 )
+
+if TYPE_CHECKING:
+    from app.paths import Paths
 
 # (confirm) the URL form in a browser.
 TENDERNED_URL = "https://www.tenderned.nl/aankondigingen/overzicht/{id}"
@@ -266,3 +272,68 @@ def draft_blocks(
         UntrustedText("knockouts", _json(knockouts)),
         prefetch.block,
     ]
+
+
+def memo_inputs_for(
+    notice: TedNotice,
+    sluitingsdatum: str | None,
+    detail: Mapping[str, Any] | None,
+    docs: TenderDocs,
+    extraction: ExtractionOutput | None,
+    matching: MatchingOutput | None,
+    human: HumanScores | None = None,
+) -> MemoInputs:
+    """The memo inputs of one tender; the eval adapter and the UI build them the same way."""
+    moment, has_time = deadline_truth(sluitingsdatum, notice.publication_date or notice.issue_date)
+    filtered = apply_hard_filter(
+        notice,
+        sluitingsdatum=sluitingsdatum,
+        tenderned_matched=detail is not None,
+        now=start_of_day(as_of_date(notice)),
+    )
+    return MemoInputs(
+        tender_id=docs.tender_id,
+        facts=tender_facts_from_notice(notice, detail, docs.documents_access),
+        notice_title=notice.title,
+        notice_description=notice.description,
+        buyer_type=notice.buyers[0].legal_type if notice.buyers else None,
+        estimated_value_eur=notice.estimated_value if notice.currency == "EUR" else None,
+        closing=Closing(moment, has_time) if moment is not None else None,
+        filter_unknown=tuple(
+            name for name, rule in filtered.rules.items() if rule.outcome == "unknown"
+        ),
+        docs=docs,
+        extraction=extraction,
+        matching=matching,
+        human=human,
+    )
+
+
+def _saved(path: Path, model: Any) -> Any:
+    """A saved step output, or None when the file does not exist."""
+    if not path.is_file():
+        return None
+    return model.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def memo_inputs_from_files(paths: Paths, tender_id: int, human: HumanScores | None) -> MemoInputs:
+    """Rebuild the memo inputs from `extraction.json`, `matching.json` and the snapshot folder."""
+    snapshot = Snapshot(
+        root=paths.SNAPSHOT,
+        version="",
+        sha256="",
+        frozen_at=None,
+        kb_version=None,
+        tender_ids=(tender_id,),
+    )
+    tender = load_tender(snapshot, tender_id)
+    folder = paths.EVAL_MEMOS / str(tender_id)
+    return memo_inputs_for(
+        tender.notice,
+        tender.sluitingsdatum,
+        tender.tenderned,
+        tender.docs,
+        _saved(folder / "extraction.json", ExtractionOutput),
+        _saved(folder / "matching.json", MatchingOutput),
+        human,
+    )

@@ -500,3 +500,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no fix rounds).
 - Tests: make test 2169 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. No network, no model calls, no dependencies.
 - Open (low, reviewer): `build_redactor` returns no names when contacts.json exists but is malformed, so citation page text would show names unredacted (emails and phones still redacted); fail closed in a later step.
+
+### U4: human scores and re-scoring (8 Dec 2026), PASS after 1 fix round
+- Files: `app/human.py` (editable rules, `ScoresInvalid`, atomic scores and memo-version writes, `save_and_rescore` with `locked` / `reanalysis_pending` / `inputs_changed` refusals; input sha256s recorded in `memo_current.json`, mtime fallback for older pointers), `app/pages/memo.py` (human-scores form, "saved, memo not updated" banner, Re-score button), `app/services.py` (`gateway`, `config`, `prompts`, `AppConfig`), `pipeline/memo_input.py` (`memo_inputs_for`, `memo_inputs_from_files`), `evals/targets.py` (`_memo_step` uses `memo_inputs_for`; behaviour unchanged), `tests/test_ui_human.py` (18 tests).
+- Review: FIX (pydantic ValidationError text with tender text could reach `st.error` as Markdown; misleading "scores may be saved" message); fix round 1; PASS.
+- Tests: make test 2187 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. Fakes only; no network, no model calls, no dependencies.
+- Open (low): the invalid-extraction test reaches the generic handler via `load_tender` (ui_data fixture has no notice.xml), not the pydantic path itself; that test calls `monkeypatch.undo()`, which also reverts the autouse `.env` guard (harmless, no model call); `pipeline/memo_input.py` imports `app.paths.Paths` under TYPE_CHECKING (layering); `default_services` still raises until U6.

@@ -5,6 +5,15 @@ from datetime import UTC, datetime
 import streamlit as st
 
 from app.approvals import DecisionRefused, DryRunNotWritten, decide
+from app.human import (
+    RATIONALE_MAX,
+    RescoreRefused,
+    ScoresInvalid,
+    editable,
+    read_human_scores,
+    save_and_rescore,
+    scores_pending,
+)
 from app.memo_view import (
     AWARD_HEADERS,
     COMMITMENT_HEADERS,
@@ -23,6 +32,7 @@ from app.memo_view import (
 from app.safe_text import plain, safe_url
 from app.store import ApprovalRecord
 from ingest.parsing import AMSTERDAM
+from pipeline.memo_input import HumanScores
 
 
 def _table(headers: tuple[str, ...], rows) -> None:
@@ -209,6 +219,81 @@ else:
         else:
             st.session_state["decision_notice"] = ("success", "Decision recorded.")
         st.rerun()
+
+# -- human scores -------------------------------------------------------------------------
+_DIMENSIONS = (
+    ("win_probability", "Win probability"),
+    ("commercial", "Commercial"),
+    ("strategic_value", "Strategic value"),
+)
+_NOT_SCORED = "not scored"
+_RESCORE_TEXT = {
+    "locked": "The scores can no longer be changed: the memo is decided, cancelled or not current.",
+    "reanalysis_pending": "The tender needs a new analysis before it can be re-scored.",
+    "inputs_changed": "The analysis files changed after this memo was written. Run it again.",
+}
+
+
+def _rescore(scores: HumanScores) -> None:
+    try:
+        number = save_and_rescore(services, tender_id, scores)
+    except RescoreRefused as refused:
+        st.session_state["scores_notice"] = ("error", _RESCORE_TEXT[refused.code])
+    except ScoresInvalid as invalid:
+        st.session_state["scores_notice"] = ("error", plain(str(invalid)))
+    except Exception:  # noqa: BLE001 - shown by type only; the text may hold tender text
+        st.session_state["scores_notice"] = (
+            "warning",
+            "The memo was not updated. Try again.",
+        )
+    else:
+        st.session_state["scores_notice"] = ("success", f"Scores saved. New memo version {number}.")
+    st.rerun()
+
+
+approved_tender = any(a.decision == "approved" for a in approvals)
+decided_memo = any(a.memo_sha256 == record.memo_sha256 for a in approvals)
+if memo is not None and editable(record, approved_tender, decided_memo):
+    st.header("Human scores")
+    scores_notice = st.session_state.pop("scores_notice", None)
+    if scores_notice:
+        {"success": st.success, "warning": st.warning, "error": st.error}[scores_notice[0]](
+            scores_notice[1]
+        )
+    saved = read_human_scores(paths, tender_id)
+    if scores_pending(paths, store, tender_id) and saved is not None:
+        st.warning("Human scores saved, memo not updated")
+        if st.button("Re-score", key="rescore"):
+            _rescore(saved.scores())
+    options = [_NOT_SCORED, 1, 2, 3, 4, 5]
+    with st.form("human_scores"):
+        chosen: dict[str, int | None] = {}
+        reasons: dict[str, str] = {}
+        for name, label in _DIMENSIONS:
+            current = getattr(saved, name, None) if saved else None
+            pick = st.selectbox(
+                label,
+                options,
+                index=options.index(current) if current in options else 0,
+                key=f"score_{name}",
+            )
+            chosen[name] = None if pick == _NOT_SCORED else int(pick)
+            reasons[name] = st.text_area(
+                f"{label}: rationale",
+                value=(saved.rationale.get(name, "") if saved else ""),
+                max_chars=RATIONALE_MAX,
+                key=f"rationale_{name}",
+            )
+        submitted = st.form_submit_button("Save scores and re-score")
+    if submitted:
+        _rescore(
+            HumanScores(
+                win_probability=chosen["win_probability"],
+                commercial=chosen["commercial"],
+                strategic_value=chosen["strategic_value"],
+                rationale={k: v for k, v in reasons.items() if v},
+            )
+        )
 
 if record.rendered_md:
     st.download_button(

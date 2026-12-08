@@ -6,12 +6,15 @@ The ``Services`` dataclass gains fields in each step (U1-U6).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.paths import Paths
 from app.store import FileStore
+from llm.client import Gateway
+from llm.prompts import PromptRef
+from pipeline.prompt_specs import prompt_refs
 
 
 class ServicesUnavailable(Exception):
@@ -28,17 +31,28 @@ class ServicesUnavailable(Exception):
         self.var = var
 
 
+@dataclass(frozen=True, slots=True)
+class AppConfig:
+    """Settings the pages read. U5 and U6 add the chat fields."""
+
+    stage2_model: str = "claude-sonnet-5-5"
+
+
 @dataclass
 class Services:
     """Container for all shared application services.
 
-    U1 adds ``store`` and ``now``; U2 to U6 add more.  Tests inject fakes here.
+    U1 adds ``store`` and ``now``; U4 adds ``gateway``, ``config`` and ``prompts``.
+    Tests inject fakes here.
     """
 
     store: FileStore | None = None
     paths: Paths | None = None
     user: Callable[[], str] = field(default=lambda: "local")
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    gateway: Gateway | None = None
+    config: AppConfig = field(default_factory=AppConfig)
+    prompts: Mapping[str, PromptRef] = field(default_factory=prompt_refs)
 
 
 def default_services() -> Services:

@@ -25,20 +25,17 @@ from evals.snapshot import (
     Snapshot,
     SnapshotError,
     TenderDocs,
-    as_of_date,
-    deadline_truth,
     load_tender,
 )
-from ingest.parsing import Closing, start_of_day
 from ingest.ted import TedNotice
 from pipeline.chat import answer_question
 from pipeline.env import StepEnv
 from pipeline.extract import extract
-from pipeline.filter import FilterResult, apply_hard_filter
+from pipeline.filter import FilterResult
 from pipeline.inputs import page_lookup
 from pipeline.match import match_all
 from pipeline.memo_build import build_memo
-from pipeline.memo_input import MemoInputs, tender_facts_from_notice
+from pipeline.memo_input import memo_inputs_for
 from pipeline.schemas import (
     ChatAnswer,
     ExtractionOutput,
@@ -167,30 +164,7 @@ def _memo_step(kb: FileKb) -> MemoStep:
         matching: MatchingOutput | None,
         env: StepEnv,
     ) -> Memo:
-        moment, has_time = deadline_truth(
-            sluitingsdatum, notice.publication_date or notice.issue_date
-        )
-        filtered = apply_hard_filter(
-            notice,
-            sluitingsdatum=sluitingsdatum,
-            tenderned_matched=detail is not None,
-            now=start_of_day(as_of_date(notice)),
-        )
-        inputs = MemoInputs(
-            tender_id=docs.tender_id,
-            facts=tender_facts_from_notice(notice, detail, docs.documents_access),
-            notice_title=notice.title,
-            notice_description=notice.description,
-            buyer_type=notice.buyers[0].legal_type if notice.buyers else None,
-            estimated_value_eur=notice.estimated_value if notice.currency == "EUR" else None,
-            closing=Closing(moment, has_time) if moment is not None else None,
-            filter_unknown=tuple(
-                name for name, rule in filtered.rules.items() if rule.outcome == "unknown"
-            ),
-            docs=docs,
-            extraction=extraction,
-            matching=matching,
-        )
+        inputs = memo_inputs_for(notice, sluitingsdatum, detail, docs, extraction, matching)
         return build_memo(inputs, kb=kb, env=env).memo
 
     return memo

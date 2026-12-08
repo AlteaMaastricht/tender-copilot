@@ -83,7 +83,7 @@ def _cpv(notice: TedNotice, flags: list[str]) -> RuleResult:
     return RuleResult("pass", "target_cpv", ",".join(matching))
 
 
-def _working_days_after(start: date, end: date) -> int:
+def working_days_after(start: date, end: date) -> int:
     """Monday-to-Friday days after `start` up to and including `end` (no public holidays)."""
     days, day = 0, start + timedelta(days=1)
     while day <= end:
@@ -110,7 +110,7 @@ def _deadline(
         return RuleResult("fail", "closed", raw)
     if published is None:
         return RuleResult("unknown", "no_publication_date", raw)
-    if _working_days_after(published, closing.day) < MIN_WORKING_DAYS:
+    if working_days_after(published, closing.day) < MIN_WORKING_DAYS:
         return RuleResult("fail", "too_short", raw)
     return RuleResult("pass", "ok", raw)
 

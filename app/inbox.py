@@ -7,7 +7,7 @@ from typing import Literal
 
 from app.store import InboxRow
 from ingest.parsing import AMSTERDAM
-from pipeline.filter import _working_days_after
+from pipeline.filter import working_days_after
 
 View = Literal["to_decide", "decided", "closed_or_cancelled", "all"]
 Order = Literal["deadline", "fit_best", "fit_worst", "newest"]
@@ -61,8 +61,8 @@ def working_days_left(deadline_at: datetime | None, now: datetime) -> int | None
     today = now.astimezone(AMSTERDAM).date()
     day = deadline_at.astimezone(AMSTERDAM).date()
     if day >= today:
-        return _working_days_after(today, day)
-    return -max(1, _working_days_after(day, today))
+        return working_days_after(today, day)
+    return -max(1, working_days_after(day, today))
 
 
 def badges(row: InboxRow, now: datetime) -> list[str]:

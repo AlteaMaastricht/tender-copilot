@@ -31,10 +31,9 @@ def app_test_cls():
 
 
 def test_no_services_shows_stub_message(app_test_cls, monkeypatch) -> None:
-    """With no services and no env vars, the app shows an informative message and stops."""
-    # Remove any env var that might satisfy default_services() in a future step.
-    for var in ("CHAT_DAILY_CAP_USD", "CHAT_MODEL", "STAGE2_MODEL", "UI_USER"):
-        monkeypatch.delenv(var, raising=False)
+    """With no services and an invalid cap, the app shows an informative message and stops."""
+    # An invalid cap makes default_services() fail with a message naming the variable (U6).
+    monkeypatch.setenv("CHAT_DAILY_CAP_USD", "abc")
 
     at = app_test_cls.from_file(str(APP_ENTRY))
     at.run()
@@ -48,15 +47,13 @@ def test_no_services_shows_stub_message(app_test_cls, monkeypatch) -> None:
     message = at.error[0].value
 
     # The message names the missing variable.
-    assert "CHAT_DAILY_CAP_USD" in message, (
-        f"Expected missing var name in message, got: {message!r}"
-    )
+    assert "CHAT_DAILY_CAP_USD" in message, f"Expected var name in message, got: {message!r}"
+    assert "abc" not in message
 
 
 def test_error_message_contains_no_path_or_secret(app_test_cls, monkeypatch) -> None:
     """The error message must not leak filesystem paths or env-var values."""
-    for var in ("CHAT_DAILY_CAP_USD", "CHAT_MODEL", "STAGE2_MODEL", "UI_USER"):
-        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("CHAT_DAILY_CAP_USD", "abc")
 
     at = app_test_cls.from_file(str(APP_ENTRY))
     at.run()

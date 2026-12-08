@@ -485,8 +485,8 @@ File layout written by U4:
   ```
   Logic: read `data/approvals.jsonl`; if no approved line exists for `tender_id`, return `[]`. Otherwise read `data/snapshot/tenders/<tender_id>/contacts.json` and map rows to `ContactView`. A missing or malformed contacts file returns `[]` with a warning in the step report (not shown to the user).
 - `app/pages/contacts.py`: `?tender=<id>`. If the list is empty because no approval exists: "Contacts are shown only for an approved memo." Otherwise an `st.dataframe` of the rows and a note: "Personal data of the buyer's staff. Use it only for this tender. Deleted after the deadline plus 6 months." No `st.cache_*`, no `session_state` writes, no download button. The memo page shows a "Contacts" link only on a memo whose tender is approved.
-- `app/services.py` `default_services()`:
-  - `paths = default_paths()`.
+- `app/services.py` `default_services(paths: Paths | None = None)`:
+  - `paths = paths or default_paths()` (the manual check passes a scratch root, APD16).
   - `store = FileStore(paths)`.
   - `gateway = Gateway(default_providers(), JsonlCallLog(paths.DATA_ROOT / "llm_calls"))` (a plain file sink that writes one JSON line per call into `data/llm_calls/<utc_date>.jsonl`; no db). The sink is built in U6 as `app/call_log_jsonl.py`, a 40-line class that implements the gateway's `CallLog` protocol.
   - `config = UiConfig(chat_model=env CHAT_MODEL or "claude-sonnet-5-5", stage2_model=env STAGE2_MODEL or "claude-sonnet-5-5", chat_cap_usd=Decimal(env CHAT_DAILY_CAP_USD) or None, prompts=prompt_refs(...))`.
@@ -511,7 +511,7 @@ File layout written by U4:
 - The user function: header wins, then env, then `"local"`; a 300-character header is cut.
 - `JsonlCallLog` writes one line, parseable, with no secret and no provider key.
 
-**Manual check** (Arthur or the builder), on the local snapshot with at least one tender that has a `memo.json` (tender 427081 is a working example):
+**Manual check** (the builder, headless with AppTest on a scratch DATA_ROOT: a copy of `data/eval_memos/` and a read-only symlink to `data/snapshot/`; `make ui` checked by a health-endpoint smoke start; a browser walk-through by Arthur before the demo, APD16), with at least one tender that has a `memo.json` (tender 427081 is a working example):
 
 1. `make ui`: the inbox lists the tenders in deadline order.
 2. Open tender 427081 and open three citations: page text shown and redacted, re-check results shown.
@@ -520,7 +520,7 @@ File layout written by U4:
 5. Contacts page shows rows for the approved tender; the contacts page of an unapproved tender shows the sentence and no table.
 6. With `CHAT_DAILY_CAP_USD=0.50`, ask one question.
 
-Live model cost at most USD 0.50, inside the entry's USD 5 per-run limit; record it in `BUILD_LOG.md`.
+Live model cost at most USD 0.50 in total (one memo_reason call, one chat question, failed-send estimates included, no retries), inside the entry's USD 5 per-run limit; record it in `BUILD_LOG.md`. Nothing is written to the real `data/` (APD16).
 
 **Done when.** Tests pass, the docs are updated, and the manual check is recorded.
 

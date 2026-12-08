@@ -5,7 +5,7 @@ The `/build` supervisor runs these entries in order (status `todo` → `running`
 Budget reset: 25 Nov 2026 (USD 5 per run, USD 15 total).
 Spend under that reset, failed-send estimates included (Arthur, 27 Nov 2026: estimates count toward the cap): USD 11.15 of 15.
 Budget reset: 27 Nov 2026 (USD 5 per run unless the entry states more, as in 9, 11 and 14; USD 60 total of API credit, spend since 27 Nov counts; failed-send estimates count). Raised from USD 30 by Arthur, 30 Nov 2026 (AP8).
-Spend under that reset, failed-send estimates included (updated by the supervisor after every live run): USD 11.69 of 60 (L8 USD 0.381525; entry 9 eval run USD 11.307733).
+Spend under that reset, failed-send estimates included (updated by the supervisor after every live run): USD 11.83 of 60 (L8 USD 0.381525; entry 9 eval run USD 11.307733; entry 16 U6 manual check USD 0.141662).
 
 ## 1. P0: shared pipeline inputs — done (a87ea51)
 Plan: docs/plans/pipeline.md, steps P0.

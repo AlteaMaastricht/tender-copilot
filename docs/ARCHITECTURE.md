@@ -56,7 +56,7 @@ Company KB ──(embedded once)──►  6 extract ──► 7 match (agent lo
 | `pipeline/memo.py` | Memo generation, fit score, recommendation rules. |
 | `agent/loop.py`, `agent/tools.py` | Hand-written loop (max steps, tool errors returned to the model, token budget); tool definitions, argument checks and the contact-data guard. `agent/fakes.py` is a fake tool backend until the database exists. |
 | `jobs/daily.py` | Orchestrates steps 1 to 8; takes a Postgres advisory lock so two runs cannot overlap. |
-| `app/` | Streamlit: inbox, memo view, chat per tender, approve/reject. |
+| `app/` | Streamlit UI, file-based (no database; plan `docs/plans/ui.md`). `streamlit_app.py` entry and navigation; `pages/` inbox, memo, chat, contacts; `store.py` reads `data/eval_memos/` and `data/snapshot/`; `inbox.py`, `memo_view.py`, `human.py` (human scores and re-score), `approvals.py` and `crm_dry_run.py` (the only writers of `data/approvals.jsonl` and `data/crm_dry_run/`), `chat.py`, `contacts_view.py` (approved memos only), `call_log_jsonl.py` (gateway call log in `data/llm_calls/`), `services.py` wiring. Streamlit is imported only in the entry file and `pages/`. |
 | `crm/hubspot.py` | Creates the deal from an approved memo. |
 | `evals/` | Datasets (JSONL, in git), runners, results. `run.py` CLI; `snapshot.py` frozen snapshot and its hash; `labels.py` read-only label loaders; `metrics.py` formulas; `suites.py` the six evals; `targets.py` the pipeline steps they call; `budget.py` cost cap and dry run; `report.py` cost, latency and the results file. See `docs/EVALS.md`. |
 | `kb/` | The company knowledge base: one Markdown file per document (profile, references, certifications, CVs, policy), with TOML front matter. Loaded by `FileKb`; the Markdown files carry `draft = true` until Arthur has reviewed them. Evals never read it: they use the copy frozen into `data/snapshot/kb/` by `scripts/freeze_snapshot.py --kb` (see section 7). |
@@ -136,11 +136,15 @@ One call per tender with a small model. Input: redacted notice title, descriptio
 
 Per tender. The same agent loop with `get_tender`, `search_tender_docs`, `read_document_pages` and `search_company_kb`. Answers carry citations. Questions outside the tender are declined. Chat has no write tools.
 
+In the UI (file-based, `app/chat.py`) the history lives in the Streamlit session only and is not stored. Chat spend is capped per UTC day by `CHAT_DAILY_CAP_USD`: unset means chat is off, and an unreadable spend log refuses the question. The default model is Sonnet (`CHAT_MODEL`, default `claude-sonnet-5-5`).
+
 ### 2.7 Approval and CRM
 
 1. The user clicks Approve or Reject on a memo; the UI writes an `approvals` row.
 2. On approve, `crm/hubspot.py` builds the deal from database fields (title, buyer, deadline, value, fit score, memo link) and creates it. No model output is passed through unchecked, and no contact data is sent.
 3. `approvals.crm_status` records `created` or `failed`; a retry button reuses the same row, so one memo can never create two deals.
+
+In the file-based UI (plan `docs/plans/ui.md`), approval is an append to `data/approvals.jsonl` (`app/approvals.py`) and the CRM write is a dry-run JSON in `data/crm_dry_run/<tender_id>.json`, without contact data. A full HubSpot client is roadmap (`docs/plans/crm.md`, queue entry 17). The Contacts page shows the buyer's contacts only for a tender with an approved line.
 
 ### 2.8 Privacy
 
@@ -1231,7 +1235,6 @@ class MemoReason(BaseModel):
 Not yet defined, and known gaps:
 
 - KB evidence counts as a source for a copilot fit score without being verified (known gap until KB verification is built). Only an unverified tender citation drops a score.
-- The inbox order while `fit_score` is null: open until the UI is built.
 - A rule for a missing key document (the leidraad) comes after document classification.
 - "Working days left until closing" is computed when the memo is shown, not stored.
 - One memo per tender or per lot (question 8): `Memo` has no lot field.

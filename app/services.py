@@ -1,23 +1,26 @@
 """Application services injected into every page.
 
-The ``Services`` dataclass gains fields in each step (U1-U6).
-``default_services`` raises ``ServicesUnavailable`` as a placeholder until U6 wires it up.
+``default_services`` builds the real services from ``Paths`` and the environment (plan U6).
 """
 
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
-from app.paths import Paths
+from app.call_log_jsonl import DailyJsonlCallLog
+from app.paths import Paths, default_paths
 from app.store import FileStore
 from llm.client import Gateway
 from llm.prompts import PromptRef
+from llm.providers import default_providers
 from pipeline.prompt_specs import prompt_refs
-from rag.kb import FileKb
+from rag.kb import FileKb, KbError, load_kb
 
 
 class ServicesUnavailable(Exception):
@@ -29,9 +32,22 @@ class ServicesUnavailable(Exception):
         The name of the missing environment variable (never its value).
     """
 
-    def __init__(self, var: str) -> None:
-        super().__init__(f"Required environment variable {var!r} is not set.")
+    def __init__(self, var: str, problem: str | None = None) -> None:
+        super().__init__(
+            f"Environment variable {var!r}: {problem}."
+            if problem
+            else f"Required environment variable {var!r} is not set."
+        )
         self.var = var
+
+
+class CostUnreadable(Exception):
+    """The day's call log exists but cannot be read, so the spend is unknown (fail closed)."""
+
+
+USER_MAX = 100
+DEFAULT_MODEL = "claude-sonnet-5-5"
+KB_FOLDER = Path(__file__).resolve().parent.parent / "kb"
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,14 +60,20 @@ class AppConfig:
 
 
 def cost_today(paths: Paths, stage: str, now: datetime) -> Decimal:
-    """Sum ``cost_usd + failed_send_estimate_usd`` of one stage in today's (UTC) call log."""
+    """Sum ``cost_usd + failed_send_estimate_usd`` of one stage in today's (UTC) call log.
+
+    No file means no spend. A file that exists but cannot be read raises ``CostUnreadable``.
+    A line that is not valid JSON (for example a truncated last line) is skipped.
+    """
     day = now.astimezone(UTC).date().isoformat()
     path = paths.DATA_ROOT / "llm_calls" / f"{day}.jsonl"
     total = Decimal(0)
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+    except FileNotFoundError:
         return total
+    except (OSError, ValueError) as exc:
+        raise CostUnreadable(path.name) from exc
     for line in lines:
         try:
             row = json.loads(line)
@@ -82,16 +104,59 @@ class Services:
 
     def cost_today(self, stage: str) -> Decimal:
         if self.paths is None:
-            return Decimal(0)
+            raise CostUnreadable("no paths")
         return cost_today(self.paths, stage, self.now())
 
     def chat_cost_today(self) -> Decimal:
         return self.cost_today("chat")
 
 
-def default_services() -> Services:
-    """Build the default ``Services`` object from environment variables.
+def resolve_user(header: str | None, env: Mapping[str, str] | None = None) -> str:
+    """Who is acting: the ``X-Forwarded-User`` header, else env ``UI_USER``, else ``"local"``."""
+    env = os.environ if env is None else env
+    name = (header or "").strip() or env.get("UI_USER", "").strip() or "local"
+    return name[:USER_MAX]
 
-    Raises ``ServicesUnavailable`` until U6 wires up the real implementation.
+
+_CAP_PROBLEM = "must be a number of dollars such as 0.50"
+
+
+def _cap(env: Mapping[str, str]) -> Decimal | None:
+    raw = env.get("CHAT_DAILY_CAP_USD", "").strip()
+    if not raw:
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        raise ServicesUnavailable("CHAT_DAILY_CAP_USD", _CAP_PROBLEM) from None
+    if not value.is_finite() or value < 0:
+        raise ServicesUnavailable("CHAT_DAILY_CAP_USD", _CAP_PROBLEM)
+    return value
+
+
+def default_services(paths: Paths | None = None) -> Services:
+    """Build the real ``Services``: file store, gateway with a file call log, config from env.
+
+    ``paths`` defaults to ``default_paths()``; the gateway, the store and the call log all come
+    from it. The provider reads its key from the environment on first use.
     """
-    raise ServicesUnavailable("CHAT_DAILY_CAP_USD")
+    paths = paths or default_paths()
+    env = os.environ
+    config = AppConfig(
+        stage2_model=env.get("STAGE2_MODEL") or DEFAULT_MODEL,
+        chat_model=env.get("CHAT_MODEL") or DEFAULT_MODEL,
+        chat_cap_usd=_cap(env),
+    )
+    try:
+        kb = load_kb(KB_FOLDER)
+    except (KbError, OSError):
+        raise ServicesUnavailable("kb", "the company knowledge base could not be loaded") from None
+    gateway = Gateway(default_providers(), DailyJsonlCallLog(paths.DATA_ROOT / "llm_calls"))
+    return Services(
+        store=FileStore(paths),
+        paths=paths,
+        user=lambda: resolve_user(None),
+        gateway=gateway,
+        config=config,
+        kb=kb,
+    )

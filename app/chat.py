@@ -14,8 +14,8 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from agent.tools import ToolError
-from app.memo_view import build_redactor
-from app.services import Services
+from app.memo_view import ContactsUnreadable, build_redactor
+from app.services import CostUnreadable, Services
 from app.store import LazyDocs
 from llm.client import CallContext
 from pipeline.chat import ChatResult, ChatTurn, answer_question
@@ -43,11 +43,23 @@ REFUSAL_TEXT: dict[str, str] = {
     "cap_reached": "The daily chat budget is used up. Chat is available again tomorrow (UTC).",
     "empty": "Type a question first.",
     "too_long": f"The question is too long (at most {QUESTION_MAX} characters).",
+    "unavailable": "Chat is not available: the chat services or the spend log cannot be used.",
+    "redaction_unavailable": "Chat is off for this tender: its redaction list cannot be read.",
 }
 
 
 class ChatRefused(Exception):
-    def __init__(self, code: Literal["chat_off", "cap_reached", "empty", "too_long"]) -> None:
+    def __init__(
+        self,
+        code: Literal[
+            "chat_off",
+            "cap_reached",
+            "empty",
+            "too_long",
+            "unavailable",
+            "redaction_unavailable",
+        ],
+    ) -> None:
         super().__init__(code)
         self.code = code
 
@@ -216,13 +228,20 @@ def ask(services: Services, session: ChatSession, question: str) -> ChatShown:
         raise ChatRefused("empty")
     if len(question) > QUESTION_MAX:
         raise ChatRefused("too_long")
-    if services.chat_cost_today() >= config.chat_cap_usd:
+    try:
+        spent = services.chat_cost_today()
+    except CostUnreadable:  # the spend is unknown: fail closed
+        raise ChatRefused("cap_reached") from None
+    if spent >= config.chat_cap_usd:
         raise ChatRefused("cap_reached")
-    assert services.store is not None and services.paths is not None
-    assert services.gateway is not None
+    if services.store is None or services.paths is None or services.gateway is None:
+        raise ChatRefused("unavailable")
     tender_id = session.tender_id
     docs = services.store.docs(tender_id)
-    redactor = build_redactor(services.paths, tender_id)
+    try:
+        redactor = build_redactor(services.paths, tender_id)
+    except ContactsUnreadable:
+        raise ChatRefused("redaction_unavailable") from None
 
     def pages(document_id: int, page: int) -> PageText | None:
         return next((p for p in docs.pages(document_id) if p.page_no == page), None)
@@ -253,7 +272,11 @@ def cap_state(services: Services) -> str:
     cap = services.config.chat_cap_usd
     if cap is None:
         return REFUSAL_TEXT["chat_off"]
-    return f"Chat spend today: USD {services.chat_cost_today():.2f} of USD {cap:.2f}."
+    try:
+        spent = services.chat_cost_today()
+    except CostUnreadable:
+        return REFUSAL_TEXT["cap_reached"]
+    return f"Chat spend today: USD {spent:.2f} of USD {cap:.2f}."
 
 
 __all__ = [

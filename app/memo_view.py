@@ -111,14 +111,27 @@ def load_memo(record: MemoRecord) -> Memo | None:
         return None
 
 
+class ContactsUnreadable(Exception):
+    """``contacts.json`` exists but cannot be parsed, so names cannot be redacted (fail closed)."""
+
+
 def build_redactor(paths: Paths, tender_id: int) -> Redactor:
-    """The Redactor for one tender from ``contacts.json``. Names stay inside it."""
+    """The Redactor for one tender from ``contacts.json``. Names stay inside it.
+
+    A missing file means the tender has no contacts. A file that exists but cannot be read or
+    parsed raises ``ContactsUnreadable``: the caller must not show or send text unredacted.
+    """
     path = paths.SNAPSHOT / "tenders" / str(tender_id) / "contacts.json"
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        names = [str(n) for n in data.get("names", [])]
-    except (OSError, ValueError, AttributeError):
-        names = []
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return Redactor([])
+    except (OSError, ValueError) as exc:
+        raise ContactsUnreadable(str(tender_id)) from exc
+    try:
+        names = [str(n) for n in json.loads(raw).get("names", [])]
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise ContactsUnreadable(str(tender_id)) from exc
     return Redactor(names)
 
 
@@ -133,7 +146,10 @@ def _place(citation: Citation, kinds: Mapping[int, str]) -> str:
     return f"{word} {citation.page}"
 
 
-def citation_views(memo: Memo, docs: PagesView, redactor: Redactor) -> list[CitationView]:
+def citation_views(
+    memo: Memo, docs: PagesView, redactor: Redactor, *, show_text: bool = True
+) -> list[CitationView]:
+    """One view per citation. ``show_text=False`` leaves ``page_text`` empty (names unknown)."""
     tags, kinds = _tags(memo)
     views: list[CitationView] = []
     for c in memo.citations:
@@ -144,7 +160,7 @@ def citation_views(memo: Memo, docs: PagesView, redactor: Redactor) -> list[Cita
         else:
             ok = verify_redacted_citation(c, page, redactor).passed
             recheck = "passed" if ok else "failed"
-            text = redactor.redact(page.text)
+            text = redactor.redact(page.text) if show_text else None
         views.append(
             CitationView(
                 tag=source_tag(c, tags, kinds),

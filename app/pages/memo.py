@@ -1,8 +1,10 @@
 """Memo page: structured memo, citation panel and decision form (plan U3, UI7)."""
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import streamlit as st
+from streamlit.errors import StreamlitPageNotFoundError
 
 from app.approvals import DecisionRefused, DryRunNotWritten, decide
 from app.human import (
@@ -23,6 +25,7 @@ from app.memo_view import (
     QUESTION_HEADERS,
     REFUSAL_TEXT,
     RISK_HEADERS,
+    ContactsUnreadable,
     build_redactor,
     citation_views,
     load_memo,
@@ -32,6 +35,7 @@ from app.memo_view import (
 from app.safe_text import plain, safe_url
 from app.store import ApprovalRecord
 from ingest.parsing import AMSTERDAM
+from llm.redact import Redactor
 from pipeline.memo_input import HumanScores
 
 
@@ -88,6 +92,15 @@ if display:
 tenderned_url = safe_url(display.tenderned_url if display else None)
 if tenderned_url:
     st.link_button("Open on TenderNed", tenderned_url)
+if any(a.decision == "approved" for a in approvals):
+    try:
+        st.page_link(
+            Path(__file__).resolve().with_name("contacts.py"),
+            label="Contacts",
+            query_params={"tender": tender_id},
+        )
+    except StreamlitPageNotFoundError:  # the page is not registered (page run on its own)
+        st.caption("Contacts: open the Contacts page from the menu.")
 numbers = sorted((v.version for v in versions), reverse=True)
 st.caption(f"Version {record.version} of {len(numbers)} (newest first: {numbers})")
 for number in numbers:
@@ -161,8 +174,12 @@ else:
             st.markdown(f"- {plain(sentence)}")
 
     st.header("Citations")
-    redactor = build_redactor(paths, tender_id)
-    for view in citation_views(memo, store.docs(tender_id), redactor):
+    try:
+        redactor, show_text = build_redactor(paths, tender_id), True
+    except ContactsUnreadable:  # names unknown: do not show page text
+        redactor, show_text = Redactor([]), False
+        st.warning("The contact list of this tender cannot be read, so page text is hidden.")
+    for view in citation_views(memo, store.docs(tender_id), redactor, show_text=show_text):
         with st.expander(plain(f"{view.tag} {view.quote[:60]}")):
             st.markdown(plain(f"Source: {view.tag}"))
             st.text(view.quote)

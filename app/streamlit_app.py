@@ -12,7 +12,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from app.services import ServicesUnavailable, default_services
+from app.services import ServicesUnavailable, default_services, resolve_user
 
 st.set_page_config(page_title="Tender Copilot")
 
@@ -27,12 +27,14 @@ try:
     services = st.session_state.get("services") or default_services()
 except ServicesUnavailable as exc:
     st.error(
-        f"The application could not start because the environment variable "
-        f"**{exc.var}** is not set.  "
-        f"Set it in your `.env` file or the shell before starting the UI."
+        f"The application could not start: the environment variable **{exc.var}** is missing "
+        f"or invalid.  Fix it in your `.env` file or the shell before starting the UI."
     )
     st.stop()
 
+if "services" not in st.session_state:
+    # The only place that reads the request header, so services.py stays free of Streamlit.
+    services.user = lambda: resolve_user(st.context.headers.get("X-Forwarded-User"))
 st.session_state["services"] = services
 
 # ---------------------------------------------------------------------------

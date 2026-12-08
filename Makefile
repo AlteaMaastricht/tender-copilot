@@ -1,7 +1,7 @@
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: install up test lint ingest evals
+.PHONY: install up test lint ingest evals ui
 
 install:  ## create .venv from uv.lock (needs uv)
 	uv sync --locked --extra dev
@@ -15,6 +15,9 @@ test:  ## pytest
 lint:  ## ruff check and format --check
 	$(BIN)/ruff check .
 	$(BIN)/ruff format --check .
+
+ui:  ## start the Streamlit UI
+	$(BIN)/streamlit run app/streamlit_app.py
 
 ingest:  ## run the daily job once
 	@echo "ingest: not implemented yet"

@@ -21,6 +21,7 @@ dependencies = [
     "openpyxl==3.1.5",
     "snowballstemmer==3.1.1",
     "numpy==2.5.4",
+    "streamlit==1.67.0",
 ]
 
 [project.optional-dependencies]
@@ -46,6 +47,9 @@ packages = [
 [tool.uv]
 # Only packages released before this date are resolved (two-week rule in CLAUDE.md / DECISIONS.md).
 exclude-newer = "2026-10-30T00:00:00Z"
+# Per-package cutoff for streamlit (UI1): allows 1.67.0 (released 5 Nov 2026) while keeping all
+# transitive packages under the 30 Oct global cutoff.
+exclude-newer-package = { streamlit = "2026-11-23T00:00:00Z" }
 
 [tool.uv.sources]
 # CPU build, otherwise Linux pulls the CUDA build (several GB).

@@ -1,0 +1,227 @@
+"""Boundary tests for the Streamlit UI (step U0).
+
+Checks:
+1. ``.streamlit/config.toml`` has the expected security settings.
+2. ``streamlit`` is imported only in ``app/streamlit_app.py`` and ``app/pages/*.py``.
+3. No forbidden imports (sqlalchemy, psycopg, anthropic, mistralai, openai, crm, db) anywhere
+   in ``app/``.
+4. No existing app module makes write-path calls (open with "a"/"w", Path.write_text,
+   Path.write_bytes, fcntl.flock).
+5. ``.gitignore`` contains each of the six entries added in U0.
+"""
+
+from __future__ import annotations
+
+import ast
+import tomllib
+from pathlib import Path
+
+import pytest
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+
+ROOT = Path(__file__).parent.parent
+APP_DIR = ROOT / "app"
+CONFIG_FILE = ROOT / ".streamlit" / "config.toml"
+GITIGNORE = ROOT / ".gitignore"
+
+
+# ---------------------------------------------------------------------------
+# 1. Config file
+# ---------------------------------------------------------------------------
+
+
+def test_config_file_exists() -> None:
+    assert CONFIG_FILE.exists(), f"Missing {CONFIG_FILE}"
+
+
+def test_gather_usage_stats_false() -> None:
+    with open(CONFIG_FILE, "rb") as fh:
+        cfg = tomllib.load(fh)
+    assert cfg["browser"]["gatherUsageStats"] is False
+
+
+def test_xsrf_protection_true() -> None:
+    with open(CONFIG_FILE, "rb") as fh:
+        cfg = tomllib.load(fh)
+    assert cfg["server"]["enableXsrfProtection"] is True
+
+
+def test_show_error_details_not_unsafe() -> None:
+    """showErrorDetails must be set to a value that hides tracebacks from the browser."""
+    with open(CONFIG_FILE, "rb") as fh:
+        cfg = tomllib.load(fh)
+    value = cfg["client"]["showErrorDetails"]
+    # Accepted safe values: "none", "type" (both hide stack traces from the browser).
+    # "full" and "stacktrace" expose data; True is deprecated and maps to "full".
+    assert value not in ("full", "stacktrace", True), (
+        f"showErrorDetails={value!r} exposes tracebacks in the browser"
+    )
+    # Must actually be set (not an absent key)
+    assert value is not None
+
+
+# ---------------------------------------------------------------------------
+# 2 & 3. AST walk over app/
+# ---------------------------------------------------------------------------
+
+
+def _collect_py_files(directory: Path) -> list[Path]:
+    return sorted(directory.rglob("*.py"))
+
+
+def _imports_in_file(path: Path) -> list[tuple[str, int]]:
+    """Return (module_root, lineno) for every import in *path*."""
+    source = path.read_text(encoding="utf-8")
+    try:
+        tree = ast.parse(source, filename=str(path))
+    except SyntaxError:
+        return []
+    results: list[tuple[str, int]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                results.append((alias.name.split(".")[0], node.lineno))
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            results.append((node.module.split(".")[0], node.lineno))
+    return results
+
+
+def _relative_path(path: Path) -> str:
+    return str(path.relative_to(ROOT))
+
+
+PAGES_DIR = APP_DIR / "pages"
+
+
+def test_streamlit_only_in_allowed_files() -> None:
+    """streamlit must be imported only in streamlit_app.py and app/pages/*.py."""
+    allowed = {
+        APP_DIR / "streamlit_app.py",
+        *PAGES_DIR.glob("*.py"),
+    }
+    for py_file in _collect_py_files(APP_DIR):
+        for module, lineno in _imports_in_file(py_file):
+            if module == "streamlit":
+                assert py_file in allowed, (
+                    f"Forbidden streamlit import in {_relative_path(py_file)}:{lineno}"
+                )
+
+
+FORBIDDEN_IMPORTS = frozenset({"sqlalchemy", "psycopg", "anthropic", "mistralai", "openai", "crm"})
+
+
+def test_no_forbidden_imports_in_app() -> None:
+    """app/ must not import sqlalchemy, psycopg, anthropic, mistralai, openai or crm."""
+    for py_file in _collect_py_files(APP_DIR):
+        for module, lineno in _imports_in_file(py_file):
+            assert module not in FORBIDDEN_IMPORTS, (
+                f"Forbidden import {module!r} in {_relative_path(py_file)}:{lineno}"
+            )
+
+
+def test_no_db_imports_in_app() -> None:
+    """app/ must not import from db/."""
+    for py_file in _collect_py_files(APP_DIR):
+        source = py_file.read_text(encoding="utf-8")
+        try:
+            tree = ast.parse(source, filename=str(py_file))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and node.module.split(".")[0] == "db"
+            ):
+                pytest.fail(f"Forbidden import from db in {_relative_path(py_file)}:{node.lineno}")
+
+
+# ---------------------------------------------------------------------------
+# 4. Write-path AST test (negative: existing files must not write)
+# ---------------------------------------------------------------------------
+
+# Files that ARE allowed to perform write operations (they don't exist in U0,
+# so they will not be found).
+_WRITE_ALLOWED = frozenset(
+    {
+        "app/approvals.py",
+        "app/crm_dry_run.py",
+        "app/human.py",
+    }
+)
+
+
+def _has_write_call(path: Path) -> bool:
+    """Return True if the file contains any write-path AST node."""
+    source = path.read_text(encoding="utf-8")
+    try:
+        tree = ast.parse(source, filename=str(path))
+    except SyntaxError:
+        return False
+
+    for node in ast.walk(tree):
+        # Check for `open(...)` calls with "a" or "w" as the mode argument.
+        if isinstance(node, ast.Call):
+            func = node.func
+            # open(path, "a") or open(path, mode="w")
+            if isinstance(func, ast.Name) and func.id == "open":
+                # Positional mode argument
+                if len(node.args) >= 2:
+                    mode_node = node.args[1]
+                    if (
+                        isinstance(mode_node, ast.Constant)
+                        and isinstance(mode_node.value, str)
+                        and any(m in mode_node.value for m in ("a", "w"))
+                    ):
+                        return True
+                # Keyword mode argument
+                for kw in node.keywords:
+                    if (
+                        kw.arg == "mode"
+                        and isinstance(kw.value, ast.Constant)
+                        and any(m in str(kw.value.value) for m in ("a", "w"))
+                    ):
+                        return True
+            # Path.write_text / Path.write_bytes / fcntl.flock
+            if isinstance(func, ast.Attribute) and func.attr in (
+                "write_text",
+                "write_bytes",
+                "flock",
+            ):
+                return True
+    return False
+
+
+def test_existing_app_modules_do_not_write() -> None:
+    """No currently-existing app module (outside the allowed list) makes write-path calls."""
+    for py_file in _collect_py_files(APP_DIR):
+        rel = str(py_file.relative_to(ROOT))
+        if rel in _WRITE_ALLOWED:
+            continue
+        assert not _has_write_call(py_file), (
+            f"Unexpected write-path call in {rel}. "
+            f"Only approvals.py, crm_dry_run.py and human.py may write."
+        )
+
+
+# ---------------------------------------------------------------------------
+# 5. .gitignore entries
+# ---------------------------------------------------------------------------
+
+_REQUIRED_GITIGNORE_ENTRIES = [
+    "data/approvals.jsonl",
+    "data/crm_dry_run/",
+    "data/llm_calls/",
+    "data/eval_memos/*/human_scores.json",
+    "data/eval_memos/*/memo_v*.json",
+    "data/eval_memos/*/memo_current.json",
+]
+
+
+def test_gitignore_contains_ui_entries() -> None:
+    content = GITIGNORE.read_text(encoding="utf-8")
+    for entry in _REQUIRED_GITIGNORE_ENTRIES:
+        assert entry in content, f".gitignore is missing entry: {entry!r}"

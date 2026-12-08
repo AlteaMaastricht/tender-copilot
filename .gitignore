@@ -229,3 +229,11 @@ data/raw/
 .claude/build.lock
 data/run_queue.log
 .claude/run_queue.lockdir/
+
+# UI runtime data (U0)
+data/approvals.jsonl
+data/crm_dry_run/
+data/llm_calls/
+data/eval_memos/*/human_scores.json
+data/eval_memos/*/memo_v*.json
+data/eval_memos/*/memo_current.json

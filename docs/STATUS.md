@@ -1,122 +1,72 @@
 # Status: Tender Copilot
 
-Last updated: Wed 25 Nov 2026, 12:15. Commit only when Arthur asks (or the `/build` supervisor, after a reviewer PASS).
+Last updated: Tue 8 Dec 2026 (final for the 11 Dec deadline, queue entry 19). Commit only when Arthur asks (or the `/build` supervisor, after a reviewer PASS).
 
 ## In one line
 
-The core modules are done and reviewed. The manual snapshot is downloaded (20 tenders, 346 files), and text extraction and classification are built. The freeze script (M6) is in review. Search, the pipeline steps that write memos, the database, the UI and the CRM are not built yet. The live model path works (25 Nov).
+The pipeline runs end to end on a frozen 20-tender snapshot: filter, screening, extraction, matching, memo with verified citations, evals, and a file-based Streamlit UI with human approval and a CRM dry run. It does not pass its own knock-out recall gate (0.283 against 0.90; 0.664 on the 5 tenders whose extraction finished, three tenders errored). Database, daily job, model comparison, HubSpot and deployment are deferred (roadmap). The README is the write-up.
 
 ## Pipeline map
 
 ```mermaid
 flowchart LR
-    TED[TED notice fetch<br/>M2 done] --> F[Hard filter<br/>done]
-    TN[TenderNed detail<br/>M3 done] --> F
-    DL[Document download<br/>script done, 20 tenders] --> X[Text extraction<br/>M4 done]
-    X --> C[Classification<br/>M5 done]
-    C --> FZ[Freeze snapshot<br/>M6 in review]
-    FZ --> S[Search S0-S5<br/>next]
-    F --> SC[Screening P2<br/>not built]
-    SC --> EX[Extraction P3-P4<br/>not built]
-    S --> M[Matching P6<br/>loop done, step not built]
+    TED[TED notice fetch<br/>done] --> F[Hard filter<br/>done]
+    TN[TenderNed detail<br/>done] --> F
+    DL[Manual document download<br/>done, 20 tenders] --> X[Text extraction<br/>done]
+    X --> C[Classification<br/>done]
+    C --> FZ[Frozen snapshot<br/>done, v2-kb-2026-12-01]
+    F --> SC[Screening<br/>done]
+    SC --> EX[Extraction<br/>done, recall low]
+    FZ --> S[Lexical search<br/>done]
+    S --> M[Matching<br/>done]
     EX --> M
-    M --> MEMO[Memo P7-P9<br/>rules done, step not built]
-    MEMO --> UI[Streamlit UI<br/>no plan]
-    UI --> AP[Human approval] --> CRM[HubSpot<br/>no plan]
-    FZ --> EV[Evals<br/>runner done, no labels]
+    M --> MEMO[Memo<br/>done]
+    MEMO --> UI[Streamlit UI<br/>done, file-based]
+    UI --> AP[Human approval<br/>done] --> CRM[CRM dry run<br/>done; HubSpot deferred]
+    FZ --> EV[Evals<br/>done, first run]
+    DB[Database<br/>deferred]
+    JOB[Daily job<br/>deferred]
+    DEP[Deployment<br/>deferred]
 
     classDef done fill:#d4edda,stroke:#2e7d32;
-    classDef doing fill:#fff3cd,stroke:#b8860b;
     classDef todo fill:#f8d7da,stroke:#b71c1c;
-    class TED,TN,DL,X,C,F done;
-    class FZ,S,M,MEMO doing;
-    class SC,EX,UI,AP,CRM,EV todo;
+    class TED,TN,DL,X,C,FZ,F,SC,EX,S,M,MEMO,UI,AP,CRM,EV done;
+    class DB,JOB,DEP todo;
 ```
 
-## Done
+## Done (queue entries)
 
-**Core (13–16 Nov, reviewed 16 Nov)**
-- Hard filter (`pipeline/filter.py`), schemas, citation verifier, recommendation rules (`pipeline/memo.py`)
-- LLM gateway (`llm/`): redaction, validation with one retry, logging, prices, Anthropic and Mistral adapters
-- Agent loop and five tools (`agent/`), matching step for one requirement (`pipeline/match.py`)
-- Prompts v1 and the prompt registry
-- Eval runner skeleton with cost cap and dry run (`evals/`)
-- TED XML parser with 11 redacted fixtures
-- Implementation plans: `documents.md`, `database.md`, `pipeline.md`, `search.md`, `manual_snapshot.md`
+- Entries 1 to 10: pipeline P0 to P12, search S1 to S5 (lexical-only), memo v2, matching redesign, KB check and snapshot, cleanup, silver labels.
+- Entry 9 (first full eval run, `evals/results/2026-12-07_100239b.json`): retrieval hit@5 0.733, screening recall 1.00 and precision 0.25, extraction 0.556, knock-out recall 0.283 (gate E1 0.90: fail), verified citation share 0.996, USD 2.26 per memo, USD 0.072 per 100 screened.
+- Entry 15 and 16: file-based UI plan and the Streamlit UI (U0 to U6), headless manual check on a scratch data root (USD 0.14).
+- Entry 11: extract_map_v2 measured once, inconclusive (Anthropic credit ran out after USD 3.92); v1 stays (APD17-result).
+- Entry 19: README with results, limits, PyMuPDF AGPL note, GDPR and EU AI Act sections, build process and roadmap.
+- Spend since the 27 Nov reset: USD 15.75 of 60 (`docs/BUILD_QUEUE.md`).
 
-**This week (23–25 Nov)**
-- 23 Nov: all plan decisions recorded (F13, DD1–DD11, SD1–SD5); S6 checkpoint missed, so v1 uses a manual snapshot
-- Build loop: `/build` supervisor with Sonnet builder and Opus reviewer (`.claude/`), commits reviewed steps itself, never pushes
-- M0–M3: TenderNed fixtures, HTTP client, TED notice fetch, TenderNed detail fetch (`d91f249`)
-- Final 20 tenders fixed (round-robin: 9 × CPV 79, 7 × CPV 72, 4 × CPV 48; Jan–Jun); no replacements needed
-- Download: 346 files for the 20 tenders by script, no failures (`5520275`, reviewed after 2 fix rounds)
-- M4 text extraction for PDF, DOCX and XLSX (`f8f9e87`)
-- M5 rule-based classification with DD5 amendment (`16b3821`)
-- Live gateway call confirmed 25 Nov: claude-haiku-5-5, status ok, $0.000090, redaction verified before send
-- Tests: 1493 passing; lint clean
+## Open
 
-**Not pushed yet:** commits after `d47e072` are local only.
+- **Knock-out recall** is 0.283 against the 0.90 ship bar. 0.283 = 154/545: three of the 8 labelled tenders errored (408865 provider error; 417894 and 422800 reduce truncated at 32,000 tokens) and count as 0. On the 5 that finished, recall is 154/232 = 0.664 [0.601, 0.721], still below 0.90. A new extract_map_v2 measurement needs Anthropic credit, a new queue entry and a decision.
+- **Browser walk-through of the UI** by Arthur (the manual check was headless).
+- **Entry 20 (STOP, Arthur):** demo video, CV, final push. Commits after the last push are local only.
+- **Uncommitted work in progress:** B0 database code (`db/`, `tests/test_db_engine.py`, changes to `pyproject.toml`, `Makefile`, CI, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/plans/database.md`). Not part of this version.
+- **Housekeeping:** open low findings in `docs/BUILD_LOG.md`; payload purge is not scheduled; the "Inbox order" note in ARCHITECTURE section 3 still says open.
+- **Arthur-proxy decisions** in `docs/DECISIONS.md` are not all reviewed by Arthur.
+- **External:** TenderNed terms of use for automated download (Q1) are unanswered; Anthropic credit needs a top-up before any live run.
 
-## In progress
+## Deferred (roadmap, AP10)
 
-- **M6 freeze script** (ZIP unpacking within limits, tender list from `data/snapshot_ids.txt`): built, in review
-- **Next run:** DD5 amendment 2 (UEA forms before the guideline rule) and the live freeze of the 20 tenders (needs network approval, at most 60 requests)
-
-## Left to do
-
-**Before Fri 27 Nov (Sia application)**
-1. Finish M6 and freeze the snapshot; check it opens with `open_snapshot`
-2. Push all local commits
-3. Run 2: search over the snapshot (`search.md` S0–S5; dependencies and the BGE-M3 download need approval)
-4. Run 3: pipeline on the snapshot (`pipeline.md` P0–P12; PD1–PD15 need answers), with one live run on one tender
-5. Arthur: company KB files (PD6), first eval labels in `evals/datasets/`
-6. First eval run: `make evals MAX_COST=10` on about 20 tenders
-7. Apply to Sia
-
-**Before Fri 4 Dec (evals done)**
-- Database B0–B10 (needs Docker Desktop)
-- Daily job P13–P14 and indexing S6–S8
-- Automated document fetcher D1–D10, including cancellations (D8, via `isVroegtijdigBeeindigd` / `isGegund`)
-- Full labels (60 relevance, 15 knock-out, 30 retrieval) and rubric
-- Model comparison (Mistral, OpenAI) and one measured improvement
-
-**Before Fri 11 Dec (deployed)**
-- Plans and builds for Streamlit UI, HubSpot (account and token needed) and deployment on one VM
-- Dockerfile to `uv sync --frozen`, copy `prompts/` and `COMPANY.md`, image build in CI
-- README: results, limits (manual snapshot, redaction limits), PyMuPDF licence note, GDPR and AI Act section
-- Demo video, CV update, rebuild the agent loop from memory
-
-**Housekeeping**
-- Fix `/build` commit rule so `docs/` files the supervisor changes are committed
-- Review follow-ups in `docs/BUILD_LOG.md` (open low findings for M4, M5, the download scripts)
-- Older follow-ups: payload purge scheduling, cost-cap docstring, `agent/fakes.py` out of the package, duplicate `.env` parser in scripts
-- `docs/NEXT.md` is now a short pointer to `docs/BUILD_QUEUE.md` and `docs/BUILD_LOG.md`
-
-## Open decisions (Arthur)
-
-| # | Question | Needed for | Recommendation |
-|---|---|---|---|
-| PD1–PD15 | Pipeline behaviour (map units, token budget, failures, notice-only memo, KB location, limitations codes, confidence rule, daily cap, CPV labels, KB evidence check, deadline time) | Run 3 | Read `pipeline.md` section 2; accept or flag by number |
-| DD5-2 | UEA forms checked before the guideline rule | Freeze run | Accept |
-| DB section 2 | Database plan decisions | Run 4 | Read when run 4 is near |
-| Q8 | One memo per tender or per lot | Memo | Open; interim R9 (`lot_specific_knockout`) |
-| Q12 | Daily Stage 2 cost cap | Daily job | After first measurements |
-| E1 | `min_knockout_recall = 0.90` | Eval gate | Confirm after first real run |
-| — | Let the loop push, or keep push manual | Build loop | Keep manual |
-
-## External and blocked
-
-- **TenderNed terms (Q1):** email to functioneel beheer about automated download and storage, reply pending
-- **Docker Desktop:** not installed; needed for the database runs
-- **Anthropic API:** credit working since 25 Nov; set a monthly spending limit in the Console
-- **Old credentials:** remove the plaintext TenderNed password from `APInet/call.py` outside the repo
+| Entry | What |
+|---|---|
+| 11 (re-measure) | extract_map_v2 comparison, inconclusive |
+| 12 | Postgres database (B0 started, uncommitted) |
+| 13 | Daily job, indexing, automated fetcher |
+| 14 | Model comparison with Mistral (needs key) |
+| 17 | HubSpot client (needs token) |
+| 18 | Deployment and hybrid search (needs VM) |
 
 ## Key dates
 
 | Date | What |
 |---|---|
-| Wed 25 Nov | M6, live freeze, start search (run 2) |
-| Thu 26 Nov | Pipeline run 3, first live memo |
-| Fri 27 Nov | First eval run; apply to Sia |
-| Fri 4 Dec | Database, daily job, fetcher, evals and comparison done |
-| Fri 11 Dec | Deployed demo, README, demo video, CV |
+| Thu 10 Dec 12:00 | Cutoff for entry 11 (it ran, inconclusive) |
+| Fri 11 Dec | Deadline: README, demo video, CV, final push (entry 20) |

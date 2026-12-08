@@ -541,3 +541,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Files: evals/results/2026-12-08_4ff8b95.json, evals/results/2026-12-08_4ff8b95_cases/023124fe-43fb-43e4-9ab4-bfdbc37c9a9c.jsonl, evals/results/comparisons/2026-12-08_extract_map_v2.json, docs/DECISIONS.md, docs/BUILD_LOG.md. No code changed, no dependencies.
 - Open: a fresh measurement needs a refilled account and a new queue entry (decider).
 - Supervisor: spend verified from data/llm_calls.jsonl for run 023124fe (38 calls, USD 3.924690 incl. failed-send estimate USD 0.449238). Review: PASS; reviewer note: the 427033 ProviderError message is also the credit-balance error, so both provider errors come from the exhausted Anthropic credit. Spend line: USD 15.75 of 60. Arthur must top up credit before any further live run.
+
+## Entry 19: README and write-up (8 Dec 2026), PASS after 1 fix round
+- Files: `README.md` (new: what it does, Mermaid architecture, how to run incl. `make ui`, measured results from entry 9, matching redesign estimates 4.88 → 0.36 USD with L6/L7/L8 actuals, extract_map_v2 inconclusive, limits, PyMuPDF AGPL, GDPR, EU AI Act, how it was built, Roadmap 11/12/13/14/17/18), `docs/STATUS.md` (final).
+- Review: FIX (cause of knock-out recall 0.283 misstated: 3 of 8 tenders produced no extraction, the 5 that finished score 0.664; file count 499; Q15 is proposed; 0.36 estimate fitted to L7; per-memo cost excludes screening; dry run for any approved non-no_bid memo); fix round 1; PASS.
+- Tests: make test 2279 passed, 4 skipped; lint clean. Docs only; no network, no model calls.
+- Open (stated as limits in the README): payload purge not scheduled; UI transparency notice not built; no provider DPA documented; snapshot contacts.json holds names only; memo.json lacks prompt_version/model; data/snapshot and data/eval_memos are git-ignored, so a fresh clone cannot rerun evals or show memos; Arthur's browser walk-through of the UI is pending.

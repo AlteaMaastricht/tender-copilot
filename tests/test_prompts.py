@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import get_args
 from xml.etree import ElementTree
@@ -24,6 +25,7 @@ from llm.redact import Redactor
 from pipeline.match import match_requirement
 from pipeline.prompt_specs import (
     ALL,
+    CANDIDATES,
     CHAT,
     EXTRACT_MAP,
     EXTRACT_REDUCE,
@@ -82,7 +84,10 @@ _PLACEHOLDER = re.compile(r"\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}")
 _EXAMPLE = re.compile(r"<example>\n(.*?)\n</example>", re.DOTALL)
 _OUTPUT = re.compile(r"<example_output>\n(.*?)\n</example_output>", re.DOTALL)
 
-each_prompt = pytest.mark.parametrize("spec", ALL, ids=lambda spec: spec.ref.name)
+WITH_CANDIDATES = (*ALL, *CANDIDATES)
+each_prompt = pytest.mark.parametrize(
+    "spec", WITH_CANDIDATES, ids=lambda spec: f"{spec.ref.name}_{spec.ref.version}"
+)
 
 
 def raw(spec: PromptSpec) -> str:
@@ -154,8 +159,8 @@ def test_placeholders_equal_the_declared_variables(spec):
 
 def test_every_prompt_file_is_registered_a_gateway_block_or_the_smoke_prompt():
     on_disk = {path.name for path in PROMPTS_DIR.glob("*.md")}
-    registered = [spec.ref.filename for spec in ALL]
-    assert len(set(registered)) == len(registered) == 7
+    registered = [spec.ref.filename for spec in WITH_CANDIDATES]
+    assert len(set(registered)) == len(registered) == 8
     assert set(registered) <= on_disk
     for name in on_disk:
         assert re.fullmatch(r"[a-z][a-z0-9_]*_v[0-9]+\.md", name), name
@@ -255,7 +260,7 @@ def test_only_screening_and_the_memo_get_company_sections():
         "memo_reason": (),
         "chat": (),
     }
-    for spec in ALL:
+    for spec in WITH_CANDIDATES:
         assert ("company_profile" in spec.variables) == bool(spec.company_sections)
     memo_profile = company_sections(MEMO.company_sections)
     assert not [name for name in STAFF_NAMES if name in memo_profile]
@@ -263,7 +268,7 @@ def test_only_screening_and_the_memo_get_company_sections():
 
 def test_variables_are_trusted_values_only():
     allowed = {"company_profile", "tender_id", "recommendation", "reason_codes"}
-    assert {name for spec in ALL for name in spec.variables} == allowed
+    assert {name for spec in WITH_CANDIDATES for name in spec.variables} == allowed
     assert set(DUMMY) == allowed
 
 
@@ -464,7 +469,7 @@ def fixture_shingles(size: int = 6) -> set[tuple[str, ...]]:
 def test_examples_hold_no_text_from_the_real_notice_fixtures():
     shingles = fixture_shingles()
     assert len(shingles) > 1000  # the fixtures were read
-    for spec in ALL:
+    for spec in WITH_CANDIDATES:
         words = re.findall(r"\w+", raw(spec).lower())
         runs = {tuple(words[i : i + 6]) for i in range(len(words) - 5)}
         assert not runs & shingles, (spec.ref.name, sorted(runs & shingles)[:3])
@@ -574,3 +579,75 @@ def test_memo_reason_prompt_explains_every_reason_code_the_rules_can_give():
     prompt = (root / "prompts" / "memo_reason_v2.md").read_text()
     missing = sorted(code for code in codes if f"`{code}`" not in prompt)
     assert missing == [], missing
+
+
+# --- extract_map_v2 (candidate, P15) -------------------------------------------
+
+MAP_V2 = CANDIDATES[0]
+
+
+def test_the_candidate_is_extract_map_v2_and_the_registry_keeps_v1():
+    assert [(s.ref.name, s.ref.version, s.stage, s.schema) for s in CANDIDATES] == [
+        ("extract_map", "v2", "extraction_map", ExtractionPartial)
+    ]
+    assert (EXTRACT_MAP.ref.name, EXTRACT_MAP.ref.version) == ("extract_map", "v1")
+    assert MAP_V2 not in ALL
+
+
+def test_extract_map_v1_is_byte_identical_to_head():
+    path = "prompts/extract_map_v1.md"
+    try:
+        head = subprocess.run(
+            ["git", "show", f"HEAD:{path}"], cwd=ROOT, capture_output=True, check=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("no git history")
+    assert (ROOT / path).read_bytes() == head
+
+
+def test_v2_differs_from_v1_only_in_the_title_the_quote_rule_and_the_short_section():
+    v1 = raw(EXTRACT_MAP).splitlines()
+    v2 = raw(MAP_V2).splitlines()
+    assert v2[0] == "# Extraction, map step v2"
+    section = v2.index("## Keep the output short")
+    assert v2[section - 1] == "" and v2[section - 2].startswith("**Questions and answers.**")
+    assert v2[section + 1 :].index("## Citations") > 0
+    rest = v2[:section] + v2[section + 1 :][v2[section + 1 :].index("## Citations") :]
+    changed = [(a, b) for a, b in zip(v1[1:], rest[1:], strict=False) if a != b]
+    # The quote rule, then the two example outputs (shortened).
+    assert len(changed) == 3 and changed[0][1].endswith(
+        "usually one clause and at most 200 characters."
+    )
+    for line in ("one sentence of at most 25 words", "at most 12 words", "on one line"):
+        assert line in raw(MAP_V2)
+    for kept in ("Niet gevonden in stukken", "## Language", "`ExtractionPartial`"):
+        assert kept in raw(MAP_V2)
+
+
+def test_both_v2_examples_validate_through_the_gateway_with_the_defaults_left_out(monkeypatch):
+    monkeypatch.delenv("LLM_PAYLOAD_DIR", raising=False)
+    found = examples(MAP_V2)
+    assert len(found) == 2
+    for _, output in found:
+        assert "\n" not in output  # one line
+        answer = json.loads(output)
+        for omitted in ("applies_to_lots", "disproportionate", "subcriteria", "qa_publications"):
+            assert omitted not in output, omitted
+        provider = FakeProvider(reply(answer, model=SONNET))
+        gateway = Gateway(
+            {"anthropic": provider}, MemoryCallLog(), secrets=(), sleep=lambda _: None
+        )
+        result = gateway.call(
+            task=MAP_V2.stage,
+            prompt=MAP_V2.ref,
+            variables={},
+            data=[UntrustedText("block", MARKER)],
+            model=SONNET,
+            redactor=Redactor(),
+            context=CONTEXT,
+            schema=ExtractionPartial,
+        )
+        assert isinstance(result, ExtractionPartial)
+    first = ExtractionPartial.model_validate_json(found[0][1])
+    assert first.knockout_criteria[0].applies_to_lots == []
+    assert first.knockout_criteria[0].disproportionate is False

@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -29,7 +29,7 @@ from uuid import uuid4
 
 from evals import metrics
 from evals.budget import RunLog, capped_gateway, estimate_run
-from evals.labels import LabelError, Labels, load_all
+from evals.labels import LabelError, LabelFile, Labels, load_all
 from evals.report import (
     ResultsError,
     append_run,
@@ -73,6 +73,7 @@ class RunConfig:
     dry_run: bool = False
     suites: tuple[str, ...] = SUITE_ORDER
     limit: int | None = None
+    publication_ids: tuple[int, ...] | None = None  # only these tenders (P15)
     prompt_overrides: Mapping[str, str] = field(default_factory=dict)  # name -> version
     min_precision: float | None = None
     snapshot_dir: Path = SNAPSHOT_DIR
@@ -161,6 +162,49 @@ def check_labels(labels: Labels, snapshot: Snapshot) -> None:
             raise UsageError(f"{name}: tender {publication_id} has no document {doc_key}")
 
 
+def _label_files(labels: Labels) -> dict[str, LabelFile[Any]]:
+    return {
+        "retrieval": labels.retrieval,
+        "screening": labels.screening,
+        "extraction": labels.extraction,
+        "knockout": labels.knockout,
+        "memo": labels.knockout,
+        "edge_cases": labels.edge_cases,
+    }
+
+
+def select_tenders(labels: Labels, suites: Sequence[str], ids: Sequence[int]) -> Labels:
+    """Only the rows of the listed tenders. Every ID needs a row in every selected suite.
+
+    A suite whose label file does not exist is skipped by the runner, so it is not checked.
+    The files keep their sha256; their row counts are those of the selection.
+    """
+    wanted = set(ids)
+    files = _label_files(labels)
+    for name in SUITE_ORDER:
+        file = files[name]
+        if name not in suites or file.missing:
+            continue
+        found = {row.publication_id for row in file.rows}
+        if absent := [pid for pid in dict.fromkeys(ids) if pid not in found]:
+            raise UsageError(
+                f"--ids: no label row in {file.name} (suite {name}) for tender "
+                + ", ".join(str(pid) for pid in absent)
+            )
+
+    def keep[T](file: LabelFile[T]) -> LabelFile[T]:
+        return replace(file, rows=tuple(r for r in file.rows if r.publication_id in wanted))  # type: ignore[attr-defined]
+
+    return replace(
+        labels,
+        screening=keep(labels.screening),
+        retrieval=keep(labels.retrieval),
+        extraction=keep(labels.extraction),
+        knockout=keep(labels.knockout),
+        edge_cases=keep(labels.edge_cases),
+    )
+
+
 SUITE_STEPS: dict[str, tuple[str, ...]] = {
     "retrieval": ("search",),
     "screening": ("screen",),
@@ -173,14 +217,7 @@ SUITE_STEPS: dict[str, tuple[str, ...]] = {
 
 def skipped_suites(suites: Sequence[str], labels: Labels, targets: Targets) -> dict[str, str]:
     """The suites a run would skip, with the reason the runner gives (no_labels, not_built)."""
-    label_files = {
-        "retrieval": labels.retrieval,
-        "screening": labels.screening,
-        "extraction": labels.extraction,
-        "knockout": labels.knockout,
-        "memo": labels.knockout,
-        "edge_cases": labels.edge_cases,
-    }
+    label_files = _label_files(labels)
     skipped: dict[str, str] = {}
     for name in SUITE_ORDER:
         if name not in suites:
@@ -270,11 +307,17 @@ def _run(
         raise UsageError(
             f"unknown embedding model {config.embedding_model!r}; known: {', '.join(MODELS)}"
         )
+    if config.publication_ids is not None and config.limit is not None:
+        raise UsageError("--ids cannot be combined with --limit")
+    if config.publication_ids is not None and not config.publication_ids:
+        raise UsageError("--ids needs at least one tender")
     prompts = resolve_prompts(config.prompt_overrides, prompts_dir)
     weights, minimum_recall = load_weights(config.weights_path)
     snapshot = open_snapshot(config.snapshot_dir)
     labels = load_all(config.datasets_dir)
     check_labels(labels, snapshot)
+    if config.publication_ids is not None:
+        labels = select_tenders(labels, config.suites, config.publication_ids)
 
     def report_labels() -> None:
         for line in (*labels.describe(), *labels.stale_warnings()):
@@ -381,6 +424,9 @@ def _run(
             "max_cost_usd": str(config.max_cost_usd),
             "suites": [name for name in SUITE_ORDER if name in config.suites],
             "limit": config.limit,
+            "publication_ids": (
+                None if config.publication_ids is None else list(config.publication_ids)
+            ),
             "min_precision": config.min_precision,
             "as_of_rule": AS_OF_RULE,
             "search_mode": "lexical" if targets.search_modes == LEXICAL_MODES else "hybrid",
@@ -444,6 +490,14 @@ def _prompt_override(text: str) -> tuple[str, str]:
     return name, version
 
 
+def _ids(text: str) -> tuple[int, ...]:
+    try:
+        found = tuple(dict.fromkeys(int(part) for part in text.split(",")))
+    except ValueError:
+        raise argparse.ArgumentTypeError("use publication IDs separated by commas") from None
+    return found
+
+
 def _money(text: str) -> Decimal:
     try:
         value = Decimal(text)
@@ -463,6 +517,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="count calls, estimate cost")
     parser.add_argument("--suites", help=f"comma-separated, from: {', '.join(SUITE_ORDER)}")
     parser.add_argument("--limit", type=int, help="first N cases of each suite")
+    parser.add_argument(
+        "--ids", type=_ids, help="only these tenders (publication IDs, comma-separated)"
+    )
     parser.add_argument(
         "--prompt", action="append", type=_prompt_override, default=[], metavar="NAME=VERSION"
     )
@@ -504,6 +561,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         dry_run=args.dry_run,
         suites=tuple(args.suites.split(",")) if args.suites else SUITE_ORDER,
         limit=args.limit,
+        publication_ids=args.ids,
         prompt_overrides=dict(args.prompt),
         min_precision=args.min_precision,
         snapshot_dir=args.snapshot,

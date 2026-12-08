@@ -59,6 +59,12 @@ CHAT = PromptSpec(PromptRef("chat", "v1"), "chat", ChatAnswer, ("tender_id",))
 
 ALL: tuple[PromptSpec, ...] = (SCREEN, EXTRACT_MAP, EXTRACT_REDUCE, MATCH, MEMO, MEMO_REASON, CHAT)
 
+# Prompts under measurement (P15, APD17). They are not used until a measured run keeps them;
+# an evals run reaches one with `--prompt NAME=VERSION`.
+CANDIDATES: tuple[PromptSpec, ...] = (
+    PromptSpec(PromptRef("extract_map", "v2"), "extraction_map", ExtractionPartial),
+)
+
 
 def prompt_refs(versions: Mapping[str, str] | None = None) -> dict[str, PromptRef]:
     """Prompt name to the reference a run uses: the registered version, or the one given.

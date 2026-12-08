@@ -520,3 +520,14 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Recommended: a browser walk-through by Arthur before entry 20 (the check was headless, not in a browser).
 - Open: the snapshot `contacts.json` holds names only, so the Contacts page shows name rows (no email, phone, role) until the freeze stores more; the "Inbox order" note in `ARCHITECTURE.md` section 3 (`memos` indexes) still says open (outside the U6 sections).
 - Supervisor: gate check by the decider (APD16: live manual check ≤ USD 0.50 on a scratch DATA_ROOT, ARCHITECTURE.md staged from HEAD). Review: PASS (no fix rounds). docs/ARCHITECTURE.md committed with the U6 hunks only (2.1 app/ row, 2.6, 2.7, 5.4); B0 hunks stay uncommitted (APD15). Spend line updated: USD 11.83 of 60.
+
+## Entry 11: extract_map_v2 (8 Dec 2026)
+
+### P15a: extract_map_v2 candidate, --ids, compare.py (8 Dec 2026), PASS
+- Gate: decider APD17 wrote P15 into docs/plans/pipeline.md (5 tenders 409819, 410334, 413504, 427033, 427081; v1 baseline = entry-9 run f5cc9e3d, not re-run; keep rule: v2 recall ≥ v1 Wilson lower bound 0.6008 and lower extraction cost; one live run ≤ USD 6).
+- Files: `prompts/extract_map_v2.md` (v1 byte-identical), `pipeline/prompt_specs.py` (`CANDIDATES`; `EXTRACT_MAP` stays v1), `evals/run.py` (`--ids`, `params.publication_ids`, UsageError before any call), `evals/compare.py` (comparability and completeness → inconclusive; keep/drop on recall and cost), `tests/test_prompts.py`, `tests/test_evals_ids.py`, `tests/test_evals_compare.py`, `docs/EVALS.md`, `docs/ARCHITECTURE.md` (2.1 prompts row only; staged from HEAD, B0 hunks stay uncommitted), `docs/plans/pipeline.md` (P15), `docs/DECISIONS.md` (APD17).
+- Baseline recomputed read-only from entry-9 data: recall 154/232, lower bound 0.60077; map 40 calls USD 2.965588; reduce 5 calls USD 1.579406; extraction USD 4.544994.
+- Reviewer dry run on the real snapshot (no calls, no writes): only extraction_map (51 calls, USD 4.42) and extraction_reduce (5, USD 1.14), estimate USD 5.55 of the USD 6 cap.
+- Review: PASS (no fix rounds).
+- Tests: make test 2279 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. Fakes only; no network, no model calls, no dependencies.
+- Open (low, reviewer): a candidate case row with `error` still counts as graded, so a provider failure would give `drop` rather than `inconclusive`; per the APD17 brief, any failure in the live run is reported and v1 stays.

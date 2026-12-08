@@ -60,7 +60,7 @@ Company KB ──(embedded once)──►  6 extract ──► 7 match (agent lo
 | `crm/hubspot.py` | Creates the deal from an approved memo. |
 | `evals/` | Datasets (JSONL, in git), runners, results. `run.py` CLI; `snapshot.py` frozen snapshot and its hash; `labels.py` read-only label loaders; `metrics.py` formulas; `suites.py` the six evals; `targets.py` the pipeline steps they call; `budget.py` cost cap and dry run; `report.py` cost, latency and the results file. See `docs/EVALS.md`. |
 | `kb/` | The company knowledge base: one Markdown file per document (profile, references, certifications, CVs, policy), with TOML front matter. Loaded by `FileKb`; the Markdown files carry `draft = true` until Arthur has reviewed them. Evals never read it: they use the copy frozen into `data/snapshot/kb/` by `scripts/freeze_snapshot.py --kb` (see section 7). |
-| `prompts/` | Versioned prompt files: `screen_v1`, `extract_map_v1`, `extract_reduce_v1`, `match_v1`, `memo_v1`, `memo_reason_v1` (kept, replaced by `memo_v2`, `memo_reason_v2`), `chat_v1`, and the gateway blocks. |
+| `prompts/` | Versioned prompt files: `screen_v1`, `extract_map_v1`, `extract_map_v2` (candidate, P15), `extract_reduce_v1`, `match_v1`, `memo_v1`, `memo_reason_v1` (kept, replaced by `memo_v2`, `memo_reason_v2`), `chat_v1`, and the gateway blocks. |
 
 ### 2.2 Daily job
 

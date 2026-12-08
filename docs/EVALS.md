@@ -15,7 +15,7 @@ Directly:
 
 ```
 python -m evals.run --stage1-model M1 --stage2-model M2 [--judge-model MJ]
-    [--max-cost-usd X | --dry-run]  [--suites a,b]  [--limit N]
+    [--max-cost-usd X | --dry-run]  [--suites a,b]  [--limit N]  [--ids ID,ID]
     [--prompt extract_map=v2]  [--min-precision P]  [--memo-dir DIR]
     [--snapshot data/snapshot] [--datasets evals/datasets] [--results evals/results]
     [--embedding-model bge-m3]
@@ -26,6 +26,7 @@ python -m evals.run --stage1-model M1 --stage2-model M2 [--judge-model MJ]
 - `--stage1-model` screens. `--stage2-model` does extraction, matching, memo and chat. `--judge-model` judges memos and should be the same in every compared run.
 - `--prompt NAME=VERSION` replaces a version from `pipeline/prompt_specs.py`, for a before/after measurement. The file must exist.
 - `--limit N` runs the first N cases of each suite.
+- `--ids ID,ID,...` runs only those tenders: every suite, the dry-run estimate and the cases file use only their label rows. Every ID must have a label row in each selected suite whose label file exists (the memo suite uses `knockout.jsonl`); otherwise the run is refused before any call (exit 2). `--ids` together with `--limit` is refused. The IDs are recorded in `params.publication_ids` (null when not given). The label file hashes stay those of the whole file; `rows` in `labels` counts the selected rows.
 - `--embedding-model NAME` (default `bge-m3`) is the embedder for the retrieval suite, recorded in `params.embedding_model`. It is loaded from `data/models/` and never downloaded. When it cannot be loaded (no `embed` extra, or no model on disk), the retrieval suite runs lexical-only, and `params` records `retrieval_mode: "lexical"` and `embedding_unavailable` with the reason (SD2 amendment). Embeddings are cached under `data/embeddings/` (git-ignored). The embedder is also loaded for the knockout, memo and edge-case suites when the snapshot has a KB (their match, chat and memo steps search it); without one they run lexical-only (SD8). `params.search_mode` (`lexical` or `hybrid`) and `params.kb_version` record what the run used; compare runs only with the same values.
 - `--list-docs` prints the documents of one tender with their `doc_key`, for labelling.
 - A live run without `--max-cost-usd` is refused. There is no default cap.
@@ -343,7 +344,8 @@ Questions are unambiguous within the tender, in the asker's own words (no copied
     "completed": true, "stop_reason": null, "not_recommended": false, "git_dirty": false,
     "params": {"stage1_model": "...", "stage1_provider": "...", "stage2_model": "...",
                "stage2_provider": "...", "judge_model": null, "max_cost_usd": "5",
-               "suites": ["..."], "limit": null, "min_precision": null,
+               "suites": ["..."], "limit": null, "publication_ids": null,
+               "min_precision": null,
                "as_of_rule": "published_plus_1_day",
                "embedding_model": "bge-m3", "search_mode": "lexical", "kb_version": null},
     "prompt_versions": {"screen": "v1", "extract_map": "v1", "...": "..."},
@@ -392,6 +394,16 @@ Per-case rows go to `evals/results/<date>_<commit>_cases/<run_id>.jsonl`. They h
 `upper_bound_usd` assumes that every single call needs its one validation retry and that every agent loop runs to its limits (`MATCH_MAX_STEPS` and `MATCH_TOKEN_BUDGET`, `CHAT_MAX_STEPS` and `CHAT_TOKEN_BUDGET`). A loop can pass its token budget by one step, so this is a planning figure, not a guarantee; the cap is the guarantee. Every edge-case tender that passes the hard filter is counted as screened and analysed in full.
 
 The extraction output figures are measured on run 97405323 and the matching and memo figures on run ebdd9e4d (both 427081); the rest are first guesses. All are kept in `evals/budget.py`, with their derivation.
+
+### Before/after prompt comparison (P15, APD17)
+
+`python -m evals.compare --baseline FILE:RUN_ID --candidate FILE:RUN_ID --ids ID,ID,... [--calls data/llm_calls.jsonl] --out evals/results/comparisons/<date>_extract_map_v2.json` reads two results files, their cases files and the call log (by run, tender and the stages `extraction_map` and `extraction_reduce`) and calls no model. It prints and writes recall, `recall_macro`, precision, `tenders_all_found`, the extraction field accuracies, errors, and calls, tokens, cost (`cost_usd`), `failed_send_estimate_usd`, truncations and validation retries by stage, pooled and per tender, with the sha256 of both prompt files. The rule (APD17):
+
+- `inconclusive` (exit 1) when the runs are not comparable (different snapshot sha256, `kb_version`, `search_mode`, stage-2 model, `knockout.jsonl` or `extraction.jsonl` sha256, or any prompt version other than `extract_map`), when a candidate `extraction_map` record is not at the candidate version, or when the candidate run is not complete (`completed` true, `stop_reason` null, every ID graded).
+- `keep` only when the candidate's pooled non-formal knock-out recall is at least the lower bound of the Wilson 95% interval of the baseline's (`evals.metrics.wilson`, on the baseline's matched and labels), and the candidate's extraction cost (map and reduce, `cost_usd` plus `failed_send_estimate_usd`) is lower than the baseline's.
+- `drop` otherwise.
+
+One run per version: the interval covers label sampling, not run-to-run variation of the model.
 
 ## 7. Decided and still open
 

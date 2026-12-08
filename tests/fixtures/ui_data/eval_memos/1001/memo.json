@@ -1,0 +1,44 @@
+{
+ "tender_id": 1001,
+ "tender": {
+  "title": "Fixture tender one",
+  "buyer_name": "Buyer",
+  "tenderned_id": "1001",
+  "tenderned_url": "https://www.tenderned.nl/aankondigingen/overzicht/1001",
+  "documents_access": "tenderned"
+ },
+ "fit": {
+  "dimensions": [],
+  "total": null,
+  "provisional_min": 20,
+  "provisional_max": 50
+ },
+ "recommendation": "needs_review",
+ "confidence": "medium",
+ "citations": [
+  {
+   "document_id": 1,
+   "page": 1,
+   "quote": "q0",
+   "verified": true
+  },
+  {
+   "document_id": 1,
+   "page": 1,
+   "quote": "q1",
+   "verified": true
+  },
+  {
+   "document_id": 1,
+   "page": 1,
+   "quote": "q2",
+   "verified": true
+  },
+  {
+   "document_id": 1,
+   "page": 1,
+   "quote": "q3",
+   "verified": false
+  }
+ ]
+}

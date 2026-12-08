@@ -1,0 +1,8 @@
+{
+ "tender_id": 1001,
+ "stages_completed": [
+  "filter",
+  "memo"
+ ],
+ "stage2_model": "fixture-model"
+}

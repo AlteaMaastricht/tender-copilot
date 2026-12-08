@@ -1,12 +1,16 @@
 """Application services injected into every page.
 
-The ``Services`` dataclass is intentionally empty in U0; later steps (U1-U6) add fields.
+The ``Services`` dataclass gains fields in each step (U1-U6).
 ``default_services`` raises ``ServicesUnavailable`` as a placeholder until U6 wires it up.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from app.store import FileStore
 
 
 class ServicesUnavailable(Exception):
@@ -27,10 +31,11 @@ class ServicesUnavailable(Exception):
 class Services:
     """Container for all shared application services.
 
-    Fields are added in later steps (U1 through U6).  An empty dataclass is
-    used here so that ``st.session_state["services"]`` has a stable type from
-    the beginning of the build.
+    U1 adds ``store`` and ``now``; U2 to U6 add more.  Tests inject fakes here.
     """
+
+    store: FileStore | None = None
+    now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 
 def default_services() -> Services:

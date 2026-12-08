@@ -1,0 +1,8 @@
+{
+ "tender_id": 1003,
+ "stages_completed": [
+  "filter",
+  "extraction"
+ ],
+ "stage2_model": "fixture-model"
+}

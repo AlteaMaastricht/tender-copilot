@@ -1,0 +1,19 @@
+{
+ "tender_id": 1003,
+ "tender": {
+  "title": "Fixture tender three",
+  "buyer_name": "Buyer",
+  "tenderned_id": "1003",
+  "tenderned_url": "https://www.tenderned.nl/aankondigingen/overzicht/1003",
+  "documents_access": "tenderned"
+ },
+ "fit": {
+  "dimensions": [],
+  "total": null,
+  "provisional_min": 10,
+  "provisional_max": 30
+ },
+ "recommendation": "no_bid",
+ "confidence": "medium",
+ "citations": []
+}

@@ -1,0 +1,19 @@
+{
+ "tender_id": 1002,
+ "tender": {
+  "title": "![x](https://evil.example/a.png)",
+  "buyer_name": "Buyer",
+  "tenderned_id": "1002",
+  "tenderned_url": "https://www.tenderned.nl/aankondigingen/overzicht/1002",
+  "documents_access": "tenderned"
+ },
+ "fit": {
+  "dimensions": [],
+  "total": null,
+  "provisional_min": 5,
+  "provisional_max": 20
+ },
+ "recommendation": "no_bid",
+ "confidence": "medium",
+ "citations": []
+}

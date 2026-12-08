@@ -8,6 +8,8 @@ Rule: ``streamlit`` is imported only in this file and in ``app/pages/*.py``.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import streamlit as st
 
 from app.services import ServicesUnavailable, default_services
@@ -37,10 +39,11 @@ st.session_state["services"] = services
 # Navigation
 # ---------------------------------------------------------------------------
 
-inbox_page = st.Page("app/pages/inbox.py", title="Inbox", default=True)
-memo_page = st.Page("app/pages/memo.py", title="Memo")
-chat_page = st.Page("app/pages/chat.py", title="Chat")
-contacts_page = st.Page("app/pages/contacts.py", title="Contacts")
+_PAGES = Path(__file__).resolve().parent / "pages"
+inbox_page = st.Page(_PAGES / "inbox.py", title="Inbox", default=True)
+memo_page = st.Page(_PAGES / "memo.py", title="Memo")
+chat_page = st.Page(_PAGES / "chat.py", title="Chat")
+contacts_page = st.Page(_PAGES / "contacts.py", title="Contacts")
 
 pg = st.navigation([inbox_page, memo_page, chat_page, contacts_page])
 pg.run()

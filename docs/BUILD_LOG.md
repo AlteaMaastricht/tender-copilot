@@ -472,3 +472,18 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - `docs/DECISIONS.md`: added APD14 (file-based UI plan rewrite, 8 Dec 2026). APD10 UI8 note (references superseded `db/contacts_view`) is historical; APD14 governs.
 - No code, no tests run (docs only). Live model spend: USD 0 (plan-only entry, no gateway calls).
 - Open (low): APD10 UI8 note in DECISIONS.md still names `db/contacts_view.contacts_for_approved_memo`; APD14 supersedes it. A cross-reference in APD10 would prevent confusion but is not a blocker for entry 16.
+
+## Entry 16: Streamlit UI (file-based, AP10) — in progress
+
+### U0: Streamlit entry, config, boundary tests, gitignore (8 Dec 2026), PASS after 1 decider call
+- Files: `.streamlit/config.toml`, `app/streamlit_app.py`, `app/services.py`, `app/paths.py`, `app/pages/__init__.py`, `app/pages/inbox.py`, `app/pages/memo.py`, `app/pages/chat.py`, `app/pages/contacts.py`, `tests/test_ui_boundaries.py`, `tests/test_ui_app.py`, `.gitignore` (6 UI-runtime entries), `pyproject.toml` (streamlit==1.67.0 + exclude-newer-package), `Makefile` (ui: target), `uv.lock`.
+- Tests: 2097/2101 (4 skipped: 3 db require TEST_DATABASE_URL, 1 embed model); lint clean.
+- Decider (APD15): reviewer flagged pre-existing B0 database artefacts (sqlalchemy/psycopg/pgvector, db/, CI Postgres service) tangled in the working-tree diff. APD15 scoped those out; U0 committed with per-hunk staging of pyproject.toml and Makefile. B0 artefacts remain uncommitted.
+- Commit: b98e5b6.
+- Open: none for U0.
+
+### U1: file store and inbox (8 Dec 2026), PASS
+- Files: `app/store.py`, `app/inbox.py`, `app/safe_text.py` (first version of `plain`), `app/pages/inbox.py`, `app/services.py` (`store`, `now`), `app/streamlit_app.py` (page paths relative to `__file__`), `tests/test_ui_inbox.py`, `tests/fixtures/ui_data/` (3 fixture tenders).
+- Tests: make test 2108 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 the embed model); lint clean. Reviewer ran FileStore().inbox() read-only on the real data: 427081 row correct, 410334 skipped (no memo.json).
+- Notes: memo.json has no prompt_version or model; MemoRecord.prompt_version is "" when absent and model falls back to run.json stage2_model. The deadline comes from the snapshot's tenderned.json (rectification wins).
+- Open (low, reviewer): app/inbox.py imports the private `_working_days_after` (plan names a public `working_days_after`; carried into U2's brief); one unreadable memo.json or a bad fit/citation value can hide a tender silently or break the inbox page; "0 working days left" shown after the deadline time on the closing day; no tests for the fit_worst and newest orders or the closing-day label; one test assertion that checks nothing.

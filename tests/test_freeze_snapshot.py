@@ -265,7 +265,9 @@ def test_documents_are_classified_deduplicated_and_unsupported_ones_listed(world
     assert by_name["sub/sheet.xlsx"]["extraction_status"] == "ok"
     assert all(len(row["doc_key"]) == 12 for row in docs["documents"])
     assert all(
-        row["published_at"] is None and row["language"] is None and row["is_current"]
+        row["published_at"] is None
+        and row["language"] in (None, "nl", "en", "other")
+        and row["is_current"]
         for row in docs["documents"]
     )
     pages = out / "tenders" / A / "pages"

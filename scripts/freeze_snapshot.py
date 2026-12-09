@@ -59,8 +59,9 @@ from evals.snapshot import (  # noqa: E402
 from evals.targets import _load_snapshot_kb  # noqa: E402
 from ingest.classify import classify_by_rule  # noqa: E402
 from ingest.documents import file_format  # noqa: E402
-from ingest.extract_text import extract  # noqa: E402
+from ingest.extract_text import ExtractedPage, extract  # noqa: E402
 from ingest.http import DEFAULT_MAX_REQUESTS, HttpClient, HttpError  # noqa: E402
+from ingest.language import detect_language  # noqa: E402
 from ingest.ted import (  # noqa: E402
     TedParseError,
     fetch_notice_xml,
@@ -536,6 +537,11 @@ def _write_snapshot(
         rows: list[dict[str, Any]] = []
         for row in docs.rows:
             document_id += 1
+            extracted_pages = [
+                ExtractedPage(page_no=n, page_label=None, text=t, has_table=False)
+                for n, t in row.pages
+            ]
+            language = detect_language(extracted_pages)
             rows.append(
                 {
                     "document_id": document_id,
@@ -546,7 +552,7 @@ def _write_snapshot(
                     "published_at": None,
                     "extraction_status": row.extraction_status,
                     "page_kind": row.page_kind,
-                    "language": None,
+                    "language": language,
                 }
             )
             if row.extraction_status == "ok":

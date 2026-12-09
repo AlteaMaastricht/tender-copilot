@@ -547,3 +547,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: FIX (cause of knock-out recall 0.283 misstated: 3 of 8 tenders produced no extraction, the 5 that finished score 0.664; file count 499; Q15 is proposed; 0.36 estimate fitted to L7; per-memo cost excludes screening; dry run for any approved non-no_bid memo); fix round 1; PASS.
 - Tests: make test 2279 passed, 4 skipped; lint clean. Docs only; no network, no model calls.
 - Open (stated as limits in the README): payload purge not scheduled; UI transparency notice not built; no provider DPA documented; snapshot contacts.json holds names only; memo.json lacks prompt_version/model; data/snapshot and data/eval_memos are git-ignored, so a fresh clone cannot rerun evals or show memos; Arthur's browser walk-through of the UI is pending.
+
+## Entry 21: Language detection D6 (9 Dec 2026), PASS
+- Files: `ingest/language.py` (new), `tests/test_language.py` (new), `scripts/freeze_snapshot.py` (wire in detect_language), `tests/test_freeze_snapshot.py` (relax language assertion to accept nl/en/other/None).
+- Gate: decider APD18 confirmed no new dependency needed; word-list scoring with standard library only; freeze script wired; SD6 unchanged.
+- Review: PASS (no fix rounds). NL_WORDS 34 words, EN_WORDS 38 words, no overlap, standard library only.
+- Tests: make test 2287 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 embed model); lint clean. No network, no model calls, no new dependencies.
+- Open: a re-freeze of the snapshot is not needed now; the next snapshot version will pick up language values. Numbers/price-table documents may fall below MIN_HITS and return None instead of "other" — by design (plan specifies None for empty/scanned/below-MIN_HITS).

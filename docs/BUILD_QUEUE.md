@@ -115,39 +115,81 @@ Approvals: the decider writes the step into docs/plans/pipeline.md as P15 first.
 Depends on: 9, 16.
 Approvals: README with what it does, architecture diagram, how to run (including the Streamlit UI), measured results that exist (eval tables, cost per tender, the matching redesign 4.88 → 0.36 USD, extract_map_v2 if entry 11 ran), limits stated honestly (manual snapshot, lexical-only search, silver labels with their agreement rates, Arthur-proxy decisions, the KB fitted for 3 items of 427081, redaction limits, the UI reads files instead of a database, the CRM write is a dry run), PyMuPDF AGPL note, GDPR section (contacts, redaction, retention, payload logging off), EU AI Act section (risk class, human approval before any CRM write, transparency), how it was built (builder, reviewer, decider loop), and a "Roadmap" section listing the deferred entries 12, 13, 14, 17 and 18 (and 11 if deferred) with one line each. Update docs/STATUS.md to final. Rerun if 11 finishes later.
 
-## 20. STOP — Arthur: demo video, CV, final push
+Order set by Arthur, 9 Dec 2026 (AP12): 21, 12, 16b, 17, 18, 18b, 22, 13 (18-cron follows 13), then the credit section (22-live, 23, 11b, 13-live), then 19b, 20. Entry 20 stays last and is a hard stop. Entries in the credit section that make live model calls are marked `blocked (needs Anthropic credit)` and are skipped, not stalled, until Arthur confirms the credit top-up in this file.
 
-## Deferred (roadmap, AP10)
-Deadline Fri 11 Dec 2026. These entries are not run; entry 19's README lists them under "Roadmap".
 
-## 12. Database — deferred (roadmap, AP10) (B0 built, uncommitted)
-Plan: docs/plans/database.md B0–B10 (B7 already built).
+## 21. Language detection (D6) — todo
+Plan: docs/plans/documents.md D6.
+Approvals: ingest/language.py as the plan states (word-list scoring, no new dependency unless the plan names one; the decider checks it). Set document language in the freeze script; re-freeze is not needed now, the next snapshot version picks it up. Keep SD6 (both stems) for documents whose language is still null. Tests with saved fixtures.
+
+## 12. Database — todo
+Plan: docs/plans/database.md B0–B10 (B7 already built; B0 may be built but uncommitted: check and reuse).
 Needs: DATABASE_URL in .env (blocked until present).
-Approvals: dependencies sqlalchemy 2.1.6, psycopg[binary] 3.3.6, pgvector 0.5.1; no alembic, no testcontainers. Local Postgres 16 with pgvector installed by Arthur via Homebrew. CI uses a Postgres service container. Section 2 decisions by the decider.
-Scope per APD8: B0–B3, B8, B9; B4–B6 and daily wiring in 13; B10 in 18.
+Approvals: dependencies sqlalchemy 2.1.6, psycopg[binary] 3.3.6, pgvector 0.5.1; no alembic, no testcontainers. Local Postgres 16 with pgvector from Homebrew. CI uses a Postgres service container. Section 2 decisions by the decider. The prompt version is recorded on every assessment and memo row (a test fails if one is saved without it). Reviewer on Opus.
 
+## 16b. UI on the database — todo
+Depends on: 12, 16.
+Approvals: the Streamlit UI reads tenders, memos and approvals from the database through db/ instead of files; approve/reject writes an approvals row; the file-based mode stays available as a fallback flag for the demo. The UI shows an EU AI Act transparency notice: what the tool does, that a human approves before anything is written to the CRM, and that it can be wrong. Tests for the approval write path against the test database.
 
-## 13. Daily job, indexing and the automated fetcher — deferred (roadmap, AP10)
-Depends on: 12.
-Plans: docs/plans/pipeline.md P13–P14, docs/plans/search.md S6–S8 (lexical), docs/plans/documents.md D1–D10, docs/plans/database.md B4–B6 (after P13, D3, D4) and the B3/B6/B9 daily-job wiring; first `make migrate` against DATABASE_URL before the live ingest.
-Approvals: network to TenderNed and TED only, anonymous, 2 s apart; one live `make ingest` run limited to 5 new tenders, with DAILY_STAGE2_CAP_USD=5 and DAILY_STAGE2_MAX_TENDERS=3 (Q12 interim). D8 cancellations via isVroegtijdigBeeindigd / isGegund. If time is short, the decider may defer D1–D10 and keep the manual snapshot (an accepted limit).
-
-
-## 14. Model comparison — deferred (roadmap, AP10)
-Depends on: 9.
-Needs: MISTRAL_API_KEY in .env (blocked until present).
-Approvals: the decider writes the run plan first. Compare stage 2 on Sonnet against Mistral (already in llm/providers) on the same 10 tenders, at most USD 8, with a Mistral price row with source and date. Report quality, cost and latency per model. OpenAI is out of scope for v1.
-
-
-## 17. HubSpot — deferred (roadmap, AP10)
-Plan: docs/plans/crm.md C0–C6.
-Depends on: 16.
+## 17. HubSpot — todo
+Depends on: 12, 16b.
 Needs: HUBSPOT_TOKEN in .env (blocked until present).
-Approvals: private-app token from a free developer or sandbox account. One live test: one approved memo creates one deal, a second run creates none. Reviewer on Opus.
+Approvals: crm/hubspot.py as docs/plans/crm.md states; runs only after an approved approvals row; idempotent (one memo, one deal). Token from a free developer or sandbox account. One live test: one approved memo creates one deal, a second run creates none. Reviewer on Opus.
 
-
-## 18. Deployment and hybrid search — deferred (roadmap, AP10)
-Plan: docs/plans/deploy.md V0–V9 (V8 after 16, V9 after 13 and DV9).
-Depends on: 12, 15.
+## 18. Deployment on the VM — todo
+Depends on: 12, 16b.
 Needs: DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_DOMAIN in .env (blocked until present).
-Approvals: Dockerfile to `uv sync --frozen`, copying prompts/, kb/ and COMPANY.md; image build in CI. Deploy to the VM. On the VM: install the embed extra, build the BGE-M3 index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7); record the result. database.md B10 (worker service, migrate on start, infra/backup.sh). Reviewer on Opus.
+Approvals: docs/plans/deploy.md. Dockerfile to `uv sync --frozen`, copying prompts/, kb/ and COMPANY.md; image build in CI. Docker compose with Postgres 16 + pgvector, the app, Caddy for HTTPS; secrets from .env on the VM, never in git; nightly database backup. The daily job by cron is not part of this entry (see 18-cron). Network: SSH to DEPLOY_HOST and package registries only. Reviewer on Opus.
+
+## 18b. Hybrid search on the VM — todo
+Depends on: 18.
+Approvals: on the VM, install the embed extra (torch 2.14.1+cpu), download BAAI/bge-m3 at the pinned revision, build the embedding index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7: hit@5 and MRR@10 per language, Wilson intervals). Switch production search to hybrid if hit@5 does not drop. Record before and after in DECISIONS.md.
+
+## 22. Model classifier fallback (D7, DD6) — todo
+Plan: docs/plans/documents.md D7.
+Approvals: prompts/doc_classify_v1.md, a DocClassification schema, doc_type_source values rule / model / default. The model runs only for documents the rules leave as other. Builds and tests with fakes only; no live call in this entry.
+
+## 13. Daily job, indexing, automated fetcher and cancellations — todo
+Depends on: 12, 21, 22.
+Plans: docs/plans/documents.md D1–D10 (D8 cancellations via isVroegtijdigBeeindigd / isGegund), docs/plans/pipeline.md P13–P14, docs/plans/search.md S6–S8 (lexical until 18b).
+Approvals: network to TenderNed and TED only, anonymous, 2 s apart. The daily job schedules the 30-day purge of stored model payloads (ARCHITECTURE section on privacy: payloads purged after 30 days), with a test. Builds and tests with fakes and saved fixtures only; no live run in this entry. Reviewer on Opus.
+
+## 18-cron. Daily job by cron on the VM — todo
+Depends on: 18, 13.
+Approvals: the cron/daily-job part split out of entry 18: schedule `make ingest` (the daily job of entry 13) by cron on the VM, with its logs kept on the VM. Network: SSH to DEPLOY_HOST only. Reviewer on Opus.
+
+## Anthropic credit
+The Anthropic credit ran out on 8 Dec 2026 (entry 11, P15b). Entries below that make live model calls stay `blocked (needs Anthropic credit)` until Arthur writes here that the credit is topped up.
+
+## 22-live. Model classifier fallback: live check — blocked (needs Anthropic credit)
+Depends on: 22.
+Approvals: classify the 28 "other" documents of snapshot v2-kb-2026-12-01 once with Haiku, at most USD 0.50; report the types it gave and the reviewer checks 10 by hand against the file names and first pages.
+
+## 23. Extraction failures — todo (code, steps 1–3); blocked (needs Anthropic credit) for the live check (step 4)
+Depends on: 9, 11.
+Needs: Anthropic credit for step 4.
+Goal: the 3 tenders that produced no extraction in the first eval run (one provider error, two output cut off at the token limit) extract successfully, so the eval no longer scores them 0.
+Steps: (1) find the exact cause of each from the saved logs and llm_calls records; (2) fix by one targeted change per cause (raise or split max_tokens for the reduce output, or split the reduce input; apply the decided timeout rule, one budgeted retry for a map window then map_failed with a warning, if not in yet); (3) tests with saved fixtures for both failure shapes; (4) live check on those 3 tenders only.
+Acceptance: make test and ruff clean; all 3 tenders produce an extraction.json; the cause and fix are recorded in DECISIONS.md. Live check at most USD 4.
+
+## 11b. Measure extract_map_v2 once — blocked (needs Anthropic credit)
+Depends on: 11, 23.
+Approvals: rules as APD17: the five tenders of the first eval run, that run's results as the v1 baseline; keep v2 only if its knock-out recall stays within v1's 95% interval and extraction costs less; otherwise keep v1. One live run, at most USD 6. Record the verdict as APD17-result-2.
+
+## 13-live. Daily job: live ingest — blocked (needs Anthropic credit)
+Depends on: 13.
+Approvals: network to TenderNed and TED only, anonymous, 2 s apart. One live `make ingest` run limited to 5 new tenders, DAILY_STAGE2_CAP_USD=5 and DAILY_STAGE2_MAX_TENDERS=3 (Q12 interim). Reviewer on Opus.
+
+## 19b. Final README and STATUS update — todo
+Depends on: 19, 11b, 12, 16b, 17, 18, 18b. Entry 13 is included if it is done by then.
+Approvals: final README and docs/STATUS.md update after the build entries (12, 16b, 13, 17, 18, 18b, 11b), with the final numbers, what is built, what is not, and a "Roadmap" section that lists the three-model comparison (entry 14) as planned future work and says nothing implying it was run.
+
+## 20. STOP — Arthur: demo video, CV, final push
+Stays last; hard stop.
+
+## Deferred (roadmap)
+Not in Arthur's 9 Dec order (AP12); kept as roadmap.
+
+## 14. Three-model comparison — deferred (roadmap, AP12)
+Depends on: 9.
+Planned future work, not run: compare stage 2 on Anthropic (Haiku/Sonnet) against Mistral and against OpenAI on the same 8 labelled tenders, with the same gate as the other evals (knock-out recall and precision, extraction score, verified citation share, cost and latency). Not built now: no llm/providers/openai.py, and no MISTRAL_API_KEY or OPENAI_API_KEY is required anywhere.

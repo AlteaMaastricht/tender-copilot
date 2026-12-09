@@ -561,3 +561,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (Opus, no fix rounds).
 - Tests: make test 2287 passed, 4 skipped (3 db marker skip without TEST_DATABASE_URL, 1 embed model); db tests run in CI with pgvector/pgvector:pg16 service. Lint clean.
 - Open: db tests run only in CI until TEST_DATABASE_URL is set locally (make testdb sets it up with Homebrew Postgres 16 + pgvector).
+
+## Entry 12, step B1: Schema migration 0001_init.sql (9 Dec 2026), PASS after 1 fix round
+- Files: `db/migrations/0001_init.sql` (new), `tests/test_db_schema.py` (new).
+- Fix round 1: (a) country CHECK test used 3-char value triggering DataError before IntegrityError — changed to 2-char lowercase 'nl'; (b) added CHECK (extraction_status <> 'archive' OR doc_type IS NULL) for archive rows with null doc_type, plus valid+invalid tests; (c) removed dead DEFERRABLE constraint CREATE+DROP pair, keeping only the partial unique index WHERE is_current.
+- Review: PASS (Opus, 1 fix round).
+- Tests: 2287 passed, 78 skipped without TEST_DATABASE_URL; with Postgres: 2364/2365 (74 schema tests + 1 embed skip). Lint clean.
+- Open: schema tests run only in CI until TEST_DATABASE_URL is set locally.

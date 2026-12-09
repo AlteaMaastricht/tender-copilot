@@ -118,7 +118,7 @@ Approvals: README with what it does, architecture diagram, how to run (including
 Order set by Arthur, 9 Dec 2026 (AP12): 21, 12, 16b, 17, 18, 18b, 22, 13 (18-cron follows 13), then the credit section (22-live, 23, 11b, 13-live), then 19b, 20. Entry 20 stays last and is a hard stop. Entries in the credit section that make live model calls are marked `blocked (needs Anthropic credit)` and are skipped, not stalled, until Arthur confirms the credit top-up in this file.
 
 
-## 21. Language detection (D6) — todo
+## 21. Language detection (D6) — done (dfb09c6)
 Plan: docs/plans/documents.md D6.
 Approvals: ingest/language.py as the plan states (word-list scoring, no new dependency unless the plan names one; the decider checks it). Set document language in the freeze script; re-freeze is not needed now, the next snapshot version picks it up. Keep SD6 (both stems) for documents whose language is still null. Tests with saved fixtures.
 

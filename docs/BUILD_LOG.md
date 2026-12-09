@@ -554,3 +554,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no fix rounds). NL_WORDS 34 words, EN_WORDS 38 words, no overlap, standard library only.
 - Tests: make test 2287 passed, 4 skipped (3 need TEST_DATABASE_URL, 1 embed model); lint clean. No network, no model calls, no new dependencies.
 - Open: a re-freeze of the snapshot is not needed now; the next snapshot version will pick up language values. Numbers/price-table documents may fall below MIN_HITS and return None instead of "other" — by design (plan specifies None for empty/scanned/below-MIN_HITS).
+
+## Entry 12 (database.md), step B0: Package, settings, connections, test database (9 Dec 2026), PASS
+- Files: `db/__init__.py` (new), `db/engine.py` (new), `tests/conftest.py` (pg_engine + clean_db fixtures), `tests/test_db_engine.py` (new), `pyproject.toml` (sqlalchemy 2.1.6, psycopg[binary] 3.3.6, pgvector 0.5.1; db package; db marker), `.github/workflows/ci.yml` (pgvector/pgvector:pg16 service, TEST_DATABASE_URL), `Makefile` (testdb, migrate targets), `docs/ARCHITECTURE.md` (db/ row in 2.1, DB6 doc retention in 2.8, schema conventions), `CLAUDE.md` (db/ in layout), `docs/plans/database.md` (DB1–DB8 marked Decided APD7, B0–B10 order note).
+- Gate: DB1–DB8 decided APD7; DB9 decided APD10; dependencies approved in queue entry 12. Work pre-existed as uncommitted; builder verified completeness.
+- Review: PASS (Opus, no fix rounds).
+- Tests: make test 2287 passed, 4 skipped (3 db marker skip without TEST_DATABASE_URL, 1 embed model); db tests run in CI with pgvector/pgvector:pg16 service. Lint clean.
+- Open: db tests run only in CI until TEST_DATABASE_URL is set locally (make testdb sets it up with Homebrew Postgres 16 + pgvector).

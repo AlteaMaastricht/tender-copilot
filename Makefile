@@ -1,7 +1,7 @@
 VENV := .venv
 BIN := $(VENV)/bin
 
-.PHONY: install up test lint ingest evals ui
+.PHONY: install up test lint ingest evals testdb migrate ui
 
 install:  ## create .venv from uv.lock (needs uv)
 	uv sync --locked --extra dev
@@ -15,6 +15,15 @@ test:  ## pytest
 lint:  ## ruff check and format --check
 	$(BIN)/ruff check .
 	$(BIN)/ruff format --check .
+
+# Local test database (docs/plans/database.md DB4): Homebrew Postgres 16 on the default socket.
+# Idempotent. The tests need TEST_DATABASE_URL=postgresql+psycopg:///tender_copilot_test
+testdb:  ## create tender_copilot_test if it is missing
+	@psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'tender_copilot_test'" \
+		| grep -q 1 || createdb tender_copilot_test
+
+migrate:  ## apply database migrations (runner is built in B2)
+	@echo "migrate: not implemented yet (db/migrate.py is database.md B2)"
 
 ui:  ## start the Streamlit UI
 	$(BIN)/streamlit run app/streamlit_app.py

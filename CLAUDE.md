@@ -9,7 +9,7 @@ An agent for an invented Dutch consultancy (Datalink B.V.). It screens Dutch and
 Python 3.12, FastAPI (health and API), Streamlit (UI), Postgres 16 + pgvector, SQLAlchemy, Pydantic v2, pytest, ruff, Docker compose. Official `anthropic`, `openai` and one of `google-genai` or `mistralai` SDKs only. No LangChain or LlamaIndex unless I ask.
 
 ## Layout
-`ingest/` `rag/` `llm/` `pipeline/` `agent/` `jobs/` `app/` `crm/` `kb/` `prompts/` `evals/` `infra/` `docs/` `tests/`
+`ingest/` `rag/` `llm/` `pipeline/` `agent/` `jobs/` `db/` `app/` `crm/` `kb/` `prompts/` `evals/` `infra/` `docs/` `tests/`
 Module responsibilities are in `docs/ARCHITECTURE.md` section 2.1.
 
 ## Rules

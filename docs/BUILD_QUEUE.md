@@ -122,7 +122,7 @@ Order set by Arthur, 9 Dec 2026 (AP12): 21, 12, 16b, 17, 18, 18b, 22, 13 (18-cro
 Plan: docs/plans/documents.md D6.
 Approvals: ingest/language.py as the plan states (word-list scoring, no new dependency unless the plan names one; the decider checks it). Set document language in the freeze script; re-freeze is not needed now, the next snapshot version picks it up. Keep SD6 (both stems) for documents whose language is still null. Tests with saved fixtures.
 
-## 12. Database — todo
+## 12. Database — running
 Plan: docs/plans/database.md B0–B10 (B7 already built; B0 may be built but uncommitted: check and reuse).
 Needs: DATABASE_URL in .env (blocked until present).
 Approvals: dependencies sqlalchemy 2.1.6, psycopg[binary] 3.3.6, pgvector 0.5.1; no alembic, no testcontainers. Local Postgres 16 with pgvector from Homebrew. CI uses a Postgres service container. Section 2 decisions by the decider. The prompt version is recorded on every assessment and memo row (a test fails if one is saved without it). Reviewer on Opus.

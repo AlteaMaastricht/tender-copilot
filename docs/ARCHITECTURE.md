@@ -56,6 +56,7 @@ Company KB ──(embedded once)──►  6 extract ──► 7 match (agent lo
 | `pipeline/memo.py` | Memo generation, fit score, recommendation rules. |
 | `agent/loop.py`, `agent/tools.py` | Hand-written loop (max steps, tool errors returned to the model, token budget); tool definitions, argument checks and the contact-data guard. `agent/fakes.py` is a fake tool backend until the database exists. |
 | `jobs/daily.py` | Orchestrates steps 1 to 8; takes a Postgres advisory lock so two runs cannot overlap. |
+| `db/` | All Postgres access, the only package that imports sqlalchemy or psycopg. `engine.py` settings and engines; `migrate.py` numbered SQL migrations (`db/migrations/NNNN_name.sql`, sha256 in `schema_migrations`, forward only, advisory lock); `tables.py` SQLAlchemy Core tables (no ORM); the stores, the `llm_calls` sink and retention. Plan: `docs/plans/database.md`. |
 | `app/` | Streamlit UI, file-based (no database; plan `docs/plans/ui.md`). `streamlit_app.py` entry and navigation; `pages/` inbox, memo, chat, contacts; `store.py` reads `data/eval_memos/` and `data/snapshot/`; `inbox.py`, `memo_view.py`, `human.py` (human scores and re-score), `approvals.py` and `crm_dry_run.py` (the only writers of `data/approvals.jsonl` and `data/crm_dry_run/`), `chat.py`, `contacts_view.py` (approved memos only), `call_log_jsonl.py` (gateway call log in `data/llm_calls/`), `services.py` wiring. Streamlit is imported only in the entry file and `pages/`. |
 | `crm/hubspot.py` | Creates the deal from an approved memo. |
 | `evals/` | Datasets (JSONL, in git), runners, results. `run.py` CLI; `snapshot.py` frozen snapshot and its hash; `labels.py` read-only label loaders; `metrics.py` formulas; `suites.py` the six evals; `targets.py` the pipeline steps they call; `budget.py` cost cap and dry run; `report.py` cost, latency and the results file. See `docs/EVALS.md`. |
@@ -157,6 +158,7 @@ In the file-based UI (plan `docs/plans/ui.md`), approval is an append to `data/a
 - Stored payloads are redacted, off by default (`LLM_PAYLOAD_DIR`), and purged after 30 days.
 - Provider keys (`APP_ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`) come from the process environment first, then from `.env`, which `llm/env.py` reads only for the requested variable. Nothing is copied into the environment, printed or logged.
 - `contacts` rows carry `purge_after` (deadline plus a retention period).
+- Documents (decision DB6): the raw files, pages and chunks of a tender are purged at closing date + 183 days, or publication date + 365 days when there is no closing date, unless an `approvals` row is `approved` or the tender is `in_snapshot`. Document rows stay with `storage_path` null; memos and assessments stay. The purge deletes only files recorded in `documents.storage_path`, never follows symlinks, and refuses a root inside `data/snapshot`.
 
 ### 2.9 Deployment
 
@@ -204,7 +206,7 @@ Matching is case-insensitive on the normalised `documentNaam`. Rules are tried i
 
 ## 3. Postgres schema
 
-Conventions: `id bigserial primary key`, `created_at timestamptz default now()` on every table; omitted below. Embedding dimension is 1024 (BGE-M3 and multilingual-e5-large both fit).
+Conventions: `id bigserial primary key`, `created_at timestamptz default now()` on every table; omitted below. Embedding dimension is 1024 (BGE-M3 and multilingual-e5-large both fit). Value lists are `text` with a `CHECK` constraint, not enums (DB5). Money is `numeric`, times are `timestamptz`, `datumPublicatie` is `date`. The SQL is `db/migrations/*.sql`.
 
 ### tenders
 One row per procurement procedure (latest notice version).
@@ -232,8 +234,11 @@ One row per procurement procedure (latest notice version).
 | documents_access | text | `tenderned`, `other_platform`, `login_required`, `none` |
 | tenderned_id | text, null | `publicatieId`, matched at ingest on `pbNummerTed` |
 | tenderned_detail | jsonb, null | raw publication detail, the source of `deadline_at` |
+| tenderned_rectification | jsonb, null | rectification data of the TenderNed publication (documents plan DD2) |
+| deadline_has_time | bool | whether `deadline_at` carries a time of day (pipeline plan PD14) |
+| notice_xml_path | text, null | the notice XML stored on disk |
 | is_cancelled | bool | |
-| status | text | see 2.2 |
+| status | text | see 2.2; also `cancelled` (documents plan DD7), which implies `is_cancelled` |
 | failed_step, error | text, null | |
 | attempts | int | |
 | filter_result | jsonb | per-rule outcome of the hard filter |
@@ -278,6 +283,7 @@ Indexes: `(tender_id)`, `(purge_after)`.
 |---|---|---|
 | tender_id | fk tenders, on delete cascade | |
 | tenderned_document_id | text, null | `documentId` (32 hex characters; not the download ID) |
+| download_id | text, null | the download ID, kept for the tie rule between duplicate files |
 | parent_document_id | fk documents, null | the archive this file came from |
 | archive_path | text, null | path inside the archive |
 | source_url | text | |
@@ -288,12 +294,13 @@ Indexes: `(tender_id)`, `(purge_after)`.
 | page_kind | text, null | `page`, `slide`, `sheet`, `section` |
 | publication_category | text, null | `publicatieCategorie.code` |
 | doc_type | text | `guideline`, `requirements`, `qa` (Nota van Inlichtingen), `notice`, `contract`, `pricing`, `form`, `annex`, `other` |
-| doc_type_source | text, null | `rule` or `model`; null for archives |
+| doc_type_source | text, null | `rule`, `model` or `default`; null for archives |
 | version_group | text | normalised document name (2.10) |
 | is_current | bool | newest `published_at` in its version group |
 | language | text | `nl`, `en`, `other` |
 | page_count, text_chars | int | |
 | extraction_status | text | `ok`, `scanned`, `unsupported` (includes a failed DOC conversion), `encrypted`, `failed`, `archive` |
+| extraction_notes | text[], null | warnings recorded during extraction (2.10) |
 | storage_path | text | on the volume |
 | published_at | date | from `datumPublicatie` |
 | fetched_at | timestamptz | |
@@ -328,7 +335,7 @@ Indexes: unique `(document_id, page_no)`.
 | chunk_method | text | `heading` or `fixed` |
 | embedding | vector(1024) | |
 | embedding_model | text | |
-| fts | tsvector | written at ingest with the `dutch` or `english` config by language |
+| fts | tsvector | generated column (`GENERATED ALWAYS AS ... STORED`): `dutch` or `english` config by `language`, `simple` otherwise |
 
 Indexes: unique `(document_id, chunk_index)`, btree `(tender_id)`, GIN `(fts)`.
 
@@ -347,7 +354,7 @@ Chunks of the company knowledge base, plus structured facts.
 | content | text | |
 | facts | jsonb, null | typed facts: turnover per year, cover amounts, `valid_until`, reference value and year |
 | embedding | vector(1024) | |
-| fts | tsvector | |
+| fts | tsvector | generated like `chunks.fts` |
 | kb_version | text | hash of the KB folder |
 
 Indexes: unique `(doc_slug, chunk_index, kb_version)`, GIN `(fts)`, `(doc_type)`.
@@ -387,7 +394,7 @@ Indexes: unique `(tender_id, stage) where is_current`, `(run_id)`, `(stage, deci
 | prompt_version, model | text | |
 | is_current | bool | |
 
-Indexes: unique `(tender_id, version)`, `(is_current, fit_score desc)` for the inbox. With `fit_score` nullable, the inbox order needs a decision (for example by `fit_score_max`); open until the UI is built (`docs/DECISIONS.md`).
+Indexes: unique `(tender_id, version)`, unique `(tender_id) where is_current`, `(is_current, fit_score desc)` and `(is_current, fit_score_max desc)` for the inbox. With `fit_score` nullable, the inbox order needs a decision (for example by `fit_score_max`); open until the UI is built (`docs/DECISIONS.md`).
 
 ### memo_human_inputs (proposed, built with the database on Day 7)
 The `[human]` items of the memo template. Keyed on the tender, so the inputs survive a new memo version. Never sent to a model: owner names are personal data of staff.
@@ -450,6 +457,18 @@ Indexes: unique `(memo_id)`, unique `(crm_deal_id) where crm_deal_id is not null
 | payload_path | text, null | redacted request and response on disk, short retention |
 
 Indexes: `(tender_id)`, `(run_id)`, `(eval_run_id)`, `(created_at)`, `(stage, model)`.
+
+### tenderned_publications
+Cache of the TenderNed publication list, so a publication already seen is not fetched again (documents plan D3).
+
+| Column | Type | Notes |
+|---|---|---|
+| publicatie_id | text, unique | TenderNed `publicatieId` |
+| ted_number | text, null | normalised `<serial>-<year>`; null for national publications |
+| published | date, null | |
+| seen_at | timestamptz | |
+
+Indexes: unique `(publicatie_id)`, partial `(ted_number) where ted_number is not null`.
 
 ### eval_runs
 

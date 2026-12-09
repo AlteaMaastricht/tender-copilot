@@ -9,6 +9,19 @@ permissions:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: tender_copilot_test
+          POSTGRES_PASSWORD: ci-throwaway  # not a secret: a service container that lives for the job
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tender_copilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -24,4 +37,6 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Pytest
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-throwaway@localhost:5432/tender_copilot_test
         run: uv run pytest

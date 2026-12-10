@@ -580,3 +580,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Fix round 1: (a) tests were building a new engine without the per-session `search_path`, causing silent JSONL fallback — now use the `autocommit_pg_engine` fixture that mirrors `pg_engine`'s schema; (b) `json.loads(row["tool_calls"])` → direct comparison (psycopg3 returns jsonb as parsed Python objects).
 - Review: PASS (Opus, 1 fix round). 2288 tests pass, 99 skipped (db + embed markers).
 - Open: `jobs/daily.py` is a stub; full pipeline wiring is added in B6.
+
+## Entry 12, step B8: Tool backend over the database (10 Dec 2026), PASS
+- Files: `db/tool_backend.py` (new), `tests/test_db_tool_backend.py` (new).
+- Gate: B0 (engine) and B1 (schema) committed; no live model calls, no network, no new dependencies.
+- Work pre-existed as uncommitted; builder verified completeness.
+- Review: PASS (Opus, no fix rounds). 18 B8 tests pass with local Postgres; 2405 passed, 1 skipped (embed model) across the full suite. Lint clean.
+- Open (low): `test_deadline_iso_amsterdam` asserts only the date substring, not the Amsterdam time offset. B6 is next (jobs/daily.py wiring).

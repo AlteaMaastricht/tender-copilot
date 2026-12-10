@@ -1,0 +1,35 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
+    PORT=10000
+
+WORKDIR /srv
+
+COPY pyproject.toml CLAUDE.md ./
+COPY ingest/ ingest/
+COPY rag/ rag/
+COPY llm/ llm/
+COPY pipeline/ pipeline/
+COPY agent/ agent/
+COPY jobs/ jobs/
+COPY app/ app/
+COPY crm/ crm/
+COPY evals/ evals/
+COPY kb/ kb/
+COPY prompts/ prompts/
+COPY .streamlit/ .streamlit/
+COPY docs/COMPANY.md docs/COMPANY.md
+COPY demo_seed.py demo_seed.py
+
+RUN pip install --no-cache-dir . \
+    && python demo_seed.py \
+    && useradd --create-home --uid 1000 appuser \
+    && chown -R appuser:appuser /srv
+
+USER appuser
+
+EXPOSE 10000
+CMD ["sh", "-c", "exec streamlit run app/streamlit_app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true"]

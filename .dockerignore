@@ -6,7 +6,8 @@
 .venv
 venv
 data
-docs
+docs/*
+!docs/COMPANY.md
 scripts
 tests
 __pycache__

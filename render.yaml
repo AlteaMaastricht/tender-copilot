@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: tender-copilot-preview
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: DEMO_MODE
+        value: "true"

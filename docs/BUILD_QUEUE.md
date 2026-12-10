@@ -161,6 +161,8 @@ Approvals: the cron/daily-job part split out of entry 18: schedule `make ingest`
 ## Anthropic credit
 The Anthropic credit ran out on 8 Dec 2026 (entry 11, P15b). Entries below that make live model calls stay `blocked (needs Anthropic credit)` until Arthur writes here that the credit is topped up.
 
+Anthropic credit topped up: USD 19.95 available (Thu 10 Dec 2026)
+
 ## 22-live. Model classifier fallback: live check — blocked (needs Anthropic credit)
 Depends on: 22.
 Approvals: classify the 28 "other" documents of snapshot v2-kb-2026-12-01 once with Haiku, at most USD 0.50; report the types it gave and the reviewer checks 10 by hand against the file names and first pages.
@@ -193,3 +195,4 @@ Not in Arthur's 9 Dec order (AP12); kept as roadmap.
 ## 14. Three-model comparison — deferred (roadmap, AP12)
 Depends on: 9.
 Planned future work, not run: compare stage 2 on Anthropic (Haiku/Sonnet) against Mistral and against OpenAI on the same 8 labelled tenders, with the same gate as the other evals (knock-out recall and precision, extraction score, verified citation share, cost and latency). Not built now: no llm/providers/openai.py, and no MISTRAL_API_KEY or OPENAI_API_KEY is required anywhere.
+

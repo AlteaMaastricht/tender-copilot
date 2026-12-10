@@ -587,3 +587,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Work pre-existed as uncommitted; builder verified completeness.
 - Review: PASS (Opus, no fix rounds). 18 B8 tests pass with local Postgres; 2405 passed, 1 skipped (embed model) across the full suite. Lint clean.
 - Open (low): `test_deadline_iso_amsterdam` asserts only the date substring, not the Amsterdam time offset. B6 is next (jobs/daily.py wiring).
+
+## Entry 12, step B9: Retention (10 Dec 2026), PASS
+- Files: `db/retention.py` (new), `tests/test_db_retention.py` (new).
+- Gate: B0 and B1 committed; no live model calls, no network, no new dependencies.
+- Review: PASS (Opus, no fix rounds). 15 retention tests pass; 2420 passed, 1 skipped across the full suite. Lint clean.
+- Open (low): `_SNAPSHOT_FRAGMENT` uses a plain substring check against the resolved path; fails safe (over-refuses), not incorrect. `purge_payloads` delegates to `PayloadStore.purge`; daily-job wiring is B6 (queue 13).

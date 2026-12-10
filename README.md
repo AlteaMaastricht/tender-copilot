@@ -1,6 +1,6 @@
-# Tender Copilot
+# SuitBid
 
-An agent that screens Dutch and English public tenders for an invented Dutch consultancy, Datalink B.V. (fictional: every name, figure and reference in `docs/COMPANY.md` is made up). It reads tender documents, checks the requirements against the company's evidence, and writes a bid/no-bid memo with verified citations. A human approves or rejects the memo. Nothing reaches a CRM without that approval.
+SuitBid is an agent that screens Dutch and English public tenders for an invented Dutch consultancy, Datalink B.V. (fictional: every name, figure and reference in `docs/COMPANY.md` is made up). It reads tender documents, checks the requirements against the company's evidence, and writes a bid/no-bid memo with verified citations. A human approves or rejects the memo. Nothing reaches a CRM without that approval.
 
 This is a portfolio project. It works end to end on a frozen snapshot of 20 tenders, and it does not pass its own quality gate yet (see "Measured results"). Read "Limits" before drawing conclusions from any number here.
 

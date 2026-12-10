@@ -12,10 +12,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Literal
 
 from app.call_log_jsonl import DailyJsonlCallLog
 from app.paths import Paths, default_paths
-from app.store import FileStore
+from app.store import FileStore, UiStore
 from llm.client import Gateway
 from llm.prompts import PromptRef
 from llm.providers import default_providers
@@ -39,6 +40,9 @@ class ServicesUnavailable(Exception):
             else f"Required environment variable {var!r} is not set."
         )
         self.var = var
+
+
+StoreMode = Literal["file", "db"]
 
 
 class CostUnreadable(Exception):
@@ -99,7 +103,8 @@ class Services:
     Tests inject fakes here.
     """
 
-    store: FileStore | None = None
+    store: UiStore | None = None
+    mode: StoreMode = "file"
     paths: Paths | None = None
     user: Callable[[], str] = field(default=lambda: "local")
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
@@ -140,6 +145,16 @@ def _cap(env: Mapping[str, str]) -> Decimal | None:
     return value
 
 
+def store_mode(env: Mapping[str, str]) -> StoreMode:
+    """Read ``UI_STORE``: unset or blank means file; only ``file`` and ``db`` are valid."""
+    raw = env.get("UI_STORE", "").strip().lower()
+    if raw in ("", "file"):
+        return "file"
+    if raw == "db":
+        return "db"
+    raise ServicesUnavailable("UI_STORE", "must be file or db")
+
+
 def default_services(paths: Paths | None = None) -> Services:
     """Build the real ``Services``: file store, gateway with a file call log, config from env.
 
@@ -148,6 +163,8 @@ def default_services(paths: Paths | None = None) -> Services:
     """
     paths = paths or default_paths()
     env = os.environ
+    if store_mode(env) == "db":
+        raise ServicesUnavailable("UI_STORE", "database mode is not built yet")
     config = AppConfig(
         stage2_model=env.get("STAGE2_MODEL") or DEFAULT_MODEL,
         chat_model=env.get("CHAT_MODEL") or DEFAULT_MODEL,

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from app.notice import DATA_SOURCE_LABEL, TRANSPARENCY_NOTICE
 from app.services import ServicesUnavailable, default_services, resolve_user
 
 st.set_page_config(page_title="SuitBid")
@@ -20,11 +21,7 @@ st.set_page_config(page_title="SuitBid")
 st.title("SuitBid")
 
 # Visible on every AI-generated page; it is deliberately not hidden in the footer.
-st.info(
-    "AI-assisted analysis: SuitBid screens tender documents and drafts "
-    "bid/no-bid recommendations. AI output may be inaccurate or incomplete; "
-    "a human consultant reviews and approves every decision."
-)
+st.info(TRANSPARENCY_NOTICE)
 if os.getenv("DEMO_MODE", "").strip().lower() == "true":
     st.caption(
         "Public portfolio preview · Synthetic tender records and source excerpts only · "
@@ -43,6 +40,7 @@ except ServicesUnavailable as exc:
 if "services" not in st.session_state:
     services.user = lambda: resolve_user(st.context.headers.get("X-Forwarded-User"))
 st.session_state["services"] = services
+st.caption(DATA_SOURCE_LABEL[services.mode])
 
 _PAGES = Path(__file__).resolve().parent / "pages"
 inbox_page = st.Page(_PAGES / "inbox.py", title="Inbox", default=True)

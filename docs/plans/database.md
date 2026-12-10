@@ -27,7 +27,7 @@ Not covered: search queries and the chunk and KB writers (`search.md`); the Stre
 ### Fixed rules for every step
 
 1. All SQL goes through `db/`. No other package imports `sqlalchemy` or `psycopg`.
-2. `contacts` is read in exactly two functions: `TenderStore.contact_rows` (for the Redactor) and `retention.purge_contacts`. A test reads every `.py` file under `db/` and fails on any other SQL that names `contacts`. No view or join includes it.
+2. SQL that names `contacts` lives only in `db/contacts.py` (`contact_rows`, names for the Redactor; `approved_contacts`, gated in SQL on an approved approvals row, for the UI contacts page, APD21) and `db/retention.py` (`purge_contacts`). `TenderStore.contact_rows` (B6) delegates to `db.contacts.contact_rows`. A test reads every `.py` file under `db/` and fails on any other SQL that names `contacts` (built in ui_db.md UD1). No view or join used for model input includes it.
 3. Every write that changes a tender's status and its step output happens in one transaction.
 4. `llm_calls` rows are written in their own short transaction (autocommit connection), so a failed tender step never loses the record of what it cost.
 5. Tests that need Postgres are marked `db` and run only when `TEST_DATABASE_URL` is set (DB4). Every protocol also has the in-memory implementation, and one shared contract test suite runs against both.
@@ -266,7 +266,7 @@ def cost_today(conn, *, now: datetime | None = None) -> Decimal
 - `docs(tender_id)`: `DocumentStore.docs_view`.
 - `human_scores(tender_id)`: from `memo_human_inputs` into `HumanScores` (scores and the rationale only; never `updated_by`, owners or milestones).
 - `cost_today()`: B3.
-- `contact_rows(tender_id)`: `select org_name, contact_name from contacts where tender_id = :id` (the only SELECT on `contacts` besides retention; rule 2).
+- `contact_rows(tender_id)`: delegates to `db.contacts.contact_rows` (built in ui_db.md UD1; rule 2).
 
 **Tests** (`db` marker; the contract suite from pipeline.md P13 runs against `MemoryStore` and this store):
 

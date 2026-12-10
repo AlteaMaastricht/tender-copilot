@@ -593,3 +593,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Gate: B0 and B1 committed; no live model calls, no network, no new dependencies.
 - Review: PASS (Opus, no fix rounds). 15 retention tests pass; 2420 passed, 1 skipped across the full suite. Lint clean.
 - Open (low): `_SNAPSHOT_FRAGMENT` uses a plain substring check against the resolved path; fails safe (over-refuses), not incorrect. `purge_payloads` delegates to `PayloadStore.purge`; daily-job wiring is B6 (queue 13).
+
+## Entry 16b (ui_db.md), step UD0: Notice, store protocol, mode flag (11 Dec 2026), PASS
+- Files: `app/notice.py` (new), `app/streamlit_app.py`, `app/store.py`, `app/services.py`, `.env.example` (UI_STORE= name only), `tests/test_ui_notice.py` (new), `tests/test_services.py`; docs: `docs/plans/ui_db.md` (new, APD21), `docs/plans/ui.md` (rule 2 amendment), `docs/plans/database.md` (rule 2, B6 contact_rows), `docs/DECISIONS.md` (APD21; conflict markers from the B2 rebase removed, APD19/APD20/APD8a rows kept), `docs/BUILD_QUEUE.md` (16b running).
+- Gate: decider APD21 (plan ui_db.md UD0–UD3).
+- Review: PASS (no fix rounds).
+- Tests: with TEST_DATABASE_URL 2427 passed, 1 skipped (embed model). ruff check clean; ruff format --check fails only on demo_seed.py, pre-existing at HEAD (Render preview commit 82a7112), not touched by this step.
+- Open (low, reviewer): the notice and caption are rendered by AppTest on the inbox only; the memo, chat and contacts pages are covered by a source-order check of the entry file, because AppTest.switch_page runs the page without the entry file. demo_seed.py formatting. APD19 is still "owner confirmation pending" (Arthur).

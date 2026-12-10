@@ -9,11 +9,11 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -83,7 +83,7 @@ class ApprovalRecord:
     comment: str | None
     decided_at: datetime
     recommendation: str
-    crm_status: Literal["pending", "not_applicable"]
+    crm_status: Literal["pending", "not_applicable", "created", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +198,31 @@ def parse_deadline(raw: str | None) -> tuple[datetime | None, bool]:
         parsed = parsed.astimezone(AMSTERDAM)
     has_time = not date_only and (parsed.hour, parsed.minute, parsed.second) != (0, 0, 0)
     return parsed, has_time
+
+
+class PagesView(Protocol):
+    """What the memo view needs from ``docs()``: the pages of one document."""
+
+    def pages(self, document_id: int) -> Sequence[PageText]: ...
+
+
+@runtime_checkable
+class UiStore(Protocol):
+    """The read side the pages use; ``FileStore`` and the database store both satisfy it."""
+
+    def inbox(self) -> list[InboxRow]: ...
+
+    def memo(self, tender_id: int, version: int | None = None) -> MemoRecord | None: ...
+
+    def current_version(self, tender_id: int) -> int | None: ...
+
+    def versions(self, tender_id: int) -> list[VersionRow]: ...
+
+    def tender_display(self, tender_id: int) -> TenderDisplay | None: ...
+
+    def docs(self, tender_id: int) -> PagesView: ...
+
+    def approvals_for_tender(self, tender_id: int) -> list[ApprovalRecord]: ...
 
 
 class FileStore:

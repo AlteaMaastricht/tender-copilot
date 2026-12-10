@@ -187,18 +187,21 @@ def test_kb_folder_can_be_overridden_by_environment(
 ) -> None:
     folder = tmp_path / "demo-kb"
     folder.mkdir()
-    kb_text = "\n".join(
-        [
-            "+++",
-            'doc_slug = "demo-profile"',
-            'doc_type = "profile"',
-            'title = "Synthetic demo profile"',
-            'language = "en"',
-            "draft = false",
-            "+++",
-            "A synthetic profile for the public preview.",
-        ]
-    ) + "\n"
+    kb_text = (
+        "\n".join(
+            [
+                "+++",
+                'doc_slug = "demo-profile"',
+                'doc_type = "profile"',
+                'title = "Synthetic demo profile"',
+                'language = "en"',
+                "draft = false",
+                "+++",
+                "A synthetic profile for the public preview.",
+            ]
+        )
+        + "\n"
+    )
     (folder / "demo-profile.md").write_text(kb_text, encoding="utf-8")
 
     monkeypatch.setenv("KB_DIR", str(folder))
@@ -207,3 +210,29 @@ def test_kb_folder_can_be_overridden_by_environment(
 
     assert services.kb is not None
     assert [p.doc_slug for p in services.kb.passages()] == ["demo-profile"]
+
+
+def test_store_mode_reads_ui_store() -> None:
+    from app.services import store_mode
+
+    assert store_mode({}) == "file"
+    assert store_mode({"UI_STORE": "  "}) == "file"
+    assert store_mode({"UI_STORE": "file"}) == "file"
+    assert store_mode({"UI_STORE": "db"}) == "db"
+    assert store_mode({"UI_STORE": "DB "}) == "db"
+    with pytest.raises(ServicesUnavailable) as err:
+        store_mode({"UI_STORE": "x"})
+    assert err.value.var == "UI_STORE"
+
+
+def test_db_mode_is_not_built_yet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("UI_STORE", "db")
+    with pytest.raises(ServicesUnavailable) as err:
+        default_services(Paths(DATA_ROOT=tmp_path))
+    assert err.value.var == "UI_STORE"
+
+
+def test_file_store_satisfies_the_ui_store_protocol(tmp_path: Path) -> None:
+    from app.store import UiStore
+
+    assert isinstance(FileStore(Paths(DATA_ROOT=tmp_path)), UiStore)

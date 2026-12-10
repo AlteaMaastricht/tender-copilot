@@ -187,17 +187,20 @@ def test_kb_folder_can_be_overridden_by_environment(
 ) -> None:
     folder = tmp_path / "demo-kb"
     folder.mkdir()
-    (folder / "demo-profile.md").write_text(
-        '+++\\n'
-        'doc_slug = "demo-profile"\\n'
-        'doc_type = "profile"\\n'
-        'title = "Synthetic demo profile"\\n'
-        'language = "en"\\n'
-        'draft = false\\n'
-        '+++\\n'
-        'A synthetic profile for the public preview.\\n',
-        encoding="utf-8",
-    )
+    kb_text = "\n".join(
+        [
+            "+++",
+            'doc_slug = "demo-profile"',
+            'doc_type = "profile"',
+            'title = "Synthetic demo profile"',
+            'language = "en"',
+            "draft = false",
+            "+++",
+            "A synthetic profile for the public preview.",
+        ]
+    ) + "\n"
+    (folder / "demo-profile.md").write_text(kb_text, encoding="utf-8")
+
     monkeypatch.setenv("KB_DIR", str(folder))
 
     services = default_services(Paths(DATA_ROOT=tmp_path / "runtime-data"))

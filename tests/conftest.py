@@ -11,7 +11,7 @@ import pytest
 import sqlalchemy as sa
 
 import llm.env
-from db.engine import TEST_DATABASE_URL_ENV, check_test_database_url, make_engine
+from db.engine import TEST_DATABASE_URL_ENV, autocommit_engine, check_test_database_url, make_engine
 
 
 @pytest.fixture(autouse=True)
@@ -79,3 +79,18 @@ def clean_db(pg_engine):
             listed = ", ".join(f'"{schema}"."{n}"' for n in names)
             conn.execute(sa.text(f"TRUNCATE {listed} RESTART IDENTITY CASCADE"))
     return pg_engine
+
+
+@pytest.fixture
+def autocommit_pg_engine(pg_engine):
+    """An autocommit engine on the same test schema as ``pg_engine``.
+
+    Built with the same ``search_path`` connect arg so writes land in the right schema.
+    Disposed after each test.
+    """
+    with pg_engine.connect() as conn:
+        schema = conn.execute(sa.text("SELECT current_schema()")).scalar_one()
+    url = pg_engine.url.render_as_string(hide_password=False)
+    engine = autocommit_engine(url, connect_args={"options": f"-csearch_path={schema},public"})
+    yield engine
+    engine.dispose()

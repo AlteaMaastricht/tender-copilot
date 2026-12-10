@@ -574,3 +574,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Gate: APD8a decided by decider — `prompt_version` NOT NULL constraint added in B2 because no persistent database has applied 0001 yet; `0001_init.sql` frozen after this commit.
 - Review: PASS (Opus, no fix rounds). 2381 tests pass, 1 skipped (embed model).
 - Open: `--dry-run` on a schema with no `schema_migrations` table would hit `UndefinedTable`; not required by spec.
+
+## Entry 12, step B3: `llm_calls` sink and `cost_today` (10 Dec 2026), PASS after 1 fix round
+- Files: `db/call_log.py` (new), `tests/test_call_log.py` (new), `tests/conftest.py` (autocommit_pg_engine fixture), `jobs/daily.py` (new stub wiring in PgCallLog).
+- Fix round 1: (a) tests were building a new engine without the per-session `search_path`, causing silent JSONL fallback — now use the `autocommit_pg_engine` fixture that mirrors `pg_engine`'s schema; (b) `json.loads(row["tool_calls"])` → direct comparison (psycopg3 returns jsonb as parsed Python objects).
+- Review: PASS (Opus, 1 fix round). 2288 tests pass, 99 skipped (db + embed markers).
+- Open: `jobs/daily.py` is a stub; full pipeline wiring is added in B6.

@@ -17,6 +17,8 @@ from app.services import ServicesUnavailable, default_services, resolve_user
 
 st.set_page_config(page_title="SuitBid")
 
+st.title("SuitBid")
+
 # Visible on every AI-generated page; it is deliberately not hidden in the footer.
 st.info(
     "AI-assisted analysis: SuitBid screens tender documents and drafts "

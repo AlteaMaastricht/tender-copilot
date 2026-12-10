@@ -50,6 +50,12 @@ DEFAULT_MODEL = "claude-sonnet-5-5"
 KB_FOLDER = Path(__file__).resolve().parent.parent / "kb"
 
 
+def _kb_folder(env: Mapping[str, str]) -> Path:
+    """Resolve the KB path; containers can point at their explicit mounted/copied folder."""
+    configured = env.get("KB_DIR", "").strip()
+    return Path(configured).expanduser() if configured else KB_FOLDER
+
+
 @dataclass(frozen=True, slots=True)
 class AppConfig:
     """Settings the pages read. ``chat_cap_usd`` has no default: ``None`` means chat is off."""
@@ -148,7 +154,7 @@ def default_services(paths: Paths | None = None) -> Services:
         chat_cap_usd=_cap(env),
     )
     try:
-        kb = load_kb(KB_FOLDER)
+        kb = load_kb(_kb_folder(env))
     except (KbError, OSError):
         raise ServicesUnavailable("kb", "the company knowledge base could not be loaded") from None
     gateway = Gateway(default_providers(), DailyJsonlCallLog(paths.DATA_ROOT / "llm_calls"))

@@ -34,7 +34,7 @@ NOW = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for var in ("CHAT_DAILY_CAP_USD", "CHAT_MODEL", "STAGE2_MODEL", "UI_USER"):
+    for var in ("CHAT_DAILY_CAP_USD", "CHAT_MODEL", "STAGE2_MODEL", "UI_USER", "KB_DIR"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -180,3 +180,27 @@ def test_chat_is_refused_when_the_redaction_list_is_unreadable(tmp_path: Path) -
     with pytest.raises(ChatRefused) as refused:
         ask(services, ChatSession.new(1001), "Vraag")
     assert refused.value.code == "redaction_unavailable"
+
+
+def test_kb_folder_can_be_overridden_by_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "demo-kb"
+    folder.mkdir()
+    (folder / "demo-profile.md").write_text(
+        '+++\\n'
+        'doc_slug = "demo-profile"\\n'
+        'doc_type = "profile"\\n'
+        'title = "Synthetic demo profile"\\n'
+        'language = "en"\\n'
+        'draft = false\\n'
+        '+++\\n'
+        'A synthetic profile for the public preview.\\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("KB_DIR", str(folder))
+
+    services = default_services(Paths(DATA_ROOT=tmp_path / "runtime-data"))
+
+    assert services.kb is not None
+    assert [p.doc_slug for p in services.kb.passages()] == ["demo-profile"]

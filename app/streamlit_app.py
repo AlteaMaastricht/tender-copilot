@@ -1,4 +1,4 @@
-"""Tender Copilot – Streamlit entry point.
+"""SuitBid – Streamlit entry point.
 
 Navigation is defined here. All logic lives in plain modules under app/
 that tests can import without a Streamlit runtime.
@@ -15,11 +15,11 @@ import streamlit as st
 
 from app.services import ServicesUnavailable, default_services, resolve_user
 
-st.set_page_config(page_title="Tender Copilot")
+st.set_page_config(page_title="SuitBid")
 
 # Visible on every AI-generated page; it is deliberately not hidden in the footer.
 st.info(
-    "AI-assisted analysis: Tender Copilot screens tender documents and drafts "
+    "AI-assisted analysis: SuitBid screens tender documents and drafts "
     "bid/no-bid recommendations. AI output may be inaccurate or incomplete; "
     "a human consultant reviews and approves every decision."
 )

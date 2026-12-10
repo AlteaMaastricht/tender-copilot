@@ -7,24 +7,12 @@ directly (without db/migrate.py which is built in B2).
 from __future__ import annotations
 
 import uuid
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "db" / "migrations"
-INIT_SQL = MIGRATIONS_DIR / "0001_init.sql"
-
 pytestmark = pytest.mark.db
-
-
-@pytest.fixture(scope="module", autouse=True)
-def apply_migration(pg_engine):
-    """Execute 0001_init.sql once per module on the test schema."""
-    sql = INIT_SQL.read_text(encoding="utf-8")
-    with pg_engine.begin() as conn:
-        conn.execute(sa.text(sql))
 
 
 # ─── helpers ────────────────────────────────────────────────────────────────
@@ -55,7 +43,7 @@ def _new_document(conn, tid: int) -> int:
 
 def _new_memo(conn, tid: int) -> int:
     return conn.execute(
-        sa.text("INSERT INTO memos (tender_id) VALUES (:t) RETURNING id"),
+        sa.text("INSERT INTO memos (prompt_version, tender_id) VALUES ('v1', :t) RETURNING id"),
         {"t": tid},
     ).scalar_one()
 
@@ -587,7 +575,10 @@ def test_assessments_stage_valid(pg_engine, clean_db):
         with pg_engine.begin() as conn:
             tid = _new_tender(conn)
             conn.execute(
-                sa.text("INSERT INTO assessments (tender_id, stage) VALUES (:t, :s)"),
+                sa.text(
+                    "INSERT INTO assessments (prompt_version, tender_id, stage) "
+                    "VALUES ('v1', :t, :s)"
+                ),
                 {"t": tid, "s": stage},
             )
 
@@ -596,7 +587,10 @@ def test_assessments_stage_invalid(pg_engine, clean_db):
     with pytest.raises(IntegrityError), pg_engine.begin() as conn:
         tid = _new_tender(conn)
         conn.execute(
-            sa.text("INSERT INTO assessments (tender_id, stage) VALUES (:t, 'grading')"),
+            sa.text(
+                "INSERT INTO assessments (prompt_version, tender_id, stage) "
+                "VALUES ('v1', :t, 'grading')"
+            ),
             {"t": tid},
         )
 
@@ -607,8 +601,8 @@ def test_assessments_decision_only_for_screening(pg_engine, clean_db):
         tid = _new_tender(conn)
         conn.execute(
             sa.text(
-                "INSERT INTO assessments (tender_id, stage, decision) "
-                "VALUES (:t, 'screening', 'shortlist')"
+                "INSERT INTO assessments (prompt_version, tender_id, stage, decision) "
+                "VALUES ('v1', :t, 'screening', 'shortlist')"
             ),
             {"t": tid},
         )
@@ -617,8 +611,8 @@ def test_assessments_decision_only_for_screening(pg_engine, clean_db):
         tid = _new_tender(conn)
         conn.execute(
             sa.text(
-                "INSERT INTO assessments (tender_id, stage, decision) "
-                "VALUES (:t, 'extraction', 'shortlist')"
+                "INSERT INTO assessments (prompt_version, tender_id, stage, decision) "
+                "VALUES ('v1', :t, 'extraction', 'shortlist')"
             ),
             {"t": tid},
         )
@@ -632,7 +626,10 @@ def test_memos_recommendation_valid(pg_engine, clean_db):
         with pg_engine.begin() as conn:
             tid = _new_tender(conn)
             conn.execute(
-                sa.text("INSERT INTO memos (tender_id, recommendation) VALUES (:t, :r)"),
+                sa.text(
+                    "INSERT INTO memos (prompt_version, tender_id, recommendation) "
+                    "VALUES ('v1', :t, :r)"
+                ),
                 {"t": tid, "r": rec},
             )
 
@@ -641,7 +638,10 @@ def test_memos_recommendation_invalid(pg_engine, clean_db):
     with pytest.raises(IntegrityError), pg_engine.begin() as conn:
         tid = _new_tender(conn)
         conn.execute(
-            sa.text("INSERT INTO memos (tender_id, recommendation) VALUES (:t, 'pass')"),
+            sa.text(
+                "INSERT INTO memos (prompt_version, tender_id, recommendation) "
+                "VALUES ('v1', :t, 'pass')"
+            ),
             {"t": tid},
         )
 
@@ -652,8 +652,8 @@ def test_memos_fit_score_range_valid(pg_engine, clean_db):
         conn.execute(
             sa.text(
                 "INSERT INTO memos "
-                "(tender_id, fit_score, fit_score_min, fit_score_max) "
-                "VALUES (:t, 75, 70, 80)"
+                "(prompt_version, tender_id, fit_score, fit_score_min, fit_score_max) "
+                "VALUES ('v1', :t, 75, 70, 80)"
             ),
             {"t": tid},
         )
@@ -665,8 +665,8 @@ def test_memos_fit_score_out_of_range(pg_engine, clean_db):
         conn.execute(
             sa.text(
                 "INSERT INTO memos "
-                "(tender_id, fit_score, fit_score_min, fit_score_max) "
-                "VALUES (:t, 150, 0, 150)"
+                "(prompt_version, tender_id, fit_score, fit_score_min, fit_score_max) "
+                "VALUES ('v1', :t, 150, 0, 150)"
             ),
             {"t": tid},
         )
@@ -677,7 +677,8 @@ def test_memos_fit_score_min_greater_than_max(pg_engine, clean_db):
         tid = _new_tender(conn)
         conn.execute(
             sa.text(
-                "INSERT INTO memos (tender_id, fit_score_min, fit_score_max) VALUES (:t, 80, 70)"
+                "INSERT INTO memos (prompt_version, tender_id, fit_score_min, fit_score_max) "
+                "VALUES ('v1', :t, 80, 70)"
             ),
             {"t": tid},
         )
@@ -689,8 +690,8 @@ def test_memos_citations_verified_exceeds_total(pg_engine, clean_db):
         conn.execute(
             sa.text(
                 "INSERT INTO memos "
-                "(tender_id, citations_total, citations_verified) "
-                "VALUES (:t, 3, 5)"
+                "(prompt_version, tender_id, citations_total, citations_verified) "
+                "VALUES ('v1', :t, 3, 5)"
             ),
             {"t": tid},
         )
@@ -892,16 +893,16 @@ def test_assessments_tender_stage_current_unique(pg_engine, clean_db):
         tid = _new_tender(conn)
         conn.execute(
             sa.text(
-                "INSERT INTO assessments (tender_id, stage, is_current) "
-                "VALUES (:t, 'screening', true)"
+                "INSERT INTO assessments (prompt_version, tender_id, stage, is_current) "
+                "VALUES ('v1', :t, 'screening', true)"
             ),
             {"t": tid},
         )
     with pytest.raises(IntegrityError), pg_engine.begin() as conn:
         conn.execute(
             sa.text(
-                "INSERT INTO assessments (tender_id, stage, is_current) "
-                "VALUES (:t, 'screening', true)"
+                "INSERT INTO assessments (prompt_version, tender_id, stage, is_current) "
+                "VALUES ('v1', :t, 'screening', true)"
             ),
             {"t": tid},
         )
@@ -912,12 +913,18 @@ def test_memos_tender_current_unique(pg_engine, clean_db):
     with pg_engine.begin() as conn:
         tid = _new_tender(conn)
         conn.execute(
-            sa.text("INSERT INTO memos (tender_id, version, is_current) VALUES (:t, 1, true)"),
+            sa.text(
+                "INSERT INTO memos (prompt_version, tender_id, version, is_current) "
+                "VALUES ('v1', :t, 1, true)"
+            ),
             {"t": tid},
         )
     with pytest.raises(IntegrityError), pg_engine.begin() as conn:
         conn.execute(
-            sa.text("INSERT INTO memos (tender_id, version, is_current) VALUES (:t, 2, true)"),
+            sa.text(
+                "INSERT INTO memos (prompt_version, tender_id, version, is_current) "
+                "VALUES ('v1', :t, 2, true)"
+            ),
             {"t": tid},
         )
 
@@ -1069,11 +1076,14 @@ def test_cascade_delete_from_tenders(pg_engine, clean_db):
             {"d": did, "t": tid},
         )
         conn.execute(
-            sa.text("INSERT INTO assessments (tender_id, stage) VALUES (:t, 'screening')"),
+            sa.text(
+                "INSERT INTO assessments (prompt_version, tender_id, stage) "
+                "VALUES ('v1', :t, 'screening')"
+            ),
             {"t": tid},
         )
         mid = conn.execute(
-            sa.text("INSERT INTO memos (tender_id) VALUES (:t) RETURNING id"),
+            sa.text("INSERT INTO memos (prompt_version, tender_id) VALUES ('v1', :t) RETURNING id"),
             {"t": tid},
         ).scalar_one()
         conn.execute(
@@ -1108,3 +1118,53 @@ def test_cascade_delete_from_tenders(pg_engine, clean_db):
             {"m": mid},
         ).scalar_one()
         assert count == 0, "approvals still references the deleted memo"
+
+
+# ─── prompt_version NOT NULL and non-blank (APD8a) ───────────────────────────
+
+_PV_INSERTS = {
+    "assessments": "INSERT INTO assessments (tender_id, stage{col}) VALUES (:t, 'screening'{val})",
+    "memos": "INSERT INTO memos (tender_id{col}) VALUES (:t{val})",
+}
+
+
+@pytest.mark.parametrize("table", ["assessments", "memos"])
+@pytest.mark.parametrize("version", [None, "", "   "])
+def test_prompt_version_missing_or_blank_rejected(pg_engine, clean_db, table, version):
+    with pg_engine.begin() as conn:
+        tid = _new_tender(conn)
+    if version is None:
+        sql = _PV_INSERTS[table].format(col="", val="")
+        params = {"t": tid}
+    else:
+        sql = _PV_INSERTS[table].format(col=", prompt_version", val=", :pv")
+        params = {"t": tid, "pv": version}
+    with pytest.raises(IntegrityError), pg_engine.begin() as conn:
+        conn.execute(sa.text(sql), params)
+
+
+@pytest.mark.parametrize(
+    ("table", "version"),
+    [("assessments", "screen_v1"), ("memos", "memo_v2+memo_reason_v2")],
+)
+def test_prompt_version_present_accepted(pg_engine, clean_db, table, version):
+    with pg_engine.begin() as conn:
+        tid = _new_tender(conn)
+        conn.execute(
+            sa.text(_PV_INSERTS[table].format(col=", prompt_version", val=", :pv")),
+            {"t": tid, "pv": version},
+        )
+
+
+@pytest.mark.parametrize("table", ["assessments", "memos"])
+def test_prompt_version_column_is_not_nullable(pg_engine, table):
+    with pg_engine.connect() as conn:
+        nullable = conn.execute(
+            sa.text(
+                "SELECT is_nullable FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = :t "
+                "AND column_name = 'prompt_version'"
+            ),
+            {"t": table},
+        ).scalar_one()
+    assert nullable == "NO"

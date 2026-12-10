@@ -268,7 +268,7 @@ CREATE TABLE assessments (
     stage            text    NOT NULL,
     output           jsonb   NOT NULL DEFAULT '{}',
     schema_version   text,
-    prompt_version   text,
+    prompt_version   text    NOT NULL,
     model            text,
     decision         text,
     confidence       real,
@@ -277,6 +277,8 @@ CREATE TABLE assessments (
     run_id           uuid,
     created_at       timestamptz NOT NULL DEFAULT now(),
 
+    CONSTRAINT assessments_prompt_version_check
+        CHECK (btrim(prompt_version) <> ''),
     CONSTRAINT assessments_stage_check
         CHECK (stage IN ('screening', 'extraction', 'matching')),
     CONSTRAINT assessments_decision_check
@@ -304,11 +306,13 @@ CREATE TABLE memos (
     citations_verified  int     NOT NULL DEFAULT 0,
     extraction_id       bigint  REFERENCES assessments (id),
     matching_id         bigint  REFERENCES assessments (id),
-    prompt_version      text,
+    prompt_version      text    NOT NULL,
     model               text,
     is_current          bool    NOT NULL DEFAULT false,
     created_at          timestamptz NOT NULL DEFAULT now(),
 
+    CONSTRAINT memos_prompt_version_check
+        CHECK (btrim(prompt_version) <> ''),
     CONSTRAINT memos_recommendation_check
         CHECK (recommendation IS NULL OR recommendation IN (
             'bid', 'bid_conditional', 'no_bid', 'needs_review'

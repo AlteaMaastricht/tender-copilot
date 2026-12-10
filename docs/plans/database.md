@@ -108,8 +108,8 @@ Exact column lists follow `ARCHITECTURE.md` 3. Constraints to write (DB5):
 | `tenders` | `status` in (`new`, `filtered_out`, `screened_out`, `shortlisted`, `docs_ready`, `docs_unavailable`, `extracted`, `matched`, `memo_ready`, `failed`, `cancelled`); `documents_access` in (`tenderned`, `other_platform`, `login_required`, `none`); `failed_step` null or in the eight step names of pipeline.md P13; `attempts >= 0`; `country` matches `^[A-Z]{2}$` when not null; `status = 'cancelled'` implies `is_cancelled` |
 | `documents` | `file_format`, `page_kind`, `doc_type`, `doc_type_source` (`rule`, `model`, `default`), `language` (`nl`, `en`, `other`), `extraction_status` lists from 3 and the plans; `sha256 ~ '^[0-9a-f]{64}$'`; archive rows have null `doc_type` |
 | `document_pages` | `page_no >= 1` |
-| `assessments` | `stage` in (`screening`, `extraction`, `matching`); `decision` only for screening |
-| `memos` | `recommendation` in the four values; `fit_score` null or 0–100; `fit_score_min <= fit_score_max`; `citations_verified <= citations_total` |
+| `assessments` | `stage` in (`screening`, `extraction`, `matching`); `decision` only for screening; `prompt_version` not null and not blank (AP12, APD8a) |
+| `memos` | `recommendation` in the four values; `fit_score` null or 0–100; `fit_score_min <= fit_score_max`; `citations_verified <= citations_total`; `prompt_version` not null and not blank (AP12, APD8a) |
 | `approvals` | `decision` in (`approved`, `rejected`); `crm_status` in (`not_applicable`, `pending`, `created`, `failed`) |
 | `llm_calls` | `status` in the five `llm/log.py` values; `stage` in the eight `Stage` values |
 | `memo_human_inputs` | each human score null or 1–5 |
@@ -164,9 +164,9 @@ def apply(engine) -> list[str]           # applied names; each file in its own t
 def main(argv=None) -> int               # python -m db.migrate
 ```
 
-**Rules.** Table `schema_migrations(name text primary key, sha256 char(64), applied_at timestamptz)`. Files are applied in number order; each in one transaction with a row in `schema_migrations`. A recorded migration whose file hash changed stops the runner (a used migration is never edited, like prompts under R11). A file name that does not match `_NAME` stops it. `pg_advisory_lock` around the whole run so two containers cannot migrate at once. `make migrate` runs `python -m db.migrate`.
+**Rules.** Table `schema_migrations(name text primary key, sha256 char(64), applied_at timestamptz)`. Files are applied in number order; each in one transaction with a row in `schema_migrations`. A recorded migration whose file hash changed stops the runner (a used migration is never edited, like prompts under R11). A file name that does not match `_NAME` stops it. `pg_advisory_lock` around the whole run so two containers cannot migrate at once. `make migrate` runs `python -m db.migrate`. `schema_migrations` is created only by the runner, never by a migration file. `0001_init.sql` is frozen from the B2 commit (it was edited in B2 for APD8a before any persistent database applied it); every later change is a new numbered file.
 
-**Tests.** Two temporary migration files in `tmp_path`: both applied in order; a second run applies nothing; a changed applied file stops with its name; a failing second file leaves the first applied and the second absent; a badly named file stops before anything runs.
+**Tests.** Two temporary migration files in `tmp_path`: both applied in order; a second run applies nothing; a changed applied file stops with its name; a failing second file leaves the first applied and the second absent; a badly named file stops before anything runs. Schema tests: an assessments or memos row without prompt_version, or with a blank one, raises IntegrityError (APD8a).
 
 **Done when.** Tests pass; `docker compose run app python -m db.migrate` works (when Docker is available).
 
@@ -278,6 +278,7 @@ def cost_today(conn, *, now: datetime | None = None) -> Decimal
 - `human_scores` returns no owner or `updated_by` field (check the dataclass fields).
 - Rule 2 test: the only SQL text containing `contacts` in `db/` is in `contact_rows` and `retention.purge_contacts` (and the migration).
 - The full pipeline.md P14 happy-path test runs once more against this store (database tests only).
+- Contract suite (MemoryStore and Postgres store): save_assessment and save_memo with an empty prompt_version raise ValueError (APD8a).
 
 **Done when.** Tests pass in CI, and `jobs/daily.py` `main` builds this store from `DATABASE_URL`.
 

@@ -568,3 +568,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (Opus, 1 fix round).
 - Tests: 2287 passed, 78 skipped without TEST_DATABASE_URL; with Postgres: 2364/2365 (74 schema tests + 1 embed skip). Lint clean.
 - Open: schema tests run only in CI until TEST_DATABASE_URL is set locally.
+
+## Entry 12, step B2: Migration runner and `make migrate` (10 Dec 2026), PASS
+- Files: `db/migrate.py` (new), `tests/test_db_migrate.py` (new), `Makefile` (`make migrate` wired to `python -m db.migrate`), `db/migrations/0001_init.sql` (B2 edits: `schema_migrations` created as `IF NOT EXISTS`; `assessments.prompt_version` and `memos.prompt_version` made NOT NULL with blank CHECK per APD8a), `tests/test_db_schema.py` (removes raw-SQL `apply_migration` fixture now that `pg_engine` runs migrations; `_new_memo` supplies `prompt_version`), `docs/DECISIONS.md` (APD8a), `docs/plans/database.md` (APD8a plan update).
+- Gate: APD8a decided by decider — `prompt_version` NOT NULL constraint added in B2 because no persistent database has applied 0001 yet; `0001_init.sql` frozen after this commit.
+- Review: PASS (Opus, no fix rounds). 2381 tests pass, 1 skipped (embed model).
+- Open: `--dry-run` on a schema with no `schema_migrations` table would hit `UndefinedTable`; not required by spec.

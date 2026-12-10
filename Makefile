@@ -22,8 +22,8 @@ testdb:  ## create tender_copilot_test if it is missing
 	@psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'tender_copilot_test'" \
 		| grep -q 1 || createdb tender_copilot_test
 
-migrate:  ## apply database migrations (runner is built in B2)
-	@echo "migrate: not implemented yet (db/migrate.py is database.md B2)"
+migrate:  ## apply database migrations (db/migrate.py, database.md B2)
+	$(BIN)/python -m db.migrate
 
 ui:  ## start the Streamlit UI
 	$(BIN)/streamlit run app/streamlit_app.py

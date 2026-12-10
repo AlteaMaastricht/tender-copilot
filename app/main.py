@@ -2,7 +2,7 @@
 
 from fastapi import FastAPI
 
-app = FastAPI(title="Tender Copilot")
+app = FastAPI(title="SuitBid")
 
 
 @app.get("/health")

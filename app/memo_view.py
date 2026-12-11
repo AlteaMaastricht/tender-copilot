@@ -10,13 +10,13 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
 
 from app.inbox import working_days_left
 from app.paths import Paths
-from app.store import ApprovalRecord, MemoRecord
+from app.store import ApprovalRecord, DatabaseUnreachable, MemoRecord
 from ingest.parsing import AMSTERDAM
 from llm.redact import Redactor
 from pipeline.citations import PageText, verify_redacted_citation
@@ -133,6 +133,21 @@ def build_redactor(paths: Paths, tender_id: int) -> Redactor:
     except (ValueError, AttributeError, TypeError) as exc:
         raise ContactsUnreadable(str(tender_id)) from exc
     return Redactor(names)
+
+
+def redactor_for(services: Any, tender_id: int) -> Redactor:
+    """The tender's Redactor: from ``contacts.json`` in file mode, from the database otherwise.
+
+    Raises ``ContactsUnreadable`` when the names cannot be read (the caller fails closed).
+    """
+    if getattr(services, "mode", "file") == "db":
+        try:
+            return services.store.redactor(tender_id)
+        except DatabaseUnreachable:
+            raise
+        except Exception as exc:  # noqa: BLE001 - never carry a message that may hold a value
+            raise ContactsUnreadable(str(tender_id)) from exc
+    return build_redactor(services.paths, tender_id)
 
 
 def _tags(memo: Memo) -> tuple[dict[int, str], dict[int, str]]:

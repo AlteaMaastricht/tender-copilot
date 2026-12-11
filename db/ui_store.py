@@ -110,11 +110,22 @@ def _memo(row: Any) -> MemoRow:
     )
 
 
+class DatabaseUnavailable(Exception):
+    """The database refused or dropped the connection. The message holds no URL."""
+
+
 @contextmanager
 def read(engine: sa.engine.Engine) -> Iterator[sa.engine.Connection]:
-    """A connection for reads; it is closed (and any transaction rolled back) on exit."""
-    with engine.connect() as conn:
-        yield conn
+    """A connection for reads; it is closed (and any transaction rolled back) on exit.
+
+    A connection failure is re-raised as `DatabaseUnavailable` without the driver's text, which
+    can name the host and user.
+    """
+    try:
+        with engine.connect() as conn:
+            yield conn
+    except (sa.exc.OperationalError, sa.exc.InterfaceError):
+        raise DatabaseUnavailable("the database is not reachable") from None
 
 
 def inbox_rows(conn: sa.engine.Connection) -> list[tuple[TenderView, MemoRow]]:

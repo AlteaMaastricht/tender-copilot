@@ -225,11 +225,13 @@ def test_store_mode_reads_ui_store() -> None:
     assert err.value.var == "UI_STORE"
 
 
-def test_db_mode_is_not_built_yet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_db_mode_needs_a_database_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("UI_STORE", "db")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr("llm.env.ENV_FILE", tmp_path / "absent.env")
     with pytest.raises(ServicesUnavailable) as err:
         default_services(Paths(DATA_ROOT=tmp_path))
-    assert err.value.var == "UI_STORE"
+    assert err.value.var == "DATABASE_URL"
 
 
 def test_file_store_satisfies_the_ui_store_protocol(tmp_path: Path) -> None:

@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from app.chat import REFUSAL_TEXT, ChatRefused, ChatSession, ChatShown, ask, cap_state
+from app.chat import DB_MODE_TEXT, REFUSAL_TEXT, ChatRefused, ChatSession, ChatShown, ask, cap_state
 from app.safe_text import plain
 
 
@@ -29,6 +29,10 @@ store = getattr(services, "store", None)
 tender_id = _int_param("tender")
 if store is None or tender_id is None:
     st.info("Open the chat from a memo.")
+    st.stop()
+
+if services.mode == "db":
+    st.info(DB_MODE_TEXT)
     st.stop()
 
 sessions = st.session_state.setdefault("chat_sessions", {})

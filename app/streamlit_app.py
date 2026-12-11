@@ -15,6 +15,7 @@ import streamlit as st
 
 from app.notice import DATA_SOURCE_LABEL, TRANSPARENCY_NOTICE
 from app.services import ServicesUnavailable, default_services, resolve_user
+from app.store import DatabaseUnreachable
 
 st.set_page_config(page_title="SuitBid")
 
@@ -49,4 +50,8 @@ chat_page = st.Page(_PAGES / "chat.py", title="Chat")
 contacts_page = st.Page(_PAGES / "contacts.py", title="Contacts")
 
 pg = st.navigation([inbox_page, memo_page, chat_page, contacts_page])
-pg.run()
+try:
+    pg.run()
+except DatabaseUnreachable:
+    st.error("The database is not reachable.")
+    st.stop()

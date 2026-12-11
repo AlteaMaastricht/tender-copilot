@@ -163,8 +163,7 @@ def default_services(paths: Paths | None = None) -> Services:
     """
     paths = paths or default_paths()
     env = os.environ
-    if store_mode(env) == "db":
-        raise ServicesUnavailable("UI_STORE", "database mode is not built yet")
+    mode = store_mode(env)
     config = AppConfig(
         stage2_model=env.get("STAGE2_MODEL") or DEFAULT_MODEL,
         chat_model=env.get("CHAT_MODEL") or DEFAULT_MODEL,
@@ -175,8 +174,15 @@ def default_services(paths: Paths | None = None) -> Services:
     except (KbError, OSError):
         raise ServicesUnavailable("kb", "the company knowledge base could not be loaded") from None
     gateway = Gateway(default_providers(), DailyJsonlCallLog(paths.DATA_ROOT / "llm_calls"))
+    if mode == "db":
+        from app.store_db import open_db_store  # lazy: store_db imports this module
+
+        store: UiStore = open_db_store(env)
+    else:
+        store = FileStore(paths)
     return Services(
-        store=FileStore(paths),
+        store=store,
+        mode=mode,
         paths=paths,
         user=lambda: resolve_user(None),
         gateway=gateway,

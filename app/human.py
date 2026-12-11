@@ -35,7 +35,9 @@ SCHEMA = "human_scores.v1"
 
 
 class RescoreRefused(Exception):
-    def __init__(self, code: Literal["locked", "reanalysis_pending", "inputs_changed"]) -> None:
+    def __init__(
+        self, code: Literal["locked", "reanalysis_pending", "inputs_changed", "database_mode"]
+    ) -> None:
         super().__init__(code)
         self.code = code
 
@@ -240,6 +242,8 @@ def _inputs_changed(paths: Paths, tender_id: int, record: MemoRecord) -> bool:
 
 def save_and_rescore(services: Services, tender_id: int, scores: HumanScores) -> int:
     """Re-score the current memo with new human scores. Returns the new version number."""
+    if services.mode == "db":
+        raise RescoreRefused("database_mode")
     store, paths = services.store, services.paths
     if store is None or paths is None:
         raise RescoreRefused("reanalysis_pending")

@@ -29,6 +29,10 @@ log = logging.getLogger(__name__)
 _VERSION_FILE = re.compile(r"^memo_v(\d+)\.json$")
 
 
+class DatabaseUnreachable(Exception):
+    """The database could not be reached or answered with a connection error (no URL inside)."""
+
+
 @dataclass(frozen=True, slots=True)
 class InboxRow:
     tender_id: int

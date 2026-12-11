@@ -32,6 +32,13 @@ def _text(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def contacts_for(services: Any, tender_id: int) -> list[ContactView]:
+    """Contacts of an approved tender: the files in file mode, the database in database mode."""
+    if getattr(services, "mode", "file") == "db":
+        return services.store.approved_contacts(tender_id)
+    return contacts_for_approved_memo(services.paths, tender_id)
+
+
 def contacts_for_approved_memo(paths: Paths, tender_id: int) -> list[ContactView]:
     """The contact rows of a tender, or ``[]`` when it has no approved line or no readable file."""
     approvals = FileStore(paths).approvals_for_tender(tender_id)

@@ -16,8 +16,6 @@ import ast
 import tomllib
 from pathlib import Path
 
-import pytest
-
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
@@ -122,21 +120,58 @@ def test_no_forbidden_imports_in_app() -> None:
             )
 
 
-def test_no_db_imports_in_app() -> None:
-    """app/ must not import from db/."""
+DB_IMPORTER = "app/store_db.py"
+
+
+def db_import_lines(source: str) -> list[int]:
+    """Line numbers of imports from the db package in ``source``."""
+    tree = ast.parse(source)
+    lines: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".")[0] == "db":
+                lines.append(node.lineno)
+        elif isinstance(node, ast.Import):
+            lines += [node.lineno for a in node.names if a.name.split(".")[0] == "db"]
+    return lines
+
+
+def forbidden_in(source: str) -> list[str]:
+    return [m for m in FORBIDDEN_IMPORTS if any(m == x for x in _roots(source))]
+
+
+def _roots(source: str) -> set[str]:
+    tree = ast.parse(source)
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            out.add(node.module.split(".")[0])
+    return out
+
+
+def test_db_imported_only_in_store_db() -> None:
+    """Only app/store_db.py may import from db/."""
     for py_file in _collect_py_files(APP_DIR):
-        source = py_file.read_text(encoding="utf-8")
-        try:
-            tree = ast.parse(source, filename=str(py_file))
-        except SyntaxError:
-            continue
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.ImportFrom)
-                and node.module
-                and node.module.split(".")[0] == "db"
-            ):
-                pytest.fail(f"Forbidden import from db in {_relative_path(py_file)}:{node.lineno}")
+        rel = _relative_path(py_file)
+        lines = db_import_lines(py_file.read_text(encoding="utf-8"))
+        if rel == DB_IMPORTER:
+            assert lines, "store_db.py is expected to import db/"
+        else:
+            assert not lines, f"Forbidden import from db in {rel}:{lines[0]}"
+
+
+def test_the_checker_catches_a_planted_import() -> None:
+    planted = "import sqlalchemy\nfrom db.ui_store import read\n"
+    assert forbidden_in(planted) == ["sqlalchemy"]
+    assert db_import_lines(planted) == [2]
+    assert forbidden_in((ROOT / DB_IMPORTER).read_text(encoding="utf-8")) == []
+
+
+def test_db_never_imports_app() -> None:
+    for py_file in _collect_py_files(ROOT / "db"):
+        assert "app" not in _roots(py_file.read_text(encoding="utf-8")), py_file.name
 
 
 # ---------------------------------------------------------------------------

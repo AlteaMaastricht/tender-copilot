@@ -7,6 +7,7 @@ import streamlit as st
 from streamlit.errors import StreamlitPageNotFoundError
 
 from app.approvals import DecisionRefused, DryRunNotWritten, decide
+from app.chat import DB_MODE_TEXT
 from app.human import (
     RATIONALE_MAX,
     RescoreRefused,
@@ -26,9 +27,9 @@ from app.memo_view import (
     REFUSAL_TEXT,
     RISK_HEADERS,
     ContactsUnreadable,
-    build_redactor,
     citation_views,
     load_memo,
+    redactor_for,
     refusal_code,
     sections,
 )
@@ -175,7 +176,7 @@ else:
 
     st.header("Citations")
     try:
-        redactor, show_text = build_redactor(paths, tender_id), True
+        redactor, show_text = redactor_for(services, tender_id), True
     except ContactsUnreadable:  # names unknown: do not show page text
         redactor, show_text = Redactor([]), False
         st.warning("The contact list of this tender cannot be read, so page text is hidden.")
@@ -203,6 +204,8 @@ reason_approve = refusal_code(record, approvals, now, "approved")
 reason_reject = refusal_code(record, approvals, now, "rejected")
 if decided_here:
     st.caption("This memo has been decided. A decision cannot be changed here.")
+elif services.mode == "db":
+    st.caption("Decisions in database mode are not available yet (step UD3).")
 else:
     with st.form("decision"):
         comment = st.text_area("Comment (required for a rejection, or approving a no-bid)")
@@ -248,6 +251,7 @@ _RESCORE_TEXT = {
     "locked": "The scores can no longer be changed: the memo is decided, cancelled or not current.",
     "reanalysis_pending": "The tender needs a new analysis before it can be re-scored.",
     "inputs_changed": "The analysis files changed after this memo was written. Run it again.",
+    "database_mode": "Human scores are not available in database mode.",
 }
 
 
@@ -270,7 +274,9 @@ def _rescore(scores: HumanScores) -> None:
 
 approved_tender = any(a.decision == "approved" for a in approvals)
 decided_memo = any(a.memo_sha256 == record.memo_sha256 for a in approvals)
-if memo is not None and editable(record, approved_tender, decided_memo):
+if services.mode == "db":
+    st.caption(DB_MODE_TEXT)
+elif memo is not None and editable(record, approved_tender, decided_memo):
     st.header("Human scores")
     scores_notice = st.session_state.pop("scores_notice", None)
     if scores_notice:

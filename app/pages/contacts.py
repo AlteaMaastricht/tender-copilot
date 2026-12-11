@@ -5,18 +5,18 @@ No cache, no session state, no download button. Personal data is read on every r
 
 import streamlit as st
 
-from app.contacts_view import contacts_for_approved_memo
+from app.contacts_view import contacts_for
 
 st.title("Contacts")
 services = st.session_state.get("services")
-paths = getattr(services, "paths", None)
+store = getattr(services, "store", None)
 raw = st.query_params.get("tender")
 tender_id = int(raw) if isinstance(raw, str) and raw.isdigit() else None
-if paths is None or tender_id is None:
+if store is None or tender_id is None:
     st.info("Open the contacts from the memo of an approved tender.")
     st.stop()
 
-rows = contacts_for_approved_memo(paths, tender_id)
+rows = contacts_for(services, tender_id)
 if not rows:
     st.info("Contacts are shown only for an approved memo.")
     st.stop()

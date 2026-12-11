@@ -607,3 +607,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no fix rounds, no findings).
 - Tests: with TEST_DATABASE_URL 2436 passed, 1 skipped (embed model); 137 db tests ran. make lint clean (ruff check and format --check).
 - Open: nothing for this step.
+
+## Entry 16b, step UD2: DbStore, services wiring, pages in database mode (11 Dec 2026), PASS
+- Files: `app/store_db.py` (new), `app/store.py`, `app/services.py`, `app/memo_view.py`, `app/contacts_view.py`, `app/chat.py`, `app/human.py`, `app/approvals.py` (decide raises NotImplementedError for a non-FileStore until UD3), `app/streamlit_app.py` (DatabaseUnreachable → "The database is not reachable.", no fallback), `app/pages/memo.py`, `app/pages/chat.py`, `app/pages/contacts.py`, `db/ui_store.py` (DatabaseUnavailable), `tests/test_ui_boundaries.py`, `tests/test_services.py`, `tests/db_ui_seed.py` (new), `tests/test_ui_store_db.py` (new), `tests/test_ui_db_pages.py` (new).
+- Review: PASS (no fix rounds).
+- Tests: with TEST_DATABASE_URL 2452 passed, 1 skipped (embed model); 149 db tests ran. make lint clean.
+- Open (low, reviewer, passed to UD3): the planted-import test uses `forbidden_in`/`db_import_lines` while `test_no_forbidden_imports_in_app` uses `_imports_in_file` (route both through one helper); the DatabaseUnreachable handler in app/streamlit_app.py has no test. Memo page shows "Decisions in database mode are not available yet (step UD3)" until UD3.

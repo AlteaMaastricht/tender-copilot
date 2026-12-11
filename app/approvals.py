@@ -88,6 +88,8 @@ def decide(
     comment: str | None,
     now: datetime,
 ) -> ApprovalRecord:
+    if not isinstance(store, FileStore):
+        raise NotImplementedError("decisions in database mode are built in step UD3")
     name = _clean(user).strip()
     if not name or len(name) > USER_MAX:
         raise DecisionRefused("bad_user")

@@ -37,6 +37,10 @@ STOP_TEXT: dict[str, str] = {
     "tool_errors": "Too many tool errors. Try again or ask differently.",
     "model_error": "The model could not answer. Try again later.",
 }
+DB_MODE_TEXT = (
+    "Chat and human scores are available in file mode until the daily job fills the database "
+    "(entry 13)."
+)
 DECLINE_TEXT = "This question is not about this tender, so it was not answered."
 REFUSAL_TEXT: dict[str, str] = {
     "chat_off": "Chat is off: CHAT_DAILY_CAP_USD is not set.",
@@ -220,6 +224,8 @@ def _show(
 
 def ask(services: Services, session: ChatSession, question: str) -> ChatShown:
     """Answer one question. Raises ``ChatRefused`` before any model call when not allowed."""
+    if services.mode == "db":
+        raise ChatRefused("chat_off")
     config = services.config
     if config.chat_cap_usd is None:
         raise ChatRefused("chat_off")
@@ -269,6 +275,8 @@ def ask(services: Services, session: ChatSession, question: str) -> ChatShown:
 
 
 def cap_state(services: Services) -> str:
+    if services.mode == "db":
+        return DB_MODE_TEXT
     cap = services.config.chat_cap_usd
     if cap is None:
         return REFUSAL_TEXT["chat_off"]

@@ -127,7 +127,7 @@ Plan: docs/plans/database.md B0–B10 (B7 already built; B0 may be built but unc
 Needs: DATABASE_URL in .env (blocked until present).
 Approvals: dependencies sqlalchemy 2.1.6, psycopg[binary] 3.3.6, pgvector 0.5.1; no alembic, no testcontainers. Local Postgres 16 with pgvector from Homebrew. CI uses a Postgres service container. Section 2 decisions by the decider. The prompt version is recorded on every assessment and memo row (a test fails if one is saved without it). Reviewer on Opus.
 
-## 16b. UI on the database — running
+## 16b. UI on the database — done (e88e261, a874fdf, 0152de6, c81bf6f, 7cf9086)
 Depends on: 12, 16.
 Approvals: the Streamlit UI reads tenders, memos and approvals from the database through db/ instead of files; approve/reject writes an approvals row; the file-based mode stays available as a fallback flag for the demo. The UI shows an EU AI Act transparency notice: what the tool does, that a human approves before anything is written to the CRM, and that it can be wrong. Tests for the approval write path against the test database.
 

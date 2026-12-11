@@ -613,3 +613,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no fix rounds).
 - Tests: with TEST_DATABASE_URL 2452 passed, 1 skipped (embed model); 149 db tests ran. make lint clean.
 - Open (low, reviewer, passed to UD3): the planted-import test uses `forbidden_in`/`db_import_lines` while `test_no_forbidden_imports_in_app` uses `_imports_in_file` (route both through one helper); the DatabaseUnreachable handler in app/streamlit_app.py has no test. Memo page shows "Decisions in database mode are not available yet (step UD3)" until UD3.
+
+## Entry 16b, step UD3: Approval write path in database mode, docs, headless walk-through (11 Dec 2026), PASS
+- Files: `db/approvals.py` (new), `app/approvals.py` (build_decision shared by both modes; decide unchanged for FileStore), `app/store_db.py` (record_decision under FOR UPDATE), `app/crm_dry_run.py` (store-gated; database mode writes data/crm_dry_run/db/<id>.json), `app/pages/memo.py` (UD2 stub removed), `docs/ARCHITECTURE.md` (2.1, 2.7, 2.8 per APD21), `tests/test_approvals_db.py` (new, 13 db tests), `tests/test_ui_db_walkthrough.py` (new), `tests/test_ui_boundaries.py` (one shared import checker; write-path AST tests), `tests/test_ui_db_pages.py` (DatabaseUnreachable AppTest).
+- Review: PASS (no fix rounds, no findings). Both UD2 low findings fixed.
+- Tests: with TEST_DATABASE_URL 2468 passed, 1 skipped (embed model); 162 db tests ran. make lint clean.
+- Deviation (accepted by review): write_crm_dry_run signature is (paths, tender_id, payload, *, store=None, subdir=None) so file-mode callers and tests stay unchanged.
+- Open: database mode shows real data only after entry 13 fills the tables; chat and human scores in database mode wait for entry 13; HubSpot in entry 17; Arthur's browser walk-through of database mode follows 13-live. `record_decision` is not on the UiStore protocol (type: ignore at the call).

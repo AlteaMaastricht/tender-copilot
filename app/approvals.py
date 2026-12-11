@@ -9,13 +9,14 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import datetime
 from typing import Literal
 
 from app.crm_dry_run import DryRunRefused, build_payload, write_crm_dry_run
 from app.paths import Paths
-from app.store import ApprovalRecord, FileStore
+from app.store import ApprovalRecord, FileStore, MemoRecord, UiStore
 
 COMMENT_MAX = 1_000
 USER_MAX = 100
@@ -77,8 +78,52 @@ def append_decision(paths: Paths, record: ApprovalRecord) -> None:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def build_decision(
+    memo: MemoRecord | None,
+    existing: Sequence[ApprovalRecord],
+    decision: Literal["approved", "rejected"],
+    *,
+    version: int,
+    name: str,
+    text: str,
+    now: datetime,
+) -> tuple[ApprovalRecord, bool]:
+    """The refusal rules, pure. Returns the record and whether a CRM dry run follows."""
+    if memo is None:
+        raise DecisionRefused("unknown_memo")
+    recommendation = str(memo.content.get("recommendation", ""))
+    if comment_required(decision, recommendation) and not text:
+        raise DecisionRefused("comment_required")
+    if not memo.is_current:
+        raise DecisionRefused("stale_memo")
+    if memo.is_cancelled:
+        raise DecisionRefused("cancelled")
+    if memo.tender_status != "memo_ready":
+        raise DecisionRefused("reanalysis_pending")
+    same = next((a for a in existing if a.memo_sha256 == memo.memo_sha256), None)
+    if same is not None:
+        raise DecisionRefused("already_decided", same)
+    if any(a.decision == "approved" for a in existing):
+        raise DecisionRefused("tender_approved")
+    if decision == "approved" and memo.deadline_at is not None and memo.deadline_at <= now:
+        raise DecisionRefused("closed")
+    make_dry_run = decision == "approved" and recommendation != "no_bid"
+    record = ApprovalRecord(
+        tender_id=memo.tender_id,
+        memo_version=version,
+        memo_sha256=memo.memo_sha256,
+        decision=decision,
+        decided_by=name,
+        comment=text or None,
+        decided_at=now,
+        recommendation=recommendation,
+        crm_status="pending" if make_dry_run else "not_applicable",
+    )
+    return record, make_dry_run
+
+
 def decide(
-    store: FileStore,
+    store: UiStore,
     paths: Paths,
     tender_id: int,
     version: int,
@@ -88,8 +133,6 @@ def decide(
     comment: str | None,
     now: datetime,
 ) -> ApprovalRecord:
-    if not isinstance(store, FileStore):
-        raise NotImplementedError("decisions in database mode are built in step UD3")
     name = _clean(user).strip()
     if not name or len(name) > USER_MAX:
         raise DecisionRefused("bad_user")
@@ -97,54 +140,43 @@ def decide(
     if len(text) > COMMENT_MAX:
         raise DecisionRefused("comment_too_long")
 
-    paths.APPROVALS.parent.mkdir(parents=True, exist_ok=True)
-    with paths.APPROVALS.open("a", encoding="utf-8") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        try:
-            memo = store.memo(tender_id, version)
-            if memo is None:
-                raise DecisionRefused("unknown_memo")
-            recommendation = str(memo.content.get("recommendation", ""))
-            if comment_required(decision, recommendation) and not text:
-                raise DecisionRefused("comment_required")
-            if not memo.is_current:
-                raise DecisionRefused("stale_memo")
-            if memo.is_cancelled:
-                raise DecisionRefused("cancelled")
-            if memo.tender_status != "memo_ready":
-                raise DecisionRefused("reanalysis_pending")
-            existing = store.approvals_for_tender(tender_id)
-            same = next((a for a in existing if a.memo_sha256 == memo.memo_sha256), None)
-            if same is not None:
-                raise DecisionRefused("already_decided", same)
-            if any(a.decision == "approved" for a in existing):
-                raise DecisionRefused("tender_approved")
-            if decision == "approved" and memo.deadline_at is not None and memo.deadline_at <= now:
-                raise DecisionRefused("closed")
-            make_dry_run = decision == "approved" and recommendation != "no_bid"
-            record = ApprovalRecord(
-                tender_id=tender_id,
-                memo_version=version,
-                memo_sha256=memo.memo_sha256,
-                decision=decision,
-                decided_by=name,
-                comment=text or None,
-                decided_at=now,
-                recommendation=recommendation,
-                crm_status="pending" if make_dry_run else "not_applicable",
-            )
-            handle.write(_line(record) + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+    def build(
+        memo: MemoRecord | None, existing: Sequence[ApprovalRecord]
+    ) -> tuple[ApprovalRecord, bool]:
+        return build_decision(
+            memo, existing, decision, version=version, name=name, text=text, now=now
+        )
+
+    if isinstance(store, FileStore):
+        paths.APPROVALS.parent.mkdir(parents=True, exist_ok=True)
+        with paths.APPROVALS.open("a", encoding="utf-8") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            try:
+                memo = store.memo(tender_id, version)
+                record, make_dry_run = build(memo, store.approvals_for_tender(tender_id))
+                handle.write(_line(record) + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+        subdir = None
+    else:
+        record, make_dry_run = store.record_decision(tender_id, version, build)  # type: ignore[attr-defined]
+        memo = store.memo(tender_id, version) if make_dry_run else None
+        subdir = "db"
 
     if make_dry_run:
         tender = store.tender_display(tender_id)
-        if tender is None:
+        if tender is None or memo is None:
             raise DryRunNotWritten(record, "tender display unavailable")
         try:
-            write_crm_dry_run(paths, tender_id, build_payload(memo, tender, record))
+            write_crm_dry_run(
+                paths,
+                tender_id,
+                build_payload(memo, tender, record),
+                store=store,
+                subdir=subdir,
+            )
         except (OSError, DryRunRefused) as exc:
             raise DryRunNotWritten(record, type(exc).__name__) from exc
     return record

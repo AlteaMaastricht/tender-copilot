@@ -9,11 +9,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from pydantic import ValidationError
 
+from app.approvals import DecisionRefused
 from app.contacts_view import ContactView
 from app.services import ServicesUnavailable
 from app.store import (
@@ -25,6 +26,7 @@ from app.store import (
     TenderDisplay,
     VersionRow,
 )
+from db import approvals as db_approvals
 from db import contacts as db_contacts
 from db import ui_store
 from db.engine import database_url, make_engine
@@ -54,6 +56,27 @@ def _rendered(row: ui_store.MemoRow) -> str:
         return render_markdown(Memo.model_validate(row.content))
     except (ValidationError, ValueError, KeyError, TypeError):
         return ""
+
+
+def _memo_record(m: ui_store.MemoRow, t: ui_store.TenderView) -> MemoRecord:
+    return MemoRecord(
+        tender_id=m.tender_id,
+        version=m.version,
+        is_current=m.is_current,
+        created_at=m.created_at,
+        memo_sha256=memo_sha256(m.content),
+        content=m.content,
+        rendered_md=_rendered(m),
+        prompt_version=m.prompt_version,
+        model=m.model or "",
+        tender_status=_status(t.status),
+        is_cancelled=t.is_cancelled,
+        deadline_at=t.deadline_at,
+        deadline_has_time=t.deadline_has_time,
+        tenderned_id=t.tenderned_id,
+        documents_url=t.documents_url,
+        documents_access=t.documents_access or "none",
+    )
 
 
 class _DbDocs:
@@ -142,26 +165,7 @@ class DbStore:
         with self._read() as conn:
             m = ui_store.memo(conn, tender_id, version)
             t = ui_store.tender(conn, tender_id)
-        if m is None or t is None:
-            return None
-        return MemoRecord(
-            tender_id=tender_id,
-            version=m.version,
-            is_current=m.is_current,
-            created_at=m.created_at,
-            memo_sha256=memo_sha256(m.content),
-            content=m.content,
-            rendered_md=_rendered(m),
-            prompt_version=m.prompt_version,
-            model=m.model or "",
-            tender_status=_status(t.status),
-            is_cancelled=t.is_cancelled,
-            deadline_at=t.deadline_at,
-            deadline_has_time=t.deadline_has_time,
-            tenderned_id=t.tenderned_id,
-            documents_url=t.documents_url,
-            documents_access=t.documents_access or "none",
-        )
+        return _memo_record(m, t) if m is not None and t is not None else None
 
     def current_version(self, tender_id: int) -> int | None:
         with self._read() as conn:
@@ -210,6 +214,51 @@ class DbStore:
     def approvals_for_tender(self, tender_id: int) -> list[ApprovalRecord]:
         with self._read() as conn:
             return self._approvals(conn, tender_id)
+
+    # -- decision --------------------------------------------------------------------------
+
+    def record_decision(
+        self,
+        tender_id: int,
+        version: int,
+        build: Callable[[MemoRecord | None, Sequence[ApprovalRecord]], tuple[ApprovalRecord, bool]],
+    ) -> tuple[ApprovalRecord, bool]:
+        """Run ``build`` (the refusal rules) and insert the approval under a tender row lock.
+
+        The only call of ``insert_approval`` from ``app/``. Returns after the commit.
+        """
+        try:
+            with db_approvals.decision_transaction(self._engine) as conn:
+                if not db_approvals.lock_tender(conn, tender_id):
+                    build(None, [])
+                    raise DecisionRefused("unknown_memo")  # build always raises for None
+                row = ui_store.memo(conn, tender_id, version)
+                tender = ui_store.tender(conn, tender_id)
+                memo = _memo_record(row, tender) if row is not None and tender else None
+                record, dry = build(memo, self._approvals(conn, tender_id))
+                assert row is not None
+                db_approvals.insert_approval(
+                    conn,
+                    memo_id=row.id,
+                    decision=record.decision,
+                    decided_by=record.decided_by,
+                    comment=record.comment,
+                    decided_at=record.decided_at,
+                    crm_status="pending" if dry else "not_applicable",
+                )
+        except ui_store.DatabaseUnavailable:
+            raise DatabaseUnreachable("the database is not reachable") from None
+        except db_approvals.ApprovalExists:
+            first = next(
+                (
+                    a
+                    for a in self.approvals_for_tender(tender_id)
+                    if memo is not None and a.memo_sha256 == memo.memo_sha256
+                ),
+                None,
+            )
+            raise DecisionRefused("already_decided", first) from None
+        return record, dry
 
     # -- extras ----------------------------------------------------------------------------
 

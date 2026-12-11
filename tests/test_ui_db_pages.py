@@ -138,7 +138,7 @@ def test_memo_page_citation_panel_is_redacted_and_leaks_nothing(clean_db, tmp_pa
         "scores" not in str(b.label).lower() for b in at.get("form_submit_button")
     )
     assert not any(s.label == "Win probability" for s in at.selectbox)
-    assert any("not available" in c.value for c in at.caption)
+    assert any(b.label == "Approve (bid)" for b in at.button)  # decisions work (UD3)
     assert len(provider.requests) == 0
 
 
@@ -199,3 +199,26 @@ def test_database_mode_builds_services_without_connecting(
     assert services.mode == "db"
     assert isinstance(services.store, DbStore)
     assert not (tmp_path / "approvals.jsonl").exists()
+
+
+class _UnreachableStore:
+    """A store whose reads fail as an unreachable database does (no URL in the message)."""
+
+    def inbox(self):
+        from app.store import DatabaseUnreachable
+
+        raise DatabaseUnreachable("the database is not reachable")
+
+
+def test_an_unreachable_database_shows_one_plain_error(tmp_path: Path) -> None:
+    services = Services(
+        store=_UnreachableStore(),  # type: ignore[arg-type]
+        mode="db",
+        paths=Paths(DATA_ROOT=tmp_path / "data"),
+        now=lambda: NOW,
+    )
+    at = _entry(services).run()
+    assert not at.exception
+    assert [e.value for e in at.error] == ["The database is not reachable."]
+    shown = "\n".join(_values(at))
+    assert "postgresql" not in shown and "://" not in shown

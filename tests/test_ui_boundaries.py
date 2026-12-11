@@ -111,13 +111,22 @@ def test_streamlit_only_in_allowed_files() -> None:
 FORBIDDEN_IMPORTS = frozenset({"sqlalchemy", "psycopg", "anthropic", "mistralai", "openai", "crm"})
 
 
+def forbidden_imports(source: str) -> list[tuple[str, int]]:
+    """(module, line) for every forbidden import in ``source``. The one checker for app/."""
+    found: list[tuple[str, int]] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [(a.name.split(".")[0], node.lineno) for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.append((node.module.split(".")[0], node.lineno))
+    return [(m, n) for m, n in found if m in FORBIDDEN_IMPORTS]
+
+
 def test_no_forbidden_imports_in_app() -> None:
     """app/ must not import sqlalchemy, psycopg, anthropic, mistralai, openai or crm."""
     for py_file in _collect_py_files(APP_DIR):
-        for module, lineno in _imports_in_file(py_file):
-            assert module not in FORBIDDEN_IMPORTS, (
-                f"Forbidden import {module!r} in {_relative_path(py_file)}:{lineno}"
-            )
+        bad = forbidden_imports(py_file.read_text(encoding="utf-8"))
+        assert not bad, f"Forbidden import {bad[0][0]!r} in {_relative_path(py_file)}:{bad[0][1]}"
 
 
 DB_IMPORTER = "app/store_db.py"
@@ -134,10 +143,6 @@ def db_import_lines(source: str) -> list[int]:
         elif isinstance(node, ast.Import):
             lines += [node.lineno for a in node.names if a.name.split(".")[0] == "db"]
     return lines
-
-
-def forbidden_in(source: str) -> list[str]:
-    return [m for m in FORBIDDEN_IMPORTS if any(m == x for x in _roots(source))]
 
 
 def _roots(source: str) -> set[str]:
@@ -164,14 +169,48 @@ def test_db_imported_only_in_store_db() -> None:
 
 def test_the_checker_catches_a_planted_import() -> None:
     planted = "import sqlalchemy\nfrom db.ui_store import read\n"
-    assert forbidden_in(planted) == ["sqlalchemy"]
+    assert forbidden_imports(planted) == [("sqlalchemy", 1)]
     assert db_import_lines(planted) == [2]
-    assert forbidden_in((ROOT / DB_IMPORTER).read_text(encoding="utf-8")) == []
+    assert forbidden_imports((ROOT / DB_IMPORTER).read_text(encoding="utf-8")) == []
 
 
 def test_db_never_imports_app() -> None:
     for py_file in _collect_py_files(ROOT / "db"):
         assert "app" not in _roots(py_file.read_text(encoding="utf-8")), py_file.name
+
+
+def _calls(source: str, name: str) -> list[int]:
+    """Lines where ``name`` is referenced as a name or attribute."""
+    return [
+        n.lineno
+        for n in ast.walk(ast.parse(source))
+        if (isinstance(n, ast.Attribute) and n.attr == name)
+        or (isinstance(n, ast.Name) and n.id == name)
+    ]
+
+
+def test_insert_approval_is_referenced_only_in_record_decision() -> None:
+    for py_file in _collect_py_files(APP_DIR):
+        source = py_file.read_text(encoding="utf-8")
+        lines = _calls(source, "insert_approval")
+        if _relative_path(py_file) != DB_IMPORTER:
+            assert not lines, f"insert_approval referenced in {_relative_path(py_file)}"
+            continue
+        (record_decision,) = (
+            n
+            for n in ast.walk(ast.parse(source))
+            if isinstance(n, ast.FunctionDef) and n.name == "record_decision"
+        )
+        assert lines
+        assert all(record_decision.lineno <= n <= record_decision.end_lineno for n in lines)
+
+
+def test_record_decision_is_called_only_from_app_approvals() -> None:
+    for py_file in _collect_py_files(APP_DIR):
+        lines = _calls(py_file.read_text(encoding="utf-8"), "record_decision")
+        if _relative_path(py_file) in ("app/approvals.py", DB_IMPORTER):
+            continue
+        assert not lines, f"record_decision referenced in {_relative_path(py_file)}"
 
 
 # ---------------------------------------------------------------------------

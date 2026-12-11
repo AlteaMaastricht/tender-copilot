@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.paths import Paths
-from app.store import ApprovalRecord, FileStore, MemoRecord, TenderDisplay
+from app.store import ApprovalRecord, FileStore, MemoRecord, TenderDisplay, UiStore
 
 
 class DryRunRefused(Exception):
@@ -59,17 +59,30 @@ def build_payload(record: MemoRecord, tender: TenderDisplay, approval: ApprovalR
     }
 
 
-def write_crm_dry_run(paths: Paths, tender_id: int, payload: dict) -> Path:
-    """Write ``crm_dry_run/<tender_id>.json``; the same input gives the same bytes."""
+def write_crm_dry_run(
+    paths: Paths,
+    tender_id: int,
+    payload: dict,
+    *,
+    store: UiStore | None = None,
+    subdir: str | None = None,
+) -> Path:
+    """Write ``crm_dry_run/[<subdir>/]<tender_id>.json``; the same input gives the same bytes.
+
+    The approved-record gate reads ``store`` (a ``FileStore`` over ``paths`` when omitted).
+    Database mode passes its ``DbStore`` and ``subdir="db"``.
+    """
+    gate = store if store is not None else FileStore(paths)
     approved = [
         a
-        for a in FileStore(paths).approvals_for_tender(tender_id)
+        for a in gate.approvals_for_tender(tender_id)
         if a.decision == "approved" and a.memo_sha256 == payload.get("memo_sha256")
     ]
     if not approved:
         raise DryRunRefused(f"no approved record for tender {tender_id}")
-    paths.CRM_DRY_RUN.mkdir(parents=True, exist_ok=True)
-    target = paths.CRM_DRY_RUN / f"{tender_id}.json"
+    folder = paths.CRM_DRY_RUN / subdir if subdir else paths.CRM_DRY_RUN
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{tender_id}.json"
     body = {
         "schema": "crm_dry_run.v1",
         "tender_id": tender_id,

@@ -204,8 +204,6 @@ reason_approve = refusal_code(record, approvals, now, "approved")
 reason_reject = refusal_code(record, approvals, now, "rejected")
 if decided_here:
     st.caption("This memo has been decided. A decision cannot be changed here.")
-elif services.mode == "db":
-    st.caption("Decisions in database mode are not available yet (step UD3).")
 else:
     with st.form("decision"):
         comment = st.text_area("Comment (required for a rejection, or approving a no-bid)")

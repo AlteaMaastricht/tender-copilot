@@ -4,6 +4,7 @@ The real snapshot under data/ is excluded from Docker builds. This script create
 only fictional buyer names, invented tender text and invented source-page excerpts.
 No contact files are generated.
 """
+
 from __future__ import annotations
 
 import json

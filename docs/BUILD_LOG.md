@@ -600,3 +600,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no fix rounds).
 - Tests: with TEST_DATABASE_URL 2427 passed, 1 skipped (embed model). ruff check clean; ruff format --check fails only on demo_seed.py, pre-existing at HEAD (Render preview commit 82a7112), not touched by this step.
 - Open (low, reviewer): the notice and caption are rendered by AppTest on the inbox only; the memo, chat and contacts pages are covered by a source-order check of the entry file, because AppTest.switch_page runs the page without the entry file. demo_seed.py formatting. APD19 is still "owner confirmation pending" (Arthur).
+
+## Entry 16b, step UD1: Database queries, UI reads and contacts (11 Dec 2026), PASS
+- Files: `db/ui_store.py` (new), `db/contacts.py` (new), `db/retention.py` (docstring), `tests/db_seed.py` (new), `tests/test_db_ui_store.py` (new), `tests/test_db_contacts.py` (new), `tests/test_db_contacts_rule.py` (new); `docs/DECISIONS.md` (APD22). Separate commit: `demo_seed.py` ruff format only (APD22, one blank line).
+- Gate: decider APD22 (demo_seed.py lint fix). Builder run interrupted once by an API connection error and resumed.
+- Review: PASS (no fix rounds, no findings).
+- Tests: with TEST_DATABASE_URL 2436 passed, 1 skipped (embed model); 137 db tests ran. make lint clean (ruff check and format --check).
+- Open: nothing for this step.

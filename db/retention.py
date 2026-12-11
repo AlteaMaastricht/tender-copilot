@@ -9,8 +9,8 @@ Three functions that are called at the end of the daily job:
 - `purge_payloads`  – delegate to `PayloadStore.purge` (existing 30-day rule).
 
 Privacy note: this module is one of exactly two places in `db/` that may name
-the ``contacts`` table (the other is `db/tender_store.TenderStore.contact_rows`).
-The nightly rule-2 test checks that no other module contains such SQL.
+the ``contacts`` table (the other is `db/contacts.py`). tests/test_db_contacts_rule.py
+checks that no other module contains such SQL.
 """
 
 from __future__ import annotations

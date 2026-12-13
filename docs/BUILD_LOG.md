@@ -646,3 +646,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no findings after fix round 1).
 - Tests: 2407 passed, 181 skipped (db/model, pre-existing). ruff clean.
 - Open: nothing for this step.
+
+## Entry 17, step C4: HubSpot calls and sync (13 Dec 2026), PASS
+- Files: `crm/hubspot.py` (new), `tests/test_crm_sync.py` (new).
+- Review: PASS (Opus, no fix rounds). Low finding: `max_posts=2` enables 1 repeat, matching test spec "one repeated POST"; `_UNKNOWN_WAITS[1]` is dead code. Not a bug.
+- Tests: 17 passed (test_crm_sync.py); 2407 passed, 181 skipped full suite. ruff clean.
+- Open: nothing for this step.

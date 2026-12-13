@@ -136,13 +136,20 @@ Depends on: 12, 16b.
 Needs: HUBSPOT_TOKEN in .env (blocked until present).
 Approvals: crm/hubspot.py as docs/plans/crm.md states; runs only after an approved approvals row; idempotent (one memo, one deal). Token from a free developer or sandbox account. One live test: one approved memo creates one deal, a second run creates none. Reviewer on Opus.
 
-## 18. Deployment on the VM — todo
+## 18. Deployment files (no VM) — todo
 Depends on: 12, 16b.
-Needs: DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_DOMAIN in .env (blocked until present).
-Approvals: docs/plans/deploy.md. Dockerfile to `uv sync --frozen`, copying prompts/, kb/ and COMPANY.md; image build in CI. Docker compose with Postgres 16 + pgvector, the app, Caddy for HTTPS; secrets from .env on the VM, never in git; nightly database backup. The daily job by cron is not part of this entry (see 18-cron). Network: SSH to DEPLOY_HOST and package registries only. Reviewer on Opus.
+Approvals: docs/plans/deploy.md, sections V0–V4 only.
+Build: Dockerfile (uv sync --frozen; copies prompts/, kb/, COMPANY.md), .dockerignore, infra/Caddyfile, infra/entrypoint.sh, the compose file, deploy and backup scripts, env.prod.example (names only), jobs/check_env.py, and local tests for each.
+Network: none. No SSH, no VM, no live model or HubSpot calls. Reviewer on Opus.
+
+## 18a. HARD STOP: Arthur runs first deploy to the VPS — todo
+Depends on: 18.
+Needs: DNS A record tenders.02one.work → 162.19.229.149 (dig confirmed); ssh tender-ovh works; server .env written by hand on the VPS.
+Steps (Arthur runs these, not the loop): deploy.md V5 (first deploy), V6 (index), V7 (backups), and the acceptance checks in deploy.md.
+HARD STOP: the loop does not run this entry.
 
 ## 18b. Hybrid search on the VM — todo
-Depends on: 18.
+Depends on: 18a.
 Approvals: on the VM, install the embed extra (torch 2.14.1+cpu), download BAAI/bge-m3 at the pinned revision, build the embedding index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7: hit@5 and MRR@10 per language, Wilson intervals). Switch production search to hybrid if hit@5 does not drop. Record before and after in DECISIONS.md.
 
 ## 22. Model classifier fallback (D7, DD6) — todo
@@ -155,7 +162,7 @@ Plans: docs/plans/documents.md D1–D10 (D8 cancellations via isVroegtijdigBeein
 Approvals: network to TenderNed and TED only, anonymous, 2 s apart. The daily job schedules the 30-day purge of stored model payloads (ARCHITECTURE section on privacy: payloads purged after 30 days), with a test. Builds and tests with fakes and saved fixtures only; no live run in this entry. Reviewer on Opus.
 
 ## 18-cron. Daily job by cron on the VM — todo
-Depends on: 18, 13.
+Depends on: 13, 18a.
 Approvals: the cron/daily-job part split out of entry 18: schedule `make ingest` (the daily job of entry 13) by cron on the VM, with its logs kept on the VM. Network: SSH to DEPLOY_HOST only. Reviewer on Opus.
 
 ## Anthropic credit
@@ -183,7 +190,7 @@ Depends on: 13.
 Approvals: network to TenderNed and TED only, anonymous, 2 s apart. One live `make ingest` run limited to 5 new tenders, DAILY_STAGE2_CAP_USD=5 and DAILY_STAGE2_MAX_TENDERS=3 (Q12 interim). Reviewer on Opus.
 
 ## 19b. Final README and STATUS update — todo
-Depends on: 19, 11b, 12, 16b, 17, 18, 18b. Entry 13 is included if it is done by then.
+Depends on: 19, 11b, 12, 16b, 17, 18a, 18b. Entry 13 is included if it is done by then.
 Approvals: final README and docs/STATUS.md update after the build entries (12, 16b, 13, 17, 18, 18b, 11b), with the final numbers, what is built, what is not, and a "Roadmap" section that lists the three-model comparison (entry 14) as planned future work and says nothing implying it was run.
 
 ## 20. STOP — Arthur: demo video, CV, final push

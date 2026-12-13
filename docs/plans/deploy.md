@@ -6,7 +6,7 @@ Status: plan, 7 Dec 2026. Nothing in this file is built. Written for an implemen
 
 - **Provider.** OVH, not Hetzner. Provider-console items (firewall, automated backups, web console) are OVH's equivalents, and Arthur checks what the plan offers.
 - **Compose.** One file, the root `docker-compose.yml`. It already holds `db`, `api`, `app` (Streamlit) and `caddy`. Only `caddy` publishes ports (80 and 443). `db`, `api` and `app` publish none, so there is no 127.0.0.1 binding and no production override file. Deploy commands use plain `docker compose`, with no `-f infra/compose.prod.yml`.
-- **SSH.** Deploys go over SSH as `ubuntu` through the `tender-ovh` alias in Arthur's SSH config, which holds host, user and key. DEPLOY_HOST and DEPLOY_SSH_KEY are not used. A separate `deploy` user, `lock-root` and the sshd changes are deferred until after the first deploy (open item below).
+- **SSH.** Deploys go over SSH as `ubuntu` through the `tender-ovh` alias in Arthur's SSH config, which holds host, user and key. DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_DOMAIN are not used; the hostname is passed to `deploy.sh` as `--domain`. A separate `deploy` user, `lock-root` and the sshd changes are deferred until after the first deploy (open item below).
 - **Caddyfile.** The site address `tenders.02one.work` and the upstream `app:8501` are written in `infra/Caddyfile`. Only `BASIC_AUTH_USER` and `BASIC_AUTH_HASH` come from the VM `.env`.
 - **Still open from this amendment.** Add `ubuntu` to the `docker` group if it is not in it. Pin `caddy` and `pgvector` by digest. Add `mem_limit` values to the root compose. Add the CI `docker compose config -q` and `caddy validate` checks. Create the `deploy` user later (hardening).
 
@@ -49,7 +49,7 @@ Entry 18 builds V0–V7. It also builds V8 and V9 when their entries are done an
 ### Fixed rules for every step
 
 1. **No secrets in images, logs, git, command lines or the build context.** `.dockerignore` excludes `.env*` and `data/`. No `ARG` or `ENV` carries a key. Scripts never `source .env`, never `set -x`, and never echo a value. A test plants canary values and checks they appear in no output.
-2. **Keys only from `.env` on the VM.** Arthur writes `/srv/tender-copilot/shared/.env` on the VM himself (DV3). Compose passes it to containers through `env_file`. The loop never reads, writes, copies or prints any `.env`, local or remote. The one exception is `infra/deploy.sh`, which reads exactly one name from the local `.env` (DEPLOY_DOMAIN, for the final HTTPS check), by name, and nothing else (APD24: the SSH alias `tender-ovh` replaces DEPLOY_HOST and DEPLOY_SSH_KEY). Checks report variable names, never values.
+2. **Keys only from `.env` on the VM.** Arthur writes `/srv/tender-copilot/shared/.env` on the VM himself (DV3). Compose passes it to containers through `env_file`. The loop never reads, writes, copies or prints any `.env`, local or remote. There is no exception: `infra/deploy.sh` reads no `.env`. It takes the hostname as a required argument (`--domain tenders.02one.work`), and the SSH alias `tender-ovh` replaces DEPLOY_HOST and DEPLOY_SSH_KEY (APD24). Checks report variable names, never values.
 3. **No push from the loop.** Commits only as in CLAUDE.md. No images are pushed to any registry (DV2). CI image builds run only when Arthur pushes.
 4. **Only Caddy faces the internet.** Caddy publishes 80 and 443. Every other port is either internal to the compose network or bound to `127.0.0.1`. Docker-published ports bypass a host firewall such as ufw, so this rule is the real control and the Hetzner firewall is a second layer.
 5. **Everything is pinned.** Base images are pinned by exact tag and `@sha256` digest. Python packages come from `uv.lock` (`uv sync --frozen`). The model is pinned by revision and never downloaded at container start (`allow_download=False`). Only the explicit V6 command downloads it.
@@ -274,7 +274,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
     - Write `/etc/ssh/sshd_config.d/10-tender-copilot.conf` (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`; the `AllowUsers` line comes with the deferred `deploy` user); `sshd -t` before `systemctl reload ssh`.
   - `lock-root` (deferred, APD24: runs only after a `deploy` user exists and its login is verified): set `PermitRootLogin no` and `AllowUsers deploy`; `sshd -t`; reload.
 - `infra/deploy.sh` (on the Mac):
-  1. Use the SSH alias `tender-ovh` (host, user `ubuntu` and key live in Arthur's SSH config, not in the repo). Read DEPLOY_DOMAIN from `.env` by name (`grep -E '^NAME='`, no `source`). A missing name stops with "DEPLOY_DOMAIN is not set" (the name, not a value). No other name is read.
+  1. Use the SSH alias `tender-ovh` (host, user `ubuntu` and key live in Arthur's SSH config, not in the repo). Take the hostname from the required argument `--domain` (for example `--domain tenders.02one.work`); without it the script stops with a usage message. The script never reads or sources the local `.env`.
   2. Refuse when tracked files are changed (`git status --porcelain --untracked-files=no`).
   3. `git archive HEAD`, piped to `ssh tender-ovh`, unpacked into `releases/<sha>`. Link `releases/<sha>/.env` to `../../shared/.env`.
   4. On the VM: `docker compose build --build-arg GIT_COMMIT=<sha>`, then `up -d`, then point `current` at the new release.
@@ -282,7 +282,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
   6. Keep the last 3 releases.
   7. `--rollback` switches `current` back only when `db/migrations/` lists are equal, else stops.
   8. Print the SHA, the HTTP code and the service states only.
-- `infra/env.prod.example`: names and one-line comments, no values: `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `APP_ANTHROPIC_API_KEY`, `DEPLOY_DOMAIN`, `BASIC_AUTH_USER`, `BASIC_AUTH_HASH` (in single quotes, see section 4), `DAILY_STAGE2_CAP_USD`, `DAILY_STAGE2_MAX_TENDERS`, `STAGE1_MODEL`, `STAGE2_MODEL`, `DOCUMENTS_DIR`, `NOTICE_DIR`, `MODEL_CACHE_DIR`. The optional names `TENDERNED_*`, `MISTRAL_API_KEY` and `HUBSPOT_TOKEN` (entry 17) are commented.
+- `infra/env.prod.example`: names and one-line comments, no values: `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `APP_ANTHROPIC_API_KEY`, `BASIC_AUTH_USER`, `BASIC_AUTH_HASH` (in single quotes, see section 4), `DAILY_STAGE2_CAP_USD`, `DAILY_STAGE2_MAX_TENDERS`, `STAGE1_MODEL`, `STAGE2_MODEL`, `DOCUMENTS_DIR`, `NOTICE_DIR`, `MODEL_CACHE_DIR`. The optional names `TENDERNED_*`, `MISTRAL_API_KEY` and `HUBSPOT_TOKEN` (entry 17) are commented.
 - `jobs/check_env.py` (`python -m jobs.check_env`, run inside the `api` container, so it sees the values after compose loaded them):
   - Report `missing: NAME` for each required name absent.
   - Check `POSTGRES_PASSWORD` is not `tender` and is at least 20 characters.
@@ -295,7 +295,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 - `tests/test_check_env.py`: canary values in the environment never appear in stdout or stderr; each rule fails as named; mode 644 fails.
 - `tests/test_infra_scripts.py` for `deploy.sh`, with stub `git`, `ssh` and `curl` and a fake `.env` holding canary values for `APP_ANTHROPIC_API_KEY` and others:
-  - only DEPLOY_DOMAIN is read;
+  - the script never reads `.env` (a canary `.env` in the working directory is untouched and its values appear nowhere); a missing `--domain` stops it with a usage message;
   - no canary appears in the output or in the stub `ssh`'s recorded arguments;
   - a changed tracked file stops the script;
   - a missing name stops it with that name;
@@ -312,7 +312,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 1. OVH account with 2FA. The VPS as in DV1 (162.19.229.149).
 2. Cloud Firewall as in DV6.
-3. DNS A record (and AAAA) for DEPLOY_DOMAIN pointing at the VM.
+3. DNS A record for `tenders.02one.work` pointing at the VM (done: 162.19.229.149; no AAAA record).
 4. `ssh tender-ovh` works (alias in Arthur's SSH config: user `ubuntu`, key by path).
 5. `ubuntu` can run `docker` (member of the `docker` group), checked in V5 step 1.
 6. After `provision.sh base`: the VM `.env` written from `infra/env.prod.example`. The bcrypt hash comes from `docker run --rm caddy@<digest> caddy hash-password` on the VM. Optionally the separate API key (DV3).

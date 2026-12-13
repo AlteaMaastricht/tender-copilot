@@ -1,8 +1,6 @@
 {
-  "_source": "hand-written, replace in C6",
   "name": "tender_copilot",
   "label": "Tender Copilot",
-  "displayOrder": -1,
-  "hubspotDefined": false,
+  "displayOrder": 3,
   "archived": false
 }

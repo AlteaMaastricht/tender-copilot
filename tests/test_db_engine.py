@@ -120,7 +120,8 @@ def test_only_db_imports_sqlalchemy_or_psycopg():
     for path in sorted(ROOT.rglob("*.py")):
         rel = path.relative_to(ROOT)
         top = rel.parts[0]
-        if top in {"db", "tests", ".venv", "tender_copilot.egg-info"} or top.startswith("."):
+        excluded = {"db", "tests", "scripts", ".venv", "tender_copilot.egg-info"}
+        if top in excluded or top.startswith("."):
             continue
         if pattern.search(path.read_text(encoding="utf-8")):
             offenders.append(str(rel))

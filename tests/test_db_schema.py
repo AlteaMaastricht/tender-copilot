@@ -726,12 +726,14 @@ def test_approvals_crm_status_valid(pg_engine, clean_db):
         with pg_engine.begin() as conn:
             tid = _new_tender(conn)
             mid = _new_memo(conn, tid)
+            # 'created' requires a crm_deal_id (CHECK approvals_crm_created_has_deal_id)
+            deal_id = "DEAL-TEST-001" if crm == "created" else None
             conn.execute(
                 sa.text(
-                    "INSERT INTO approvals (memo_id, decision, crm_status) "
-                    "VALUES (:m, 'approved', :c)"
+                    "INSERT INTO approvals (memo_id, decision, crm_status, crm_deal_id) "
+                    "VALUES (:m, 'approved', :c, :did)"
                 ),
-                {"m": mid, "c": crm},
+                {"m": mid, "c": crm, "did": deal_id},
             )
 
 

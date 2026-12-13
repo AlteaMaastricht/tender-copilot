@@ -80,7 +80,7 @@ class PgCrmStore:
         """
         with self._engine.connect() as conn:
             row = conn.execute(
-                sa.text("SELECT pg_try_advisory_lock(hashtext('crm'), :id::int4) AS got"),
+                sa.text("SELECT pg_try_advisory_lock(hashtext('crm'), CAST(:id AS int4)) AS got"),
                 {"id": approval_id},
             ).one()
             got: bool = row.got
@@ -89,7 +89,7 @@ class PgCrmStore:
             finally:
                 if got:
                     conn.execute(
-                        sa.text("SELECT pg_advisory_unlock(hashtext('crm'), :id::int4)"),
+                        sa.text("SELECT pg_advisory_unlock(hashtext('crm'), CAST(:id AS int4))"),
                         {"id": approval_id},
                     )
 

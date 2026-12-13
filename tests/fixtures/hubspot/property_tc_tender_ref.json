@@ -1,14 +1,26 @@
 {
-  "_source": "hand-written, replace in C6",
+  "updatedAt": "2026-12-13T16:58:03.414Z",
+  "createdAt": "2026-12-13T16:58:03.414Z",
   "name": "tc_tender_ref",
   "label": "Tender Copilot TED Notice Ref",
   "type": "string",
   "fieldType": "text",
+  "description": "",
   "groupName": "tender_copilot",
+  "options": [],
+  "createdUserId": "42416226",
+  "updatedUserId": "42416226",
+  "displayOrder": -1,
+  "calculated": false,
+  "externalOptions": false,
+  "archived": false,
   "hasUniqueValue": false,
   "hidden": false,
+  "modificationMetadata": {
+    "archivable": true,
+    "readOnlyDefinition": false,
+    "readOnlyValue": false
+  },
   "formField": false,
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z",
-  "archived": false
+  "dataSensitivity": "non_sensitive"
 }

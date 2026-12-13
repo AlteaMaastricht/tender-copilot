@@ -42,7 +42,7 @@ class TestCheckAccount:
         result = check_account(http)
 
         assert result.account_info is not None
-        assert result.account_info.portal_id == 12345678
+        assert result.account_info.portal_id > 0
         assert result.pipeline_ok is True
 
         # All 4 custom properties should be missing

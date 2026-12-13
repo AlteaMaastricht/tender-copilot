@@ -653,6 +653,26 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 17 passed (test_crm_sync.py); 2407 passed, 181 skipped full suite. ruff clean.
 - Open: nothing for this step.
 
+## Entry 17, step C6: Live check (13 Dec 2026), PASS
+- HubSpot account: portalId 149966335, accountType DEVELOPER_TEST, dataHosting eu1. All 4 custom properties and pipeline already present (`crm.setup --check/--apply --yes/--check` all green).
+- `scripts/crm_live_check.py` run against test database (postgresql+psycopg:///tender_copilot_test):
+  - Run 1: `sync_approval` → CREATED, deal D = 554418646257 (2 requests: 1 POST, 1 GET lookup before create).
+  - Run 2: `sync_approval` → ALREADY_CREATED, 0 requests. ✓
+  - Run 3: reset to pending (simulate lost write) → RECOVERED with same deal D, 0 POSTs (1 GET). ✓
+  - Run 4: direct POST with same `tc_memo_id` → HTTP 400 VALIDATION_ERROR (4xx refusal). ✓ Note: HubSpot returns 400, not 409 as assumed; existing code at `crm/hubspot.py:143-147` already handles "any 4xx whose body names tc_memo_id" as a duplicate.
+  - Planted contact ('Jan de Vries', 'j.devries@gemeente.nl') absent from all deal properties. ✓
+- Fixtures in `tests/fixtures/hubspot/` replaced with real API responses.
+- Assumption corrections: HubSpot returns 400 (not 409) for unique-property duplicate; `closedate` accepted as UTC ISO 8601 with `Z`; API host `api.hubapi.com` works for EU-hosted account (dataHosting: eu1).
+- Test fixes found during the live run (pre-existing; db tests only run with TEST_DATABASE_URL):
+  - `test_crm_setup.py:45` — `portal_id == 12345678` hardcoded old fixture value → changed to `> 0`.
+  - `test_db_engine.py` — `scripts/crm_live_check.py` imports sqlalchemy; `scripts/` is a legitimate exception → added to exclusion set.
+  - `test_db_schema.py::test_approvals_crm_status_valid` — inserting `crm_status='created'` without `crm_deal_id` violates the C3 check constraint → now supplies `crm_deal_id` for the `'created'` case.
+  - `test_crm_store.py::_insert_memo` — always hardcoded `version=1`; `test_deal_of_tender_finds_other_created` inserts two memos for the same tender → added `version` parameter; second insert now uses `version=2`.
+  - `db/crm_store.py` — `::int4` cast syntax flagged by psycopg3 → changed to `CAST(:id AS int4)` (also needed format fix).
+- Files: `scripts/crm_live_check.py` (new), `tests/fixtures/hubspot/` (10 files replaced/added), `tests/test_crm_setup.py`, `tests/test_db_engine.py`, `tests/test_db_schema.py`, `tests/test_crm_store.py`, `db/crm_store.py`.
+- Tests: 2614 passed, 1 skipped (embed model). ruff clean.
+- Deal D (554418646257) left in HubSpot demo account as evidence.
+
 ## Entry 17, step C5: Wiring (13 Dec 2026), PASS
 - Gate: decider APD11a — C5 proceeds without entry 13's P14; AP12 build order places entry 17 before entry 13; C5 adds `sync_pending` to the `jobs/daily.py` stub and entry 13 keeps it when it builds P14.
 - Files: `app/approvals.py`, `app/pages/memo.py`, `app/store_db.py`, `jobs/daily.py`, `tests/test_approvals.py`, `tests/test_approvals_db.py`, `tests/test_ui_boundaries.py`, `tests/test_ui_memo_page.py`, `tests/test_daily_crm.py` (new), `tests/test_ui_crm_wiring.py` (new); docs: `docs/DECISIONS.md` (APD11a), `docs/plans/crm.md` (C5 description amended), `docs/BUILD_QUEUE.md` (entry 17 status).

@@ -335,15 +335,15 @@ def _insert_tender(conn: sa.engine.Connection, label: str = "A") -> int:
     ).scalar_one()
 
 
-def _insert_memo(conn: sa.engine.Connection, tender_id: int) -> int:
+def _insert_memo(conn: sa.engine.Connection, tender_id: int, version: int = 1) -> int:
     return conn.execute(
         sa.text(
             "INSERT INTO memos (tender_id, version, is_current, content, recommendation, "
             "fit_score, fit_score_min, fit_score_max, citations_total, citations_verified, "
             "prompt_version, model) VALUES "
-            "(:t, 1, true, '{}', 'bid', 70, 20, 80, 2, 2, 'memo_v1', 'test') RETURNING id"
+            "(:t, :v, true, '{}', 'bid', 70, 20, 80, 2, 2, 'memo_v1', 'test') RETURNING id"
         ),
-        {"t": tender_id},
+        {"t": tender_id, "v": version},
     ).scalar_one()
 
 
@@ -611,7 +611,7 @@ class TestPgCrmStore:
                 sa.text("UPDATE memos SET is_current = false WHERE id = :m"),
                 {"m": m1},
             )
-            m2 = _insert_memo(conn, t)  # is_current = true
+            m2 = _insert_memo(conn, t, version=2)  # is_current = true
             _insert_approval(
                 conn, m1, decision="approved", crm_status="created", crm_deal_id="D-DOT1"
             )

@@ -1,73 +1,101 @@
 {
-  "_source": "hand-written, replace in C6",
-  "id": "default",
   "label": "Sales Pipeline",
   "displayOrder": 0,
-  "active": true,
+  "id": "default",
   "stages": [
     {
-      "id": "appointmentscheduled",
       "label": "Appointment Scheduled",
       "displayOrder": 0,
       "metadata": {
         "isClosed": "false",
-        "probability": "0.20"
+        "probability": "0.2"
       },
-      "createdAt": "2024-01-01T00:00:00.000Z",
-      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "id": "appointmentscheduled",
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z",
+      "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT",
       "archived": false
     },
     {
-      "id": "qualifiedtobuy",
       "label": "Qualified To Buy",
       "displayOrder": 1,
       "metadata": {
         "isClosed": "false",
-        "probability": "0.40"
+        "probability": "0.4"
       },
-      "createdAt": "2024-01-01T00:00:00.000Z",
-      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "id": "qualifiedtobuy",
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z",
+      "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT",
       "archived": false
     },
     {
-      "id": "presentationscheduled",
       "label": "Presentation Scheduled",
       "displayOrder": 2,
       "metadata": {
         "isClosed": "false",
-        "probability": "0.60"
+        "probability": "0.6"
       },
-      "createdAt": "2024-01-01T00:00:00.000Z",
-      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "id": "presentationscheduled",
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z",
+      "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT",
       "archived": false
     },
     {
-      "id": "closedwon",
-      "label": "Closed Won",
+      "label": "Decision Maker Bought-In",
       "displayOrder": 3,
       "metadata": {
-        "isClosed": "true",
-        "probability": "1.00"
+        "isClosed": "false",
+        "probability": "0.8"
       },
-      "createdAt": "2024-01-01T00:00:00.000Z",
-      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "id": "decisionmakerboughtin",
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z",
+      "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT",
       "archived": false
     },
     {
-      "id": "closedlost",
-      "label": "Closed Lost",
+      "label": "Contract Sent",
       "displayOrder": 4,
       "metadata": {
-        "isClosed": "true",
-        "probability": "0.00"
+        "isClosed": "false",
+        "probability": "0.9"
       },
-      "createdAt": "2024-01-01T00:00:00.000Z",
-      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "id": "contractsent",
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z",
+      "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT",
+      "archived": false
+    },
+    {
+      "label": "Closed Won",
+      "displayOrder": 5,
+      "metadata": {
+        "isClosed": "true",
+        "probability": "1.0"
+      },
+      "id": "closedwon",
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z",
+      "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT",
+      "archived": false
+    },
+    {
+      "label": "Closed Lost",
+      "displayOrder": 6,
+      "metadata": {
+        "isClosed": "true",
+        "probability": "0.0"
+      },
+      "id": "closedlost",
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z",
+      "writePermissions": "CRM_PERMISSIONS_ENFORCEMENT",
       "archived": false
     }
   ],
-  "pipelineId": "default",
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "createdAt": "1970-01-01T00:00:00Z",
+  "updatedAt": "1970-01-01T00:00:00Z",
   "archived": false
 }

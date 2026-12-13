@@ -1,0 +1,22 @@
+{
+  "id": "554418646257",
+  "properties": {
+    "amount": "125000.00",
+    "closedate": "2027-03-01T12:00:00Z",
+    "createdate": "2026-12-13T17:04:32.320Z",
+    "dealname": "[TEST] Tender Copilot live check 2026-12-13 | Gemeente Voorbeeld",
+    "dealstage": "qualifiedtobuy",
+    "description": "Tender Copilot memo 2 (version 1), approved on 2026-12-13. Copilot recommendation: BID. Fit score: 75/100. Submission deadline: 2027-03-01 13:00 Europe/Amsterdam. TED notice: 2026/S-TEST-2026-12-13. TenderNed: https://www.tenderned.nl/aankondigingen/overzicht/TN-2026-TEST-001. Memo: Memo 2 in Tender Copilot.",
+    "hs_lastmodifieddate": "2026-12-13T17:04:32.320Z",
+    "hs_object_id": "554418646257",
+    "pipeline": "default",
+    "tc_fit_score": "75",
+    "tc_memo_id": "2",
+    "tc_recommendation": "bid",
+    "tc_tender_ref": "2026/S-TEST-2026-12-13"
+  },
+  "createdAt": "2026-12-13T17:04:32.320Z",
+  "updatedAt": "2026-12-13T17:04:32.320Z",
+  "archived": false,
+  "url": "https://app-eu1.hubspot.com/contacts/149966335/record/0-3/554418646257"
+}

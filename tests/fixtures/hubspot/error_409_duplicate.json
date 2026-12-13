@@ -1,8 +1,6 @@
 {
-  "_source": "hand-written, replace in C6",
   "status": "error",
-  "message": "Property values were not valid: [{\"isValid\":false,\"message\":\"A deal with this value for field tc_memo_id already exists.\",\"error\":\"DUPLICATE_VALUE\",\"name\":\"tc_memo_id\"}]",
-  "correlationId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-  "category": "VALIDATION_ERROR",
-  "subCategory": "DUPLICATE_VALUE"
+  "message": "Cannot set PropertyValueCoordinates{portalId=149966335, objectTypeId=ObjectTypeId{legacyObjectType=DEAL}, propertyName=tc_memo_id, value=2} on 554709085399. 554418646257 already has that value.",
+  "correlationId": "01a2705d-0106-7ed5-acc2-cfb2d5e52e87",
+  "category": "VALIDATION_ERROR"
 }

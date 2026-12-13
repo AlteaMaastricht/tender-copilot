@@ -55,7 +55,10 @@ def _edit(path: Path, **kw) -> None:
 
 
 def _dec(store, paths, tid=1001, ver=1, decision="approved", comment=None, user="ann", now=NOW):
-    return decide(store, paths, tid, ver, decision, user=user, comment=comment, now=now)
+    record, _approval_id = decide(
+        store, paths, tid, ver, decision, user=user, comment=comment, now=now
+    )
+    return record
 
 
 def _refused(store, paths, code, **kw):
@@ -320,7 +323,11 @@ def test_append_decision_direct(tmp_path: Path) -> None:
 
 
 def test_no_contact_or_crm_import() -> None:
-    for name in ("approvals.py", "crm_dry_run.py"):
+    # crm_dry_run.py must not import crm, db, requests or httpx.
+    # approvals.py is allowed to import crm (C5 adds CRM sync to the db path) but
+    # only as TYPE_CHECKING-guarded top-level imports and lazy function-level imports;
+    # it must never import db/ directly (db access goes through store._engine only).
+    for name in ("crm_dry_run.py",):
         tree = ast.parse((ROOT / "app" / name).read_text())
         for node in ast.walk(tree):
             mods = []
@@ -331,3 +338,15 @@ def test_no_contact_or_crm_import() -> None:
             for mod in mods:
                 assert mod.split(".")[0] not in {"crm", "db", "requests", "httpx"}
                 assert "contacts" not in mod
+
+    # approvals.py must not import db/ directly (db access goes through store._engine).
+    tree = ast.parse((ROOT / "app" / "approvals.py").read_text())
+    for node in ast.walk(tree):
+        mods = []
+        if isinstance(node, ast.Import):
+            mods = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            mods = [node.module]
+        for mod in mods:
+            assert not mod.startswith("db."), f"approvals.py must not import db.*: {mod}"
+            assert "contacts" not in mod

@@ -35,7 +35,10 @@ from app.memo_view import (
 )
 from app.safe_text import plain, safe_url
 from app.store import ApprovalRecord
+from crm.http import CrmHttp, hubspot_token
+from crm.hubspot import HubSpot, SyncOutcome, sync_approval
 from ingest.parsing import AMSTERDAM
+from llm.env import read_key
 from llm.redact import Redactor
 from pipeline.memo_input import HumanScores
 
@@ -192,16 +195,111 @@ else:
             else:
                 st.caption("The page text is not available.")
 
+# -- CRM helpers --------------------------------------------------------------------------
+
+
+def _make_hubspot() -> HubSpot | None:
+    """Create a HubSpot client from the token at call time, or None when unset."""
+    token = hubspot_token()
+    if token is None:
+        return None
+    return HubSpot(CrmHttp(token))
+
+
+def _crm_store_for_services(svc):  # noqa: ANN001, ANN201
+    """Return a PgCrmStore for the current db-mode services, or None.
+
+    Uses the ``crm_store_for`` factory in ``app/store_db.py`` so that this
+    page does not import ``db/crm_store.py`` directly.
+    """
+    if getattr(svc, "mode", "file") != "db":
+        return None
+    store_ = getattr(svc, "store", None)
+    if store_ is None:
+        return None
+    try:
+        from app.store_db import crm_store_for  # noqa: PLC0415
+
+        return crm_store_for(store_)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _show_crm_outcome(outcome: SyncOutcome | None, crm_store, approval_id: int | None) -> None:  # noqa: ANN001
+    """Render the CRM sync outcome as an st.info / st.success / st.warning / st.error."""
+    if outcome is None:
+        return
+    # Try to load the deal id from the store (best-effort; display only).
+    deal_id = ""
+    if crm_store is not None and approval_id is not None:
+        try:
+            item = crm_store.load(approval_id)
+            if item is not None and item.crm_deal_id:
+                deal_id = item.crm_deal_id
+        except Exception:  # noqa: BLE001
+            pass
+
+    if outcome == SyncOutcome.CREATED:
+        st.success(plain(f"Deal created in HubSpot: {deal_id}"))
+    elif outcome == SyncOutcome.RECOVERED:
+        st.success(plain(f"Deal already exists in HubSpot: {deal_id}"))
+    elif outcome == SyncOutcome.ALREADY_CREATED:
+        st.info(plain(f"Deal already in HubSpot: {deal_id}"))
+    elif outcome == SyncOutcome.NOT_CONFIGURED:
+        st.info("CRM not configured (HUBSPOT_TOKEN not set)")
+    elif outcome == SyncOutcome.FAILED:
+        st.error("HubSpot sync failed — use the retry button")
+    elif outcome == SyncOutcome.NOT_APPLICABLE:
+        st.info("No HubSpot deal needed")
+    elif outcome == SyncOutcome.BUSY:
+        st.warning("Another sync in progress — try again")
+
+
 # -- decision -----------------------------------------------------------------------------
 st.header("Decision")
 notice = st.session_state.pop("decision_notice", None)
 if notice:
     {"success": st.success, "warning": st.warning, "error": st.error}[notice[0]](notice[1])
+
+# CRM state keys (per-tender so they survive version switches on the same page).
+_crm_outcome_key = f"crm_outcome_{tender_id}"
+_crm_appr_id_key = f"crm_appr_id_{tender_id}"
+_crm_retry_key = f"crm_retry_{tender_id}"
+
+# Show CRM outcome stored from the last decide() call (popped so it shows only once).
+_crm_outcome: SyncOutcome | None = st.session_state.pop(_crm_outcome_key, None)
+_crm_approval_id: int | None = st.session_state.get(_crm_appr_id_key)
+_crm_store_disp = _crm_store_for_services(services)
+if _crm_outcome is not None:
+    _show_crm_outcome(_crm_outcome, _crm_store_disp, _crm_approval_id)
+
 _decision_lines(approvals)
 recommendation = str(record.content.get("recommendation", ""))
 decided_here = any(a.memo_sha256 == record.memo_sha256 for a in approvals)
 reason_approve = refusal_code(record, approvals, now, "approved")
 reason_reject = refusal_code(record, approvals, now, "rejected")
+
+# Retry HubSpot sync button (db mode, last outcome was FAILED).
+_retry_approval_id: int | None = st.session_state.get(_crm_retry_key)
+if (
+    services.mode == "db"
+    and _retry_approval_id is not None
+    and st.button("Retry HubSpot sync", key=f"crm_retry_btn_{tender_id}")
+):
+    _hs_retry = _make_hubspot()
+    _cs_retry = _crm_store_for_services(services)
+    if _cs_retry is not None:
+        _domain_retry = read_key("DEPLOY_DOMAIN")
+        _retry_outcome = sync_approval(
+            _retry_approval_id, store=_cs_retry, hubspot=_hs_retry, domain=_domain_retry
+        )
+        st.session_state[_crm_outcome_key] = _retry_outcome
+        st.session_state[_crm_appr_id_key] = _retry_approval_id
+        if _retry_outcome != SyncOutcome.FAILED:
+            # Clear the retry state once it no longer fails.
+            st.session_state.pop(_crm_retry_key, None)
+        st.rerun()
+
 if decided_here:
     st.caption("This memo has been decided. A decision cannot be changed here.")
 else:
@@ -212,8 +310,11 @@ else:
     for code in dict.fromkeys(c for c in (reason_approve, reason_reject) if c):
         st.caption(plain(REFUSAL_TEXT[code]))
     if approve or reject:
+        _crm_store = _crm_store_for_services(services) if services.mode == "db" else None
+        _hubspot = _make_hubspot() if services.mode == "db" else None
+        _domain = read_key("DEPLOY_DOMAIN") if services.mode == "db" else None
         try:
-            decide(
+            _record, _new_appr_id = decide(
                 store,
                 paths,
                 tender_id,
@@ -236,6 +337,32 @@ else:
             )
         else:
             st.session_state["decision_notice"] = ("success", "Decision recorded.")
+            # CRM sync: separate try/except so the approval row is always saved (CR7).
+            # The page (not decide()) calls sync_approval so that app/approvals.py
+            # does not import crm.
+            _sync_outcome: SyncOutcome | None = None
+            if services.mode == "db" and _new_appr_id is not None and _crm_store is not None:
+                try:
+                    _sync_outcome = sync_approval(
+                        _new_appr_id,
+                        store=_crm_store,
+                        hubspot=_hubspot,
+                        domain=_domain,
+                    )
+                except Exception as _exc:  # noqa: BLE001
+                    import sys as _sys
+
+                    print(
+                        f"sync_approval unexpected error: {type(_exc).__name__}",
+                        file=_sys.stderr,
+                    )
+                    _sync_outcome = SyncOutcome.FAILED
+            if _sync_outcome is not None:
+                st.session_state[_crm_outcome_key] = _sync_outcome
+                if _new_appr_id is not None:
+                    st.session_state[_crm_appr_id_key] = _new_appr_id
+                    if _sync_outcome == SyncOutcome.FAILED:
+                        st.session_state[_crm_retry_key] = _new_appr_id
         st.rerun()
 
 # -- human scores -------------------------------------------------------------------------

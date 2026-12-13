@@ -122,11 +122,25 @@ def forbidden_imports(source: str) -> list[tuple[str, int]]:
     return [(m, n) for m, n in found if m in FORBIDDEN_IMPORTS]
 
 
+# app/pages/memo.py is the authorized CRM wiring point (C5): it imports crm
+# to call sync_approval after a decision, in the same way that app/store_db.py
+# is the authorized db/ bridge.  All other app/ files must not import crm.
+CRM_WIRING_PAGE = "app/pages/memo.py"
+
+
 def test_no_forbidden_imports_in_app() -> None:
-    """app/ must not import sqlalchemy, psycopg, anthropic, mistralai, openai or crm."""
+    """app/ must not import sqlalchemy, psycopg, anthropic, mistralai, openai or crm.
+
+    Exception: app/pages/memo.py is the authorized CRM wiring point and may import crm.
+    """
     for py_file in _collect_py_files(APP_DIR):
-        bad = forbidden_imports(py_file.read_text(encoding="utf-8"))
-        assert not bad, f"Forbidden import {bad[0][0]!r} in {_relative_path(py_file)}:{bad[0][1]}"
+        rel = _relative_path(py_file)
+        source = py_file.read_text(encoding="utf-8")
+        bad = forbidden_imports(source)
+        if rel == CRM_WIRING_PAGE:
+            # Only crm is allowed; other forbidden imports still fail.
+            bad = [(m, n) for m, n in bad if m != "crm"]
+        assert not bad, f"Forbidden import {bad[0][0]!r} in {rel}:{bad[0][1]}"
 
 
 DB_IMPORTER = "app/store_db.py"

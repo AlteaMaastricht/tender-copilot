@@ -652,3 +652,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (Opus, no fix rounds). Low finding: `max_posts=2` enables 1 repeat, matching test spec "one repeated POST"; `_UNKNOWN_WAITS[1]` is dead code. Not a bug.
 - Tests: 17 passed (test_crm_sync.py); 2407 passed, 181 skipped full suite. ruff clean.
 - Open: nothing for this step.
+
+## Entry 17, step C5: Wiring (13 Dec 2026), PASS
+- Gate: decider APD11a — C5 proceeds without entry 13's P14; AP12 build order places entry 17 before entry 13; C5 adds `sync_pending` to the `jobs/daily.py` stub and entry 13 keeps it when it builds P14.
+- Files: `app/approvals.py`, `app/pages/memo.py`, `app/store_db.py`, `jobs/daily.py`, `tests/test_approvals.py`, `tests/test_approvals_db.py`, `tests/test_ui_boundaries.py`, `tests/test_ui_memo_page.py`, `tests/test_daily_crm.py` (new), `tests/test_ui_crm_wiring.py` (new); docs: `docs/DECISIONS.md` (APD11a), `docs/plans/crm.md` (C5 description amended), `docs/BUILD_QUEUE.md` (entry 17 status).
+- Review: PASS (Opus, no fix rounds). Three low findings: (1) `_last_approval_id` catches bare `Exception` and returns None, silently skipping CRM sync after a DB read error — daily sweep is the safety net; (2) reject handler calls `sync_approval` (which returns NOT_APPLICABLE with zero requests), slightly looser than "calls nothing" in the plan; (3) `test_hubspot_down_approval_saved_then_retry_created` pre-populates the approval in MemoryCrmStore so "approval still saved" is tautological — the separate-transaction guarantee is covered by C3's contract suite.
+- Tests: 2434 passed, 181 skipped. ruff clean.
+- Open (low): portal-id link not yet shown (portalId not propagated into the app; plan has a "(confirm)" marker, deferred to C6).

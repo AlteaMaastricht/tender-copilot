@@ -2,6 +2,9 @@
 
 The only writer of ``data/approvals.jsonl``. After an approved line is on disk, the caller of
 ``decide`` gets the record and ``decide`` writes the CRM dry run (never a network call).
+
+In database mode ``decide`` returns the new approval row id so the caller (the memo page) can
+call ``sync_approval`` directly (C5, CR7: the approval row is always saved before any CRM call).
 """
 
 from __future__ import annotations
@@ -132,7 +135,14 @@ def decide(
     user: str,
     comment: str | None,
     now: datetime,
-) -> ApprovalRecord:
+) -> tuple[ApprovalRecord, int | None]:
+    """Record a decision and write the CRM dry run when applicable.
+
+    Returns ``(record, approval_id)`` where ``approval_id`` is the database primary
+    key of the new row in database mode (``None`` for file mode).  The caller (the
+    memo page) uses ``approval_id`` to call ``sync_approval`` (C5, CR7: the approval
+    row is always saved before any CRM call, even when HubSpot is unreachable).
+    """
     name = _clean(user).strip()
     if not name or len(name) > USER_MAX:
         raise DecisionRefused("bad_user")
@@ -160,10 +170,14 @@ def decide(
             finally:
                 fcntl.flock(handle, fcntl.LOCK_UN)
         subdir = None
+        db_approval_id: int | None = None
     else:
         record, make_dry_run = store.record_decision(tender_id, version, build)  # type: ignore[attr-defined]
         memo = store.memo(tender_id, version) if make_dry_run else None
         subdir = "db"
+
+        # Retrieve the just-inserted approval row's id via the store (no direct SQL here).
+        db_approval_id = _last_approval_id(store, tender_id)
 
     if make_dry_run:
         tender = store.tender_display(tender_id)
@@ -179,4 +193,19 @@ def decide(
             )
         except (OSError, DryRunRefused) as exc:
             raise DryRunNotWritten(record, type(exc).__name__) from exc
-    return record
+    return record, db_approval_id
+
+
+def _last_approval_id(store: UiStore, tender_id: int) -> int | None:
+    """Return the database id of the most recently inserted approval row for the tender.
+
+    Delegates to ``store.last_approval_id`` when available (``DbStore`` exposes it).
+    Returns ``None`` when the lookup fails so that the caller can skip the CRM sync
+    but still keep the saved approval row.
+    """
+    if hasattr(store, "last_approval_id"):
+        try:
+            return store.last_approval_id(tender_id)  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            return None
+    return None

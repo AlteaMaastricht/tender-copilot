@@ -94,7 +94,7 @@ Decisions taken in this plan without asking:
 
 ## 3. Build steps
 
-Seven steps (C0–C6). Queue 17 builds them in order, each one reviewed (Reviewer on Opus) and committed. C3 needs database.md B1 (the `approvals` table) and B6 (`TenderStore.contact_rows`). C5 needs the UI of queue 16 and P14 of queue 13. C6 needs `HUBSPOT_TOKEN`.
+Seven steps (C0–C6). Queue 17 builds them in order, each one reviewed (Reviewer on Opus) and committed. C3 needs database.md B1 (the `approvals` table) and B6 (`TenderStore.contact_rows`). C5 needs the UI of queue 16. P14 of queue 13 will wire `sync_pending` next to the real pipeline steps in entry 13; under AP12 (9 Dec 2026) entry 17 runs before entry 13, so C5 adds `sync_pending` to the current `jobs/daily.py` stub and entry 13 keeps it when it builds P14 (APD11a). C6 needs `HUBSPOT_TOKEN`.
 
 ### C0. HTTP client (`crm/http.py`)
 

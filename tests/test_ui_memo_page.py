@@ -207,4 +207,5 @@ def test_memo_page_source_has_no_unsafe_html_or_db() -> None:
     roots = {
         n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module
     }
-    assert not roots & {"db", "crm", "anthropic", "openai", "sqlalchemy"}
+    # crm is allowed: memo.py is the authorized CRM wiring point (C5).
+    assert not roots & {"db", "anthropic", "openai", "sqlalchemy"}

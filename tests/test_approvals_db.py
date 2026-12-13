@@ -63,7 +63,10 @@ def _rows(engine) -> list[dict]:
 
 
 def _dec(engine, paths, t, ver=1, decision="approved", comment="fine", now=NOW, user="ann"):
-    return decide(DbStore(engine), paths, t, ver, decision, user=user, comment=comment, now=now)
+    record, _approval_id = decide(
+        DbStore(engine), paths, t, ver, decision, user=user, comment=comment, now=now
+    )
+    return record
 
 
 def _refused(engine, paths, t, code, **kw):
@@ -173,7 +176,10 @@ def test_two_threads_deciding_one_tender_write_one_row(clean_db, paths) -> None:
         store = DbStore(clean_db)
         barrier.wait(timeout=10)
         try:
-            results.append(decide(store, paths, t, 1, "approved", user=user, comment="x", now=NOW))
+            record, _approval_id = decide(
+                store, paths, t, 1, "approved", user=user, comment="x", now=NOW
+            )
+            results.append(record)
         except DecisionRefused as refused:
             results.append(refused)
 

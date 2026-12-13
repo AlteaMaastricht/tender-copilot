@@ -215,6 +215,16 @@ class DbStore:
         with self._read() as conn:
             return self._approvals(conn, tender_id)
 
+    def last_approval_id(self, tender_id: int) -> int | None:
+        """Return the id of the most recently inserted approval row for the tender.
+
+        Returns ``None`` when there are no approval rows.  Used by ``app/approvals.py``
+        to get the new row's id after ``record_decision`` without a direct SQL query.
+        """
+        with self._read() as conn:
+            rows = ui_store.approvals_for_tender(conn, tender_id)
+        return rows[-1].id if rows else None
+
     # -- decision --------------------------------------------------------------------------
 
     def record_decision(
@@ -302,3 +312,15 @@ def open_db_store(env: Mapping[str, str] | None = None) -> DbStore:
     except RuntimeError:
         raise ServicesUnavailable("DATABASE_URL") from None
     return DbStore(make_engine(url, connect_timeout=CONNECT_TIMEOUT))
+
+
+def crm_store_for(db_store: DbStore):  # noqa: ANN201
+    """Return a ``PgCrmStore`` reusing the engine from ``db_store``.
+
+    This is the only place in ``app/`` that imports ``db/crm_store.py`` (via
+    this factory), so the constraint "app/ must not import db/crm_store.py
+    directly" is satisfied.
+    """
+    from db.crm_store import PgCrmStore  # noqa: PLC0415
+
+    return PgCrmStore(db_store._engine)

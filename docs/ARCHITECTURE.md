@@ -430,8 +430,12 @@ A change to a human fit score triggers a new fit score and recommendation.
 | crm_status | text | `not_applicable`, `pending`, `created`, `failed` |
 | crm_deal_id | text, null | |
 | crm_error | text, null | |
+| crm_attempts | int, default 0 | number of sync attempts made (added in migration 0002, crm.md C3) |
+| crm_updated_at | timestamptz, null | set by begin_attempt and each record_* call (added in migration 0002, crm.md C3) |
 
 Indexes: unique `(memo_id)`, unique `(crm_deal_id) where crm_deal_id is not null`.
+
+CHECK constraints (migration 0002): `crm_status <> 'created' OR crm_deal_id IS NOT NULL` (a created row must have a deal id); `decision <> 'rejected' OR crm_status = 'not_applicable'` (rejected approvals are never synced).
 
 ### llm_calls
 

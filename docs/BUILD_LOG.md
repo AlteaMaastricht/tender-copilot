@@ -636,6 +636,13 @@ One entry per plan step that passed review. Written by the /build supervisor.
 
 ## Entry 17, step C2: Account setup + HubSpot fake transport (13 Dec 2026), PASS
 - Files: `crm/setup.py` (new), `tests/hubspot_fake.py` (new), `tests/test_crm_setup.py` (new), `tests/fixtures/hubspot/account_info.json`, `pipeline_default.json`, `property_tc_memo_id.json`, `property_tc_tender_ref.json`, `property_tc_recommendation.json`, `property_tc_fit_score.json`, `property_group_tender_copilot.json`, `deal_created.json`, `error_409_duplicate.json`, `error_400_validation.json`, `error_429_rate_limit.json`, `error_500.json` (all new, hand-written, marked for replacement in C6).
-- Review: PASS (no fix rounds). Three low findings noted, all "not required by the plan": 401 classified as missing property, confirmation prompt path not tested, weak not-overwrite test.
-- Tests: 2388 passed, 161 skipped (db/model, pre-existing). ruff clean.
+- Review: PASS (no fix rounds). Three low findings noted, all "not required by the plan".
+- Tests: 2388 passed, 161 skipped. ruff clean.
+- Open: nothing for this step.
+
+## Entry 17, step C3: Sync store (13 Dec 2026), PASS after 1 fix round
+- Files: `db/migrations/0002_approvals_crm.sql` (new), `crm/store.py` (new), `db/crm_store.py` (new), `crm/fakes.py` (new), `tests/test_crm_store.py` (new), `docs/ARCHITECTURE.md` (approvals section updated).
+- Fix round 1: `CrmStore.lock` annotation corrected to `AbstractContextManager[bool]`; `MemoryCrmStore.record_created` now guards on `decision == 'approved'`; contract test added for rejected-row case.
+- Review: PASS (no findings after fix round 1).
+- Tests: 2407 passed, 181 skipped (db/model, pre-existing). ruff clean.
 - Open: nothing for this step.

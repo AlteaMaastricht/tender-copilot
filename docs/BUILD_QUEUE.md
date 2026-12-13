@@ -131,7 +131,7 @@ Approvals: dependencies sqlalchemy 2.1.6, psycopg[binary] 3.3.6, pgvector 0.5.1;
 Depends on: 12, 16.
 Approvals: the Streamlit UI reads tenders, memos and approvals from the database through db/ instead of files; approve/reject writes an approvals row; the file-based mode stays available as a fallback flag for the demo. The UI shows an EU AI Act transparency notice: what the tool does, that a human approves before anything is written to the CRM, and that it can be wrong. Tests for the approval write path against the test database.
 
-## 17. HubSpot — running
+## 17. HubSpot — done (462caf3, bb2cd37)
 Depends on: 12, 16b.
 Needs: HUBSPOT_TOKEN in .env (blocked until present).
 Approvals: crm/hubspot.py as docs/plans/crm.md states; runs only after an approved approvals row; idempotent (one memo, one deal). Token from a free developer or sandbox account. One live test: one approved memo creates one deal, a second run creates none. Reviewer on Opus.

@@ -620,3 +620,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: with TEST_DATABASE_URL 2468 passed, 1 skipped (embed model); 162 db tests ran. make lint clean.
 - Deviation (accepted by review): write_crm_dry_run signature is (paths, tender_id, payload, *, store=None, subdir=None) so file-mode callers and tests stay unchanged.
 - Open: database mode shows real data only after entry 13 fills the tables; chat and human scores in database mode wait for entry 13; HubSpot in entry 17; Arthur's browser walk-through of database mode follows 13-live. `record_decision` is not on the UiStore protocol (type: ignore at the call).
+
+## Entry 17, step C0: CRM HTTP client (13 Dec 2026), PASS after 1 fix round
+- Files: `crm/http.py` (new), `tests/test_crm_http.py` (new).
+- Fix round 1: GET retry predicate narrowed — only network errors (status=None), 429 and 5xx trigger a retry; 3xx and over-cap errors raise immediately. Added `test_redirect_not_retried_at_retries_2` to cover the regression.
+- Review: PASS (no findings after fix round 1).
+- Tests: 2347 passed, 161 skipped (all db/model skips, pre-existing). ruff clean.
+- Open: nothing for this step.

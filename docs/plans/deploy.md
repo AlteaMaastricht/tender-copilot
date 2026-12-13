@@ -1,6 +1,14 @@
-# Plan: deployment on one Hetzner VM
+# Plan: deployment on one OVH VPS
 
-Status: plan, 7 Dec 2026. Nothing in this file is built. Written for an implementer who follows it step by step. Every design choice is either made here or listed under "Open decisions" with a recommendation. Written by the decider (Arthur-proxy, Opus) for queue entry 15. Arthur approved the scope: one Hetzner VM, Docker compose, Postgres, a BGE-M3 embeddings index, HTTPS via Caddy, secrets from `.env`, the daily job started by cron, and backups. No code is written in entry 15.
+Status: plan, 7 Dec 2026. Nothing in this file is built. Written for an implementer who follows it step by step. Every design choice is either made here or listed under "Open decisions" with a recommendation. Written by the decider (Arthur-proxy, Opus) for queue entry 15. Arthur approved the scope: one VPS (OVH, APD24; first written for Hetzner), Docker compose, Postgres, a BGE-M3 embeddings index, HTTPS via Caddy, secrets from `.env`, the daily job started by cron, and backups. No code is written in entry 15.
+
+**Amendment, 14 Dec 2026 (APD24, Arthur).** The target is the OVH VPS at 162.19.229.149 (`tenders.02one.work`, APD23). Where this plan names Hetzner, a `deploy` user or `infra/compose.prod.yml`, read this instead:
+
+- **Provider.** OVH, not Hetzner. Provider-console items (firewall, automated backups, web console) are OVH's equivalents, and Arthur checks what the plan offers.
+- **Compose.** One file, the root `docker-compose.yml`. It already holds `db`, `api`, `app` (Streamlit) and `caddy`. Only `caddy` publishes ports (80 and 443). `db`, `api` and `app` publish none, so there is no 127.0.0.1 binding and no production override file. Deploy commands use plain `docker compose`, with no `-f infra/compose.prod.yml`.
+- **SSH.** Deploys go over SSH as `ubuntu` through the `tender-ovh` alias in Arthur's SSH config, which holds host, user and key. DEPLOY_HOST and DEPLOY_SSH_KEY are not used. A separate `deploy` user, `lock-root` and the sshd changes are deferred until after the first deploy (open item below).
+- **Caddyfile.** The site address `tenders.02one.work` and the upstream `app:8501` are written in `infra/Caddyfile`. Only `BASIC_AUTH_USER` and `BASIC_AUTH_HASH` come from the VM `.env`.
+- **Still open from this amendment.** Add `ubuntu` to the `docker` group if it is not in it. Pin `caddy` and `pgvector` by digest. Add `mem_limit` values to the root compose. Add the CI `docker compose config -q` and `caddy validate` checks. Create the `deploy` user later (hardening).
 
 The scope comes from `ARCHITECTURE.md` 2.2 (daily job, 06:00 Amsterdam), 2.8 (privacy and retention), 2.9 (deployment); `database.md` B10 (worker service, migrate on start, Dockerfile from `uv.lock`, `infra/backup.sh`); `search.md` S0, S4, S8 and S9 (BGE-M3, snapshot index, hybrid compared with lexical); `pipeline.md` P14 (`jobs/daily.py` `main`, `DAILY_STAGE2_CAP_USD`); and queue entry 18 ("Deployment and hybrid search").
 
@@ -30,7 +38,7 @@ Not covered here: the UI itself (`ui.md`), the HubSpot client (`crm.md`), the da
 | Step | Needs |
 |---|---|
 | V0–V4 (files and local tests) | Nothing beyond entry 15. V1 calls `python -m db.migrate`, which entry 12 (B2) builds; the V1 tests stub it |
-| V5 (first deploy) | Entry 12 done (B2 migrations), DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_DOMAIN in `.env`, and Arthur's prerequisites (V5) |
+| V5 (first deploy) | Entry 12 done (B2 migrations), the `tender-ovh` SSH alias, and Arthur's prerequisites (V5) |
 | V6 (BGE-M3 index, hybrid compared with lexical) | V5. Retrieval labels (entry 8, `retrieval.jsonl` committed) |
 | V7 (backups live, restore drill) | V5 |
 | V8 (Streamlit behind Caddy) | Entry 16 done |
@@ -41,12 +49,12 @@ Entry 18 builds V0–V7. It also builds V8 and V9 when their entries are done an
 ### Fixed rules for every step
 
 1. **No secrets in images, logs, git, command lines or the build context.** `.dockerignore` excludes `.env*` and `data/`. No `ARG` or `ENV` carries a key. Scripts never `source .env`, never `set -x`, and never echo a value. A test plants canary values and checks they appear in no output.
-2. **Keys only from `.env` on the VM.** Arthur writes `/srv/tender-copilot/shared/.env` on the VM himself (DV3). Compose passes it to containers through `env_file`. The loop never reads, writes, copies or prints any `.env`, local or remote. The one exception is `infra/deploy.sh`, which reads exactly three names from the local `.env` (DEPLOY_HOST, DEPLOY_SSH_KEY, DEPLOY_DOMAIN), each by name, and nothing else. Checks report variable names, never values.
+2. **Keys only from `.env` on the VM.** Arthur writes `/srv/tender-copilot/shared/.env` on the VM himself (DV3). Compose passes it to containers through `env_file`. The loop never reads, writes, copies or prints any `.env`, local or remote. The one exception is `infra/deploy.sh`, which reads exactly one name from the local `.env` (DEPLOY_DOMAIN, for the final HTTPS check), by name, and nothing else (APD24: the SSH alias `tender-ovh` replaces DEPLOY_HOST and DEPLOY_SSH_KEY). Checks report variable names, never values.
 3. **No push from the loop.** Commits only as in CLAUDE.md. No images are pushed to any registry (DV2). CI image builds run only when Arthur pushes.
 4. **Only Caddy faces the internet.** Caddy publishes 80 and 443. Every other port is either internal to the compose network or bound to `127.0.0.1`. Docker-published ports bypass a host firewall such as ufw, so this rule is the real control and the Hetzner firewall is a second layer.
 5. **Everything is pinned.** Base images are pinned by exact tag and `@sha256` digest. Python packages come from `uv.lock` (`uv sync --frozen`). The model is pinned by revision and never downloaded at container start (`allow_download=False`). Only the explicit V6 command downloads it.
 6. **Frozen data stays frozen.** `data/raw/` and `data/snapshot/` on the Mac are only read (rsync source). The VM copy of the snapshot is mounted read-only.
-7. **VM steps are gated.** V5–V9 start only when the three Needs variables exist and Arthur has confirmed his prerequisites (V5). Every VM command is idempotent. BUILD_LOG records what ran, without values.
+7. **VM steps are gated.** V5–V9 start only when `ssh tender-ovh` works and Arthur has confirmed his prerequisites (V5). Entry 18a is a hard stop that Arthur runs; the loop never does. Every VM command is idempotent. BUILD_LOG records what ran, without values.
 8. **No model calls in V0–V8.** The retrieval eval makes none (SD7). V9 spends only within an explicit queue approval.
 9. **Done means**, for every step: `make test` passes, `make lint` is clean, and for VM steps the listed acceptance checks pass and are recorded in BUILD_LOG.
 
@@ -80,8 +88,8 @@ Considered, not recommended:
 | GHCR (or another registry) | Needs a registry token on the VM (a new credential) and a push path. DV2 |
 | supercronic / cron in a container | One more binary. Host cron is what ARCHITECTURE 2.9 says. DV5 |
 | fail2ban | GPL-2.0, and of little value once SSH is key-only. DV6 |
-| ufw rules | Docker-published ports bypass them. Hetzner Cloud Firewall plus rule 4 instead. DV6 |
-| Hetzner Storage Box, S3, Backblaze | A new account and credential. DV4 |
+| ufw rules | Docker-published ports bypass them. a provider firewall plus rule 4 instead. DV6 |
+| Provider storage box, S3, Backblaze | A new account and credential. DV4 |
 | Streamlit OIDC login, Cloudflare Access, Tailscale | A new identity-provider account. DV7 |
 | Watchtower or auto-pulled images | Unpinned updates. They need a registry |
 
@@ -89,12 +97,12 @@ Considered, not recommended:
 
 | # | Question | Recommendation | Consequence of each option | Step |
 |---|---|---|---|---|
-| DV1 | VM size and type for BGE-M3 on CPU, Postgres, Streamlit and the job | Hetzner Cloud, shared x86 vCPU, **4 vCPU / 8 GB RAM / at least 80 GB disk**, Ubuntu 24.04 LTS, location Nuremberg or Falkenstein (Germany, EU). Plus a 4 GB swap file. Arthur checks the current price list; this class costs about a cinema ticket a month. Resize to 16 GB if V6 measures more than 6 GB peak for the worker | **4/8 x86:** BGE-M3 needs about 2.3 GB of weights plus activations (expected 3–5 GB peak with batches of 16; measured in V6), Postgres about 0.5 GB, Streamlit about 0.3 GB. It matches the x86 CI runner and the locked x86 torch wheel. **2/4:** cheapest, but likely OOM while embedding and slow image builds. **8/16:** about twice the cost, faster indexing; not needed for about 20 tenders a day. **ARM (CAX):** cheaper per core; the aarch64 torch wheel is in the lock but never tested here | V5, V6 |
+| DV1 | VM size and type for BGE-M3 on CPU, Postgres, Streamlit and the job | The OVH VPS at 162.19.229.149 (APD24). Aim for at least **4 vCPU / 8 GB RAM / 80 GB disk**, Ubuntu 24.04 LTS; Arthur checks the actual plan in V5 and records it. Plus a 4 GB swap file. Resize to 16 GB if V6 measures more than 6 GB peak for the worker | **4/8 x86:** BGE-M3 needs about 2.3 GB of weights plus activations (expected 3–5 GB peak with batches of 16; measured in V6), Postgres about 0.5 GB, Streamlit about 0.3 GB. It matches the x86 CI runner and the locked x86 torch wheel. **2/4:** cheapest, but likely OOM while embedding and slow image builds. **8/16:** about twice the cost, faster indexing; not needed for about 20 tenders a day. **ARM (CAX):** cheaper per core; the aarch64 torch wheel is in the lock but never tested here | V5, V6 |
 | DV2 | Image registry: push to GHCR from CI, or build on the VM? | **Build on the VM** from `git archive` of a committed SHA, sent over SSH (`infra/deploy.sh`). CI also builds both image targets as a check (no push, `permissions: contents: read`). The image carries `org.opencontainers.image.revision` and `APP_GIT_COMMIT` | **Build on VM:** no registry account or token, nothing leaves the repo except over SSH, only committed code is deployed; a deploy takes a few minutes of VM CPU, and the image is not byte-identical to CI's (the lock and digests make them equivalent). **GHCR:** one built artefact, faster deploys; needs `packages: write` in CI, a pull token on the VM, and a push, all outside the loop's rules | V0, V4, V5 |
 | DV3 | How does `.env` reach the VM? | **Arthur writes it on the VM** (`/srv/tender-copilot/shared/.env`, owner `deploy`, mode 600), using `infra/env.prod.example` (names and comments only). `python -m jobs.check_env` inside the container checks names, formats and the file mode, and prints names only. Recommended, Arthur's action only: a **separate Anthropic API key for the VM** in its own workspace with a spend limit, so a compromised VM cannot spend the main credit | **Arthur by hand:** the loop never handles a secret (rule 2); one manual step per new key. **Copied by `deploy.sh`:** convenient, but the loop would move secrets and a script would hold them; the hard stop on `.env` changes applies. **A secrets manager:** a new account; too much for one VM | V4, V5 |
-| DV4 | Backup target and retention | **Nightly `pg_dump` to `/srv/tender-copilot/shared/backups/<YYYY-MM-DD>.sql.gz`** (mode 600), **14 daily copies kept on the VM**. Off-host copy: **Hetzner's automated server backups** (7 daily whole-disk images, a console toggle, about 20 % on top of the VM price; Arthur enables it). The documents folder is covered only by the server backups (it can be fetched again from TenderNed). A restore drill in V7 | **Recommended:** no new account; a dump on the same disk protects against bad writes and migrations, the server backups against losing the disk or VM. Contacts survive a purge for up to 14 days in dumps and 7 days in server backups; the README states this (Q14, DD9). **Local only:** free, but lost with the VM. **Storage Box or S3:** a true off-site copy; a new account and credential. **Pull to the Mac weekly:** free off-site; personal data on a laptop | V3, V7 |
+| DV4 | Backup target and retention | **Nightly `pg_dump` to `/srv/tender-copilot/shared/backups/<YYYY-MM-DD>.sql.gz`** (mode 600), **14 daily copies kept on the VM**. Off-host copy: **the provider's automated VPS backups** (OVH backup option; Arthur checks availability, retention and price, and enables it). The documents folder is covered only by the server backups (it can be fetched again from TenderNed). A restore drill in V7 | **Recommended:** no new account; a dump on the same disk protects against bad writes and migrations, the server backups against losing the disk or VM. Contacts survive a purge for up to 14 days in dumps and 7 days in server backups; the README states this (Q14, DD9). **Local only:** free, but lost with the VM. **Storage Box or S3:** a true off-site copy; a new account and credential. **Pull to the Mac weekly:** free off-site; personal data on a laptop | V3, V7 |
 | DV5 | Daily job: cron on the host or in a container? | **Host cron** (`/etc/cron.d/tender-copilot`), as ARCHITECTURE 2.9 says. VM timezone `Europe/Amsterdam`, so `0 6 * * *` is 06:00 local across DST. It runs `infra/run_daily.sh`: `flock`, then `docker compose --profile job run --rm worker`, then the backup. Output goes to journald through `systemd-cat -t tender-copilot` (rotated by journald) | **Host cron:** no extra binary; the job container exists only while it runs, so the model is not in RAM all day. **Cron container:** portable compose file; needs supercronic or the Docker socket inside a container (root-equivalent). **systemd timer:** better logs and `Persistent=` catch-up; more files to explain. A fine alternative | V3, V7, V9 |
-| DV6 | Firewall and SSH hardening | **Hetzner Cloud Firewall** (console, Arthur): inbound TCP 22, 80, 443 and ICMP only. **SSH:** keys only (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`), `PermitRootLogin no` after the `deploy` user's login is verified, `AllowUsers deploy`. `deploy` is in the `docker` group (root-equivalent; accepted for a single-admin VM). Unattended security upgrades on (Ubuntu default; V5 checks). No fail2ban. SSH not restricted by IP | **Recommended:** small and explainable; key-only SSH makes brute force pointless. **SSH limited to Arthur's IP:** stronger, but a changing home IP locks him out (the Hetzner web console is the way back in). **Rootless Docker:** smaller blast radius; more setup and some compose limits | V4, V5 |
+| DV6 | Firewall and SSH hardening | **Provider firewall** (OVH control panel, if the plan offers one; Arthur checks): inbound TCP 22, 80, 443 and ICMP only. Without it, rule 4 is the only control. **SSH:** keys only (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`), and, after the first deploy, a dedicated `deploy` user with `PermitRootLogin no` and `AllowUsers deploy` (deferred, APD24). Until then deploys run as `ubuntu`, which is in the `docker` group (root-equivalent; accepted for a single-admin VM). Unattended security upgrades on (Ubuntu default; V5 checks). No fail2ban. SSH not restricted by IP | **Recommended:** small and explainable; key-only SSH makes brute force pointless. **SSH limited to Arthur's IP:** stronger, but a changing home IP locks him out (the provider's web console is the way back in). **Rootless Docker:** smaller blast radius; more setup and some compose limits | V4, V5 |
 | DV7 | Authentication for the Streamlit UI on a public domain (it shows memos and, for approved memos, contacts) | **Caddy `basic_auth`** (bcrypt hash in the VM `.env`) over HTTPS. One shared login per Q16 (Caddy accepts more users the same way). Caddy removes any incoming `X-Forwarded-User` and sets it from the authenticated user; `ui.md` may use it for `approvals.decided_by`. The app is reachable only through Caddy (rule 4), so the header cannot be forged from outside | **Basic auth:** no account, no code, one Caddy block; the browser login is plain and has no logout. **Streamlit OIDC (`st.login`):** proper login; needs an identity-provider account (new credential). **Tailscale or Cloudflare Access:** strong; a new account, and reviewers need an invite. **No auth:** the contacts view would be public. Not acceptable | V2, V5, V8 |
 | DV8 | Search mode for chat in the `app` image | **Lexical** (BM25), because SD3 (Arthur, Decided) keeps the embed extra out of the app image. The daily job's matching runs in `worker` and uses hybrid if V6 shows hybrid hit@5 ≥ lexical | **Lexical in app:** follows SD3; the app container stays small and the model is not in RAM all day; chat can miss paraphrases. **Embed extra in app:** hybrid chat; about 2–3 GB more RAM and a larger image; needs Arthur to change SD3 | V6, V8 |
 | DV9 | Daily job spend on the VM, compared with the queue budget | **Cron for the job stays off until Arthur sets, in a queue entry, `DAILY_STAGE2_CAP_USD`, `DAILY_STAGE2_MAX_TENDERS` and a total for the period.** Until then the VM runs only backups and evals. Entry 13's interim 5 USD/day for 30 days (150 USD) would exceed the 60 USD budget | **Off until set:** no surprise spend. **Enable with the entry-13 interim caps:** live data sooner; can exceed the budget, which is a hard stop | V9 |
@@ -103,7 +111,7 @@ Considered, not recommended:
 Decisions taken in this plan without asking:
 
 - Compose gets a fixed project name (`name: tender-copilot`), so named volumes (`pgdata`, `models`, `caddy_data`) survive the per-release folders. Without it, each release folder would start an empty database.
-- In `docker-compose.yml`, every published port is bound to `127.0.0.1`. The production override `infra/compose.prod.yml` adds only Caddy (80, 443), restart policies, memory limits and log limits. No compose `!reset` is needed.
+- In the root `docker-compose.yml` only `caddy` publishes ports (80 and 443); `db`, `api` and `app` publish none (APD24, replacing the 127.0.0.1 bindings and the `infra/compose.prod.yml` override). Restart policies and log limits are in the same file; memory limits are added there too (open item).
 - The FastAPI health service is renamed `api` and stays internal. `app` is the Streamlit service from V8 (ARCHITECTURE 2.9 names `app` as Streamlit). Until V8, Caddy proxies to `api` behind basic auth, so TLS and auth can be checked before the UI exists.
 - `POSTGRES_PASSWORD` has no default (`${POSTGRES_PASSWORD:?…}`). `DATABASE_URL` in the VM `.env` points at host `db`.
 - An entrypoint `infra/entrypoint.sh` runs `python -m db.migrate`, then `exec "$@"`, in `api`, `app` and `worker` (B10). The B2 advisory lock makes parallel starts safe.
@@ -162,7 +170,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 **Tests** (`tests/test_infra_compose.py`, pyyaml):
 
 - `name == "tender-copilot"`.
-- Every `ports` entry starts with `127.0.0.1:`.
+- Only `caddy` has a `ports` entry (V2 pins the values).
 - `db` has no default password (no `:-` in its password value).
 - `worker` has profile `job` and no `restart`.
 - `api` and `worker` use the image's entrypoint (no `entrypoint` override that skips migrate).
@@ -179,9 +187,9 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 **Files.**
 
-- `infra/Caddyfile`:
+- `infra/Caddyfile` (as built; the site address and the upstream are fixed in the file, APD24):
   ```
-  {$DEPLOY_DOMAIN} {
+  tenders.02one.work {
       encode zstd gzip
       header {
           Strict-Transport-Security "max-age=31536000"
@@ -196,24 +204,24 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
           }
           request_header -X-Forwarded-User
           request_header X-Forwarded-User {http.auth.user.id}
-          reverse_proxy {$UPSTREAM}
+          reverse_proxy app:8501
       }
   }
   ```
-  `route` fixes the order (auth, then header, then proxy). There is no `log` directive (no access log). `UPSTREAM` is `api:8000` until V8, then `app:8501`.
-- `infra/compose.prod.yml` (used as `-f docker-compose.yml -f infra/compose.prod.yml`):
-  - `caddy`: pinned digest, `ports: ["80:80", "443:443"]`, volumes `./infra/Caddyfile:/etc/caddy/Caddyfile:ro`, `caddy_data:/data`, `caddy_config:/config`. `env_file` `.env` for `DEPLOY_DOMAIN`, `BASIC_AUTH_USER`, `BASIC_AUTH_HASH`; `UPSTREAM` set in the file.
-  - `restart: unless-stopped` on `db`, `api`, `caddy`.
-  - `mem_limit`: `db` 1g, `api` 512m, `caddy` 128m, `worker` 5g (resized after V6).
-  - The worker gets the eval mounts under a second profile `eval`: `./shared/snapshot:/srv/data/snapshot:ro`, `./shared/embeddings:/srv/data/embeddings`, `./shared/eval_results:/srv/evals/results`.
-- CI `images` job: write a throwaway `.env` (fake values, marked as not secrets, as the existing CI Postgres password is); run `docker compose -f docker-compose.yml -f infra/compose.prod.yml config -q`; run `caddy validate --adapter caddyfile` in the pinned Caddy image, with a hash from `caddy hash-password --plaintext ci-throwaway`.
+  `route` fixes the order (auth, then header, then proxy). There is no `log` directive (no access log).
+- Root `docker-compose.yml` (no override file):
+  - `caddy`: `caddy:2-alpine` (to be pinned by digest), `ports: ["80:80", "443:443"]`, volumes `./infra/Caddyfile:/etc/caddy/Caddyfile:ro`, `caddy_data:/data`, `caddy_config:/config`. `env_file` `.env` for `BASIC_AUTH_USER` and `BASIC_AUTH_HASH`.
+  - `restart: unless-stopped` on `db`, `api`, `app`, `caddy`.
+  - `mem_limit` (open item): `db` 1g, `api` 512m, `app` 1g, `caddy` 128m, `worker` 5g (resized after V6).
+  - The worker's eval mounts and `eval` profile are added to the same file when the `worker` service is built (V1/V6).
+- CI `images` job: write a throwaway `.env` (fake values, marked as not secrets, as the existing CI Postgres password is); run `docker compose config -q`; run `caddy validate --adapter caddyfile` in the pinned Caddy image, with a hash from `caddy hash-password --plaintext ci-throwaway`.
 
 **Tests** (`tests/test_infra_compose.py`):
 
-- In the override, only `caddy` has `ports`, and exactly `80:80` and `443:443`.
+- In `docker-compose.yml`, only `caddy` has `ports`, and exactly `80:80` and `443:443`; `db` has no `ports`.
 - `caddy_data` is a named volume.
 - Every long-running service restarts `unless-stopped`.
-- Caddyfile text: inside `route`, `basic_auth` comes before `reverse_proxy`; `request_header -X-Forwarded-User` is present; there is no `log` directive; the site address is `{$DEPLOY_DOMAIN}`.
+- Caddyfile text: inside `route`, `basic_auth` comes before `reverse_proxy`; `request_header -X-Forwarded-User` is present; there is no `log` directive; the site address is `tenders.02one.work` and the upstream is `app:8501`.
 
 **Done when.** The tests pass and the CI checks are written.
 
@@ -257,19 +265,19 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 - `infra/provision.sh` (run once as root on the VM, idempotent, two phases):
   - `base`:
-    - Create user `deploy` with root's `authorized_keys` and add it to the `docker` group.
+    - Check that `ubuntu` is in the `docker` group (add it if not). The dedicated `deploy` user is deferred (APD24).
     - Set the timezone to `Europe/Amsterdam`.
     - Create a 4 GB `/swapfile` with `vm.swappiness=10`.
     - `apt-get install -y docker.io docker-compose-v2`; check `docker compose version` is 2.24 or newer, else exit with a message.
-    - Create `/srv/tender-copilot/{releases,shared/{backups,snapshot,embeddings,eval_results,data/documents,data/raw/notices}}`, owner `deploy`, mode 700.
+    - Create `/srv/tender-copilot/{releases,shared/{backups,snapshot,embeddings,eval_results,data/documents,data/raw/notices}}`, owner `ubuntu`, mode 700.
     - Check that `unattended-upgrades` is enabled.
-    - Write `/etc/ssh/sshd_config.d/10-tender-copilot.conf` (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `AllowUsers root deploy`); `sshd -t` before `systemctl reload ssh`.
-  - `lock-root`, run only after a verified `deploy` login: set `PermitRootLogin no` and `AllowUsers deploy`; `sshd -t`; reload.
+    - Write `/etc/ssh/sshd_config.d/10-tender-copilot.conf` (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`; the `AllowUsers` line comes with the deferred `deploy` user); `sshd -t` before `systemctl reload ssh`.
+  - `lock-root` (deferred, APD24: runs only after a `deploy` user exists and its login is verified): set `PermitRootLogin no` and `AllowUsers deploy`; `sshd -t`; reload.
 - `infra/deploy.sh` (on the Mac):
-  1. Read DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_DOMAIN from `.env` by name (`grep -E '^NAME='`, no `source`). A missing name stops with "DEPLOY_HOST is not set" (the name, not a value). If DEPLOY_SSH_KEY looks like key material (starts with `-----BEGIN`), stop and ask for a path instead.
+  1. Use the SSH alias `tender-ovh` (host, user `ubuntu` and key live in Arthur's SSH config, not in the repo). Read DEPLOY_DOMAIN from `.env` by name (`grep -E '^NAME='`, no `source`). A missing name stops with "DEPLOY_DOMAIN is not set" (the name, not a value). No other name is read.
   2. Refuse when tracked files are changed (`git status --porcelain --untracked-files=no`).
-  3. `git archive HEAD`, piped to `ssh -i KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new deploy@HOST`, unpacked into `releases/<sha>`. Link `releases/<sha>/.env` to `../../shared/.env`.
-  4. On the VM: `docker compose -f docker-compose.yml -f infra/compose.prod.yml build --build-arg GIT_COMMIT=<sha>`, then `up -d`, then point `current` at the new release.
+  3. `git archive HEAD`, piped to `ssh tender-ovh`, unpacked into `releases/<sha>`. Link `releases/<sha>/.env` to `../../shared/.env`.
+  4. On the VM: `docker compose build --build-arg GIT_COMMIT=<sha>`, then `up -d`, then point `current` at the new release.
   5. Wait for `api` (and later `app`) to be healthy. From the Mac, `curl -s -o /dev/null -w '%{http_code}' https://DOMAIN/` must give 401.
   6. Keep the last 3 releases.
   7. `--rollback` switches `current` back only when `db/migrations/` lists are equal, else stops.
@@ -287,10 +295,9 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 - `tests/test_check_env.py`: canary values in the environment never appear in stdout or stderr; each rule fails as named; mode 644 fails.
 - `tests/test_infra_scripts.py` for `deploy.sh`, with stub `git`, `ssh` and `curl` and a fake `.env` holding canary values for `APP_ANTHROPIC_API_KEY` and others:
-  - only the three DEPLOY names are read;
+  - only DEPLOY_DOMAIN is read;
   - no canary appears in the output or in the stub `ssh`'s recorded arguments;
   - a changed tracked file stops the script;
-  - key material in DEPLOY_SSH_KEY stops it;
   - a missing name stops it with that name;
   - rollback stops when the migration lists differ.
 - `provision.sh`: `bash -n`; text checks that `sshd -t` comes before every `reload` and that `PermitRootLogin no` is only in the `lock-root` phase.
@@ -299,27 +306,27 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 ---
 
-### V5. Provision the VM and first deploy (VM; needs entry 12 and the Needs)
+### V5. Provision the VM and first deploy (VM; needs entry 12; run by Arthur as entry 18a)
 
 **Arthur's prerequisites** (account and credential work, never done by the loop):
 
-1. Hetzner account with 2FA. VM as in DV1.
+1. OVH account with 2FA. The VPS as in DV1 (162.19.229.149).
 2. Cloud Firewall as in DV6.
 3. DNS A record (and AAAA) for DEPLOY_DOMAIN pointing at the VM.
-4. SSH key added at creation.
-5. DEPLOY_HOST, DEPLOY_SSH_KEY (a path) and DEPLOY_DOMAIN in the local `.env`.
+4. `ssh tender-ovh` works (alias in Arthur's SSH config: user `ubuntu`, key by path).
+5. `ubuntu` can run `docker` (member of the `docker` group), checked in V5 step 1.
 6. After `provision.sh base`: the VM `.env` written from `infra/env.prod.example`. The bcrypt hash comes from `docker run --rm caddy@<digest> caddy hash-password` on the VM. Optionally the separate API key (DV3).
 
 **Actions.**
 
 1. `scp infra/provision.sh` and run `base` as root.
-2. Check that `ssh deploy@HOST true` works, then run `lock-root`.
+2. Check that `ssh tender-ovh true` works. `lock-root` is not run (deferred, APD24).
 3. `infra/deploy.sh`.
 4. Run `docker compose run --rm api python -m jobs.check_env --file /srv/.env` (the shared `.env` is mounted read-only for this check only).
 
 **Acceptance** (recorded in BUILD_LOG):
 
-- Logins: `ssh root@HOST` is refused; `ssh deploy@HOST` works.
+- Logins: `ssh tender-ovh` works as `ubuntu` with the key. Root login and the `deploy` user are hardening items after the first deploy (APD24).
 - Ports, checked from the Mac: TCP 5432, 8000 and 8501 are closed (`nc -z -w 3`). `http://DOMAIN/` redirects to HTTPS. `https://DOMAIN/` returns 401 without credentials. The certificate is valid and issued by a public ACME CA.
 - Services: `db`, `api` and `caddy` are healthy, and `schema_migrations` has the expected number of rows.
 - Configuration: `check_env` reports ok. `docker image inspect` env names pass the V0 pattern check.
@@ -334,7 +341,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 **Actions.**
 
-1. `rsync -a data/snapshot/ deploy@HOST:/srv/tender-copilot/shared/snapshot/`, then `chmod -R a-w` on the VM copy (DV10). The Mac copy is only read.
+1. `rsync -a data/snapshot/ tender-ovh:/srv/tender-copilot/shared/snapshot/`, then `chmod -R a-w` on the VM copy (DV10). The Mac copy is only read.
 2. In the worker, check the copy with `open_snapshot` (manifest hashes): version `v2-kb-2026-12-01` or the current one, matching the Mac.
 3. `docker compose --profile job run --rm worker python -m rag.embed --download bge-m3` into the `models` volume. Check that the revision equals the pin in `rag/embed.py`.
 4. **Hybrid run:** `docker compose --profile eval run --rm worker python -m evals.run --suites retrieval --embedding-model bge-m3 --max-cost-usd 0` (retrieval makes no model call; if the runner refuses 0, use the smallest accepted value, and the run must log zero `llm_calls`). Start with an empty `shared/embeddings` (cold). Sample `docker stats --no-stream` every 5 s and record the peak memory and the wall time. Then run once more warm (cache hits, no `embed_passages` calls).
@@ -360,7 +367,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 1. Install `infra/cron.d/tender-copilot` into `/etc/cron.d/` (root-owned, mode 644; only the backup line is active).
 2. Run `backup.sh` once by hand.
 3. Run `restore_check.sh`.
-4. Arthur enables Hetzner automated backups in the console (DV4).
+4. Arthur enables the provider's automated backups in the OVH control panel (DV4).
 
 **Acceptance.**
 
@@ -414,9 +421,9 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 
 | Source | Risk or edge case | Handled in |
 |---|---|---|
-| Rule 4 | Docker-published ports bypass ufw; the current compose publishes 5432 and 8000 on every interface | V1 binds to `127.0.0.1`; only Caddy publishes; V5 port check from outside; Hetzner Cloud Firewall |
+| Rule 4 | Docker-published ports bypass ufw; the current compose publishes 5432 and 8000 on every interface | V1 binds to `127.0.0.1`; only Caddy publishes; V5 port check from outside; provider firewall if available |
 | Rule 1 | `.env` or `data/` sent in the build context, or a key in `ARG`/`ENV` | V0 `.dockerignore` tests; CI env-name check; `test ! -e /srv/.env` |
-| Rule 1 | A script prints a secret (`set -x`, `source .env`, an error message) | V3/V4 canary tests; names-only errors; DEPLOY_SSH_KEY must be a path |
+| Rule 1 | A script prints a secret (`set -x`, `source .env`, an error message) | V3/V4 canary tests; names-only errors; the SSH key is never in the repo or `.env` (the `tender-ovh` alias holds its path) |
 | Compose | Without a fixed project name, each release folder gets new empty volumes | V1 `name: tender-copilot` and its test |
 | Compose | `$` in the bcrypt hash is interpolated by compose and breaks login | Single quotes in `.env` (`env.prod.example`); `check_env` length/prefix check; Arthur's login in V5 |
 | 2.9 | Caddy loses its certificates on every recreate and hits Let's Encrypt rate limits | `caddy_data` named volume (V2 test) |
@@ -438,7 +445,7 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 | Streamlit | Usage telemetry sent to a third party by default | `STREAMLIT_BROWSER_GATHER_USAGE_STATS=false` (V8 test) |
 | DD1 | PyMuPDF (AGPL-3.0) in a network service | Users are Arthur and reviewers only; the README states the licence and that a client deployment would swap to a permissive library (DD1) |
 | DV2 | The VM image differs from CI's build | Same `uv.lock`, digests and commit label; CI builds both targets |
-| DV6 | Lockout while hardening SSH | `sshd -t` before reload; `lock-root` only after a verified `deploy` login; Hetzner web console as fallback |
+| DV6 | Lockout while hardening SSH | `sshd -t` before reload; `lock-root` only after a verified `deploy` login; provider web console as fallback |
 | SSH | First-connection trust (TOFU) | `accept-new`; fingerprint recorded in V5 |
 | CI | Docker is not on the Mac, so image and compose checks run only in CI (when Arthur pushes) or on the VM | Local text and YAML tests (V0–V4); `docker compose config` and `caddy validate` in CI; real builds in V5 |
 | Retrieval eval | Results named "nogit" in a container | V0 `APP_GIT_COMMIT` fallback; deploy only from a clean tree |
@@ -448,7 +455,8 @@ Ten steps (V0–V9). V0–V4 write files and test them locally without Docker (t
 ## 5. What is still open after this plan
 
 - DV1–DV10 (decided by the decider as recommended, APD12; Arthur may change any of them).
-- Arthur's account and credential work for V5: Hetzner account, VM, firewall, DNS, the VM `.env`, the basic-auth hash, the optional separate API key, and enabling Hetzner backups.
+- Arthur's account and credential work for V5: OVH account, VPS, firewall if offered, DNS (done: `tenders.02one.work` resolves to 162.19.229.149), the VM `.env`, the basic-auth hash, the optional separate API key, and enabling the provider's backups.
+- Hardening after the first deploy (APD24): the `deploy` user, `lock-root`, and the sshd changes that go with them.
 - Q12: the daily job's caps and a total for the cron period (DV9, V9).
 - SD4: the multilingual-e5-large comparison (not in entry 18).
 - Whether the worker's search switches to hybrid depends on V6. If entry 13 wired S6–S8 lexical-only, a follow-up adds the embedder to `jobs/daily.py` `main` (S8).

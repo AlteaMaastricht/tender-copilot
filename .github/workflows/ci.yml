@@ -40,3 +40,55 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-throwaway@localhost:5432/tender_copilot_test
         run: uv run pytest
+
+  images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build app image
+        run: |
+          docker build --target app \
+            --build-arg GIT_COMMIT=${{ github.sha }} \
+            --tag tender-copilot-app:ci \
+            .
+
+      - name: Build worker image
+        run: |
+          docker build --target worker \
+            --build-arg GIT_COMMIT=${{ github.sha }} \
+            --tag tender-copilot-worker:ci \
+            .
+
+      - name: Verify app image – no .env file
+        run: docker run --rm tender-copilot-app:ci test ! -e /srv/.env
+
+      - name: Verify app image – imports
+        run: docker run --rm tender-copilot-app:ci python -c "import app, pipeline, rag, llm"
+
+      - name: Verify app image – no secret env names
+        run: |
+          docker image inspect tender-copilot-app:ci \
+            --format '{{range .Config.Env}}{{.}}\n{{end}}' \
+            | grep -v '^GPG_KEY=' \
+            | grep -qiE '^[A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD|HASH)=' \
+            && { echo "SECRET env name found in app image"; exit 1; } || true
+
+      - name: Verify worker image – no .env file
+        run: docker run --rm tender-copilot-worker:ci test ! -e /srv/.env
+
+      - name: Verify worker image – imports
+        run: docker run --rm tender-copilot-worker:ci python -c "import app, pipeline, rag, llm"
+
+      - name: Verify worker image – sentence_transformers
+        run: docker run --rm tender-copilot-worker:ci python -c "import sentence_transformers"
+
+      - name: Verify worker image – no secret env names
+        run: |
+          docker image inspect tender-copilot-worker:ci \
+            --format '{{range .Config.Env}}{{.}}\n{{end}}' \
+            | grep -v '^GPG_KEY=' \
+            | grep -qiE '^[A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD|HASH)=' \
+            && { echo "SECRET env name found in worker image"; exit 1; } || true

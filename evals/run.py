@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -99,6 +100,9 @@ def git_state() -> tuple[str, bool]:
             ["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True
         ).stdout
     except (OSError, subprocess.CalledProcessError):
+        env_commit = os.environ.get("APP_GIT_COMMIT", "")
+        if env_commit and env_commit != "unknown":
+            return env_commit[:7], False
         return "nogit", False
     return commit or "nogit", bool(status.strip())
 

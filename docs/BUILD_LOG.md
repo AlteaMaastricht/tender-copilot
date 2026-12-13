@@ -679,3 +679,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (Opus, no fix rounds). Three low findings: (1) `_last_approval_id` catches bare `Exception` and returns None, silently skipping CRM sync after a DB read error — daily sweep is the safety net; (2) reject handler calls `sync_approval` (which returns NOT_APPLICABLE with zero requests), slightly looser than "calls nothing" in the plan; (3) `test_hubspot_down_approval_saved_then_retry_created` pre-populates the approval in MemoryCrmStore so "approval still saved" is tautological — the separate-transaction guarantee is covered by C3's contract suite.
 - Tests: 2434 passed, 181 skipped. ruff clean.
 - Open (low): portal-id link not yet shown (portalId not propagated into the app; plan has a "(confirm)" marker, deferred to C6).
+
+## Entry 18, step V0: Image from uv.lock (14 Dec 2026), PASS after 1 fix round
+- Note: Dockerfile, .dockerignore, evals/run.py git_state(), .github/workflows/ci.yml images job, and tests/test_infra_image.py were already in the codebase. This step added the DECISIONS.md image-pin record (reviewer finding).
+- Files: `docs/DECISIONS.md` (Deployment image pins — V0: python:3.12.16-slim-trixie@sha256:5b5fe805…, published 2026-11-28).
+- Fix round 1: added python base image pin record to DECISIONS.md (plan section 1 requirement). Reviewer correctly scoped this to python only; pgvector and caddy will be recorded in V1 and V2 respectively.
+- Review: PASS (Opus). No open items.
+- Tests: 2626 passed, 1 skipped (embed model, expected). ruff clean.

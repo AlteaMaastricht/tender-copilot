@@ -588,3 +588,15 @@ Arthur hands his decisions for the /build loop to an Opus proxy (the `decider` a
 | APD11a | Entry 17 C5 gate: C5 proceeds without entry 13's P14 under Arthur's AP12 build order | Decided (Arthur-proxy, Opus), 13 Dec 2026 | 13 Dec 2026 | Entry 17 C5 gate: C5 proceeds without entry 13's P14. Arthur's AP12 build order (BUILD_QUEUE line 118, 9 Dec 2026: "21, 12, 16b, 17, 18, 18b, 22, 13...") explicitly places entry 17 before entry 13. Entry 17's own `Depends on` line lists only 12 and 16b. The plan sentence "C5 needs the UI of queue 16 and P14 of queue 13" was written under the earlier ordering; AP12 supersedes it. `jobs/daily.py` adds `sync_pending(max_attempts=3)` guarded by `hubspot_token()`, between the current "pipeline not yet wired" print and `engine.dispose()`, inside a try/except that logs to stderr and never fails the job (crm.md C5). File-mode approvals keep the existing `write_crm_dry_run`; only database mode calls `sync_approval` and shows its outcome in the UI with the retry button (crm.md C5, CR7). Queue entry 15 (AP10) explicitly kept file-mode CRM as a dry run. Not chosen: waiting for entry 13 P14 (contradicts AP12 ordering). |
 | APD23 | Drop Render preview (supersedes APD19) | Decided (Arthur, 13 Dec 2026) | 13 Dec 2026 | Decision: The Render temporary preview is dropped. The only deployment target is the OVH VPS at tenders.02one.work. The Render service is deleted and no preview host is kept. Consequences: Entry 18 deploys only to the VPS. The demo link is tenders.02one.work, not a Render URL. |
 | APD24 | Deployment target and layout | Decided (Arthur, 14 Dec 2026) | 14 Dec 2026 | The deployment target is the OVH VPS at 162.19.229.149 (see APD23). The compose file stays at the repo root as docker-compose.yml; deploy.md is updated to match. Deploys go over SSH as ubuntu via the tender-ovh alias. A dedicated deploy user is deferred until after the first deploy. Consequence: wherever deploy.md said Hetzner, deploy@HOST, or infra/compose.prod.yml, the text now matches this decision. The deploy hostname is passed as an argument; DEPLOY_DOMAIN is not read from .env. |
+
+## Deployment image pins — V0 (2026-12-14)
+
+Base image pinned in `Dockerfile` for step V0 of `docs/plans/deploy.md`. The builder fetched tag and digest from Docker Hub (read-only anonymous GET) on 2026-12-13, as permitted by deploy.md section 1.
+
+| Image | Tag | Digest | Published |
+|---|---|---|---|
+| `python` | `3.12.16-slim-trixie` | `sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` | 2026-11-28 |
+
+Published date is 2026-11-28, which is 16 days before the step date 2026-12-14 (≥ 14 days, as required by deploy.md section 1).
+
+pgvector and caddy image pins will be recorded in V1 and V2 respectively.

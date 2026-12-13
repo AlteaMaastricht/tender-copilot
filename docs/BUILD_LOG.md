@@ -627,3 +627,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no findings after fix round 1).
 - Tests: 2347 passed, 161 skipped (all db/model skips, pre-existing). ruff clean.
 - Open: nothing for this step.
+
+## Entry 17, step C1: Deal builder (13 Dec 2026), PASS
+- Files: `crm/deal.py` (new), `tests/test_crm_deal.py` (new), `tests/fixtures/hubspot/deal_properties.json` (new).
+- Review: PASS (no fix rounds, no findings).
+- Tests: 2364 passed, 161 skipped (db/model, pre-existing). ruff clean.
+- Open: nothing for this step.

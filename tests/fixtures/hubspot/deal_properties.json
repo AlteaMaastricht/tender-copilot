@@ -1,0 +1,13 @@
+{
+  "_source": "hand-written, replace in C6",
+  "dealname": "Raamovereenkomst ICT Dienstverlening | Gemeente Amsterdam",
+  "pipeline": "default",
+  "dealstage": "qualifiedtobuy",
+  "description": "Tender Copilot memo 42 (version 1), approved on 2026-12-13. Copilot recommendation: BID. Fit score: 72/100. Submission deadline: 2026-12-20 14:00 Europe/Amsterdam. TED notice: 2026/S-123456. TenderNed: https://www.tenderned.nl/aankondigingen/overzicht/123456789. Memo: https://tender-copilot.example.com/?memo_id=42.",
+  "tc_memo_id": "42",
+  "tc_tender_ref": "2026/S-123456",
+  "tc_recommendation": "bid",
+  "amount": "750000.00",
+  "closedate": "2026-12-20T13:00:00Z",
+  "tc_fit_score": "72"
+}

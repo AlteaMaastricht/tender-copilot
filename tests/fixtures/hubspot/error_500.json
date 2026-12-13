@@ -1,0 +1,7 @@
+{
+  "_source": "hand-written, replace in C6",
+  "status": "error",
+  "message": "An internal error occurred.",
+  "correlationId": "aaaaaaaa-bbbb-cccc-dddd-222222222222",
+  "category": "INTERNAL_SERVER_ERROR"
+}

@@ -1,0 +1,20 @@
+{
+  "_source": "hand-written, replace in C6",
+  "name": "tc_recommendation",
+  "label": "Tender Copilot Recommendation",
+  "type": "enumeration",
+  "fieldType": "select",
+  "groupName": "tender_copilot",
+  "hasUniqueValue": false,
+  "hidden": false,
+  "formField": false,
+  "options": [
+    {"label": "BID", "value": "bid", "displayOrder": 0, "hidden": false},
+    {"label": "BID ONDER VOORWAARDEN", "value": "bid_conditional", "displayOrder": 1, "hidden": false},
+    {"label": "NO-BID", "value": "no_bid", "displayOrder": 2, "hidden": false},
+    {"label": "TER BEOORDELING", "value": "needs_review", "displayOrder": 3, "hidden": false}
+  ],
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "archived": false
+}

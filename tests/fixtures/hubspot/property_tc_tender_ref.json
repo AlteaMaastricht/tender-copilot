@@ -1,0 +1,14 @@
+{
+  "_source": "hand-written, replace in C6",
+  "name": "tc_tender_ref",
+  "label": "Tender Copilot TED Notice Ref",
+  "type": "string",
+  "fieldType": "text",
+  "groupName": "tender_copilot",
+  "hasUniqueValue": false,
+  "hidden": false,
+  "formField": false,
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "archived": false
+}

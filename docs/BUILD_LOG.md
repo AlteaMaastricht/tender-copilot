@@ -633,3 +633,9 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Review: PASS (no fix rounds, no findings).
 - Tests: 2364 passed, 161 skipped (db/model, pre-existing). ruff clean.
 - Open: nothing for this step.
+
+## Entry 17, step C2: Account setup + HubSpot fake transport (13 Dec 2026), PASS
+- Files: `crm/setup.py` (new), `tests/hubspot_fake.py` (new), `tests/test_crm_setup.py` (new), `tests/fixtures/hubspot/account_info.json`, `pipeline_default.json`, `property_tc_memo_id.json`, `property_tc_tender_ref.json`, `property_tc_recommendation.json`, `property_tc_fit_score.json`, `property_group_tender_copilot.json`, `deal_created.json`, `error_409_duplicate.json`, `error_400_validation.json`, `error_429_rate_limit.json`, `error_500.json` (all new, hand-written, marked for replacement in C6).
+- Review: PASS (no fix rounds). Three low findings noted, all "not required by the plan": 401 classified as missing property, confirmation prompt path not tested, weak not-overwrite test.
+- Tests: 2388 passed, 161 skipped (db/model, pre-existing). ruff clean.
+- Open: nothing for this step.

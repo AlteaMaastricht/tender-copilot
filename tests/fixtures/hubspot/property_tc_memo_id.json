@@ -1,0 +1,14 @@
+{
+  "_source": "hand-written, replace in C6",
+  "name": "tc_memo_id",
+  "label": "Tender Copilot Memo ID",
+  "type": "string",
+  "fieldType": "text",
+  "groupName": "tender_copilot",
+  "hasUniqueValue": true,
+  "hidden": false,
+  "formField": false,
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "archived": false
+}

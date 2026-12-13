@@ -1,0 +1,12 @@
+{
+  "_source": "hand-written, replace in C6",
+  "portalId": 12345678,
+  "accountType": "DEVELOPER_TEST",
+  "timeZone": "Europe/Amsterdam",
+  "companyCurrency": "EUR",
+  "additionalCurrencies": [],
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "uiDomain": "app.hubspot.com",
+  "dataHostingLocation": "eu1"
+}

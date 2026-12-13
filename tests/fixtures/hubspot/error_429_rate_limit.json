@@ -1,0 +1,8 @@
+{
+  "_source": "hand-written, replace in C6",
+  "status": "error",
+  "message": "You have reached your secondly limit.",
+  "errorType": "RATE_LIMIT",
+  "correlationId": "aaaaaaaa-bbbb-cccc-dddd-111111111111",
+  "category": "RATE_LIMITS"
+}

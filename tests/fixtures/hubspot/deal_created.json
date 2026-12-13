@@ -1,0 +1,17 @@
+{
+  "_source": "hand-written, replace in C6",
+  "id": "1001",
+  "properties": {
+    "dealname": "Test Deal | Gemeente Test",
+    "pipeline": "default",
+    "dealstage": "qualifiedtobuy",
+    "tc_memo_id": "1",
+    "tc_tender_ref": "2026/S-TEST-001",
+    "tc_recommendation": "bid",
+    "createdate": "2026-12-13T10:00:00.000Z",
+    "hs_lastmodifieddate": "2026-12-13T10:00:00.000Z"
+  },
+  "createdAt": "2026-12-13T10:00:00.000Z",
+  "updatedAt": "2026-12-13T10:00:00.000Z",
+  "archived": false
+}

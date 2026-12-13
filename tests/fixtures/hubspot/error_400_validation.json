@@ -1,0 +1,7 @@
+{
+  "_source": "hand-written, replace in C6",
+  "status": "error",
+  "message": "Property values were not valid: [{\"isValid\":false,\"message\":\"Unknown property 'bad_field'\",\"error\":\"INVALID_PROPERTY\",\"name\":\"bad_field\"}]",
+  "correlationId": "aaaaaaaa-bbbb-cccc-dddd-ffffffffffff",
+  "category": "VALIDATION_ERROR"
+}

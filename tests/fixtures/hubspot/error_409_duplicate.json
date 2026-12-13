@@ -1,0 +1,8 @@
+{
+  "_source": "hand-written, replace in C6",
+  "status": "error",
+  "message": "Property values were not valid: [{\"isValid\":false,\"message\":\"A deal with this value for field tc_memo_id already exists.\",\"error\":\"DUPLICATE_VALUE\",\"name\":\"tc_memo_id\"}]",
+  "correlationId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  "category": "VALIDATION_ERROR",
+  "subCategory": "DUPLICATE_VALUE"
+}

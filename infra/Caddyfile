@@ -1,0 +1,25 @@
+# Caddy obtains and renews the HTTPS certificate for this name automatically.
+# Basic auth values come from the VM's .env via the caddy service's env_file (never from git).
+# No `log` directive on purpose: no access log, so visitor IPs are not stored (deploy.md V2).
+tenders.02one.work {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# route fixes the order: auth, then the header, then the proxy.
+	route {
+		basic_auth {
+			{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+		}
+		request_header -X-Forwarded-User
+		request_header X-Forwarded-User {http.auth.user.id}
+		# Streamlit service name from docker-compose.yml; needs websocket support (automatic).
+		reverse_proxy app:8501
+	}
+}

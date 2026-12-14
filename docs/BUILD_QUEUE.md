@@ -181,7 +181,7 @@ Goal: the 3 tenders that produced no extraction in the first eval run (one provi
 Steps: (1) find the exact cause of each from the saved logs and llm_calls records; (2) fix by one targeted change per cause (raise or split max_tokens for the reduce output, or split the reduce input; apply the decided timeout rule, one budgeted retry for a map window then map_failed with a warning, if not in yet); (3) tests with saved fixtures for both failure shapes; (4) live check on those 3 tenders only.
 Acceptance: make test and ruff clean; all 3 tenders produce an extraction.json; the cause and fix are recorded in DECISIONS.md. Live check at most USD 4.
 
-## 11b. Measure extract_map_v2 once — blocked (needs Anthropic credit)
+## 11b. Measure extract_map_v2 once — todo
 Depends on: 11, 23.
 Approvals: rules as APD17: the five tenders of the first eval run, that run's results as the v1 baseline; keep v2 only if its knock-out recall stays within v1's 95% interval and extraction costs less; otherwise keep v1. One live run, at most USD 6. Record the verdict as APD17-result-2.
 

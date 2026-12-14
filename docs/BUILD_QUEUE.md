@@ -174,7 +174,7 @@ Anthropic credit topped up: USD 19.95 available (Thu 10 Dec 2026)
 Depends on: 22.
 Approvals: classify the 28 "other" documents of snapshot v2-kb-2026-12-01 once with Haiku, at most USD 0.50; report the types it gave and the reviewer checks 10 by hand against the file names and first pages.
 
-## 23. Extraction failures — todo (code, steps 1–3); blocked (needs Anthropic credit) for the live check (step 4)
+## 23. Extraction failures — todo
 Depends on: 9, 11.
 Needs: Anthropic credit for step 4.
 Goal: the 3 tenders that produced no extraction in the first eval run (one provider error, two output cut off at the token limit) extract successfully, so the eval no longer scores them 0.

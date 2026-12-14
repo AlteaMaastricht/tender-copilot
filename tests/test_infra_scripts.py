@@ -22,6 +22,8 @@ ENTRYPOINT = ROOT / "infra" / "entrypoint.sh"
 BACKUP_SH = ROOT / "infra" / "backup.sh"
 RUN_DAILY_SH = ROOT / "infra" / "run_daily.sh"
 RESTORE_CHECK_SH = ROOT / "infra" / "restore_check.sh"
+DEPLOY_SH = ROOT / "infra" / "deploy.sh"
+PROVISION_SH = ROOT / "infra" / "provision.sh"
 
 
 # ---------------------------------------------------------------------------
@@ -684,14 +686,310 @@ def test_restore_check_mismatched_counts_exit_1(tmp_path: Path) -> None:
 
 def test_no_set_x_in_scripts() -> None:
     """No infra script may contain 'set -x'."""
-    for script in [BACKUP_SH, RUN_DAILY_SH, RESTORE_CHECK_SH]:
+    for script in [BACKUP_SH, RUN_DAILY_SH, RESTORE_CHECK_SH, DEPLOY_SH, PROVISION_SH]:
         text = script.read_text(encoding="utf-8")
         assert "set -x" not in text, f"{script.name} contains 'set -x'"
 
 
 def test_no_source_env_in_scripts() -> None:
     """No infra script may source .env."""
-    for script in [BACKUP_SH, RUN_DAILY_SH, RESTORE_CHECK_SH]:
+    for script in [BACKUP_SH, RUN_DAILY_SH, RESTORE_CHECK_SH, DEPLOY_SH, PROVISION_SH]:
         text = script.read_text(encoding="utf-8")
         assert "source .env" not in text, f"{script.name} contains 'source .env'"
         assert ". .env" not in text, f"{script.name} contains '. .env'"
+
+
+# ===========================================================================
+# V4 tests: provision.sh text checks
+# ===========================================================================
+
+
+def test_provision_sh_bash_syntax() -> None:
+    """provision.sh must pass bash -n syntax check."""
+    result = subprocess.run(
+        ["bash", "-n", str(PROVISION_SH)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"bash -n failed on provision.sh\nstderr: {result.stderr}"
+
+
+def test_provision_sh_sshd_t_before_every_reload() -> None:
+    """Every 'systemctl reload ssh' in provision.sh must be preceded by 'sshd -t'."""
+    text = PROVISION_SH.read_text(encoding="utf-8")
+    lines = text.splitlines()
+
+    # Find every line that contains 'systemctl reload ssh'
+    reload_indices = [i for i, line in enumerate(lines) if "systemctl reload ssh" in line]
+    assert reload_indices, "No 'systemctl reload ssh' found in provision.sh"
+
+    for idx in reload_indices:
+        # Look back up to 5 lines for 'sshd -t'
+        window = lines[max(0, idx - 5) : idx]
+        found_sshd_t = any("sshd -t" in line for line in window)
+        assert found_sshd_t, (
+            f"'sshd -t' not found before 'systemctl reload ssh' at line {idx + 1} "
+            f"in provision.sh. Context: {window!r}"
+        )
+
+
+def test_provision_sh_permit_root_login_only_in_lock_root_phase() -> None:
+    """'PermitRootLogin no' must only appear in the lock-root phase of provision.sh."""
+    text = PROVISION_SH.read_text(encoding="utf-8")
+
+    # Locate phase boundaries
+    base_start = text.find('if [ "$PHASE" = "base" ]')
+    lock_root_start = text.find('if [ "$PHASE" = "lock-root" ]')
+
+    assert base_start != -1, "Could not find 'base' phase in provision.sh"
+    assert lock_root_start != -1, "Could not find 'lock-root' phase in provision.sh"
+
+    # Text belonging to the base phase (between base_start and lock_root_start)
+    base_section = text[base_start:lock_root_start]
+
+    assert "PermitRootLogin no" not in base_section, (
+        "'PermitRootLogin no' found in the base phase of provision.sh; "
+        "it must only appear in the lock-root phase."
+    )
+
+    # Text belonging to the lock-root phase (after lock_root_start)
+    lock_root_section = text[lock_root_start:]
+    assert "PermitRootLogin no" in lock_root_section, (
+        "'PermitRootLogin no' not found in the lock-root phase of provision.sh."
+    )
+
+
+# ===========================================================================
+# V4 tests: deploy.sh
+# ===========================================================================
+
+# Canary values – realistic-looking but fake; must never appear in output or
+# stub ssh's recorded arguments.
+_CANARY_KEY = "sk-ant-canary-DONOTUSE-deploy-aabb1122"
+_CANARY_PG = "canary-postgres-deploy-xyzzy999"
+
+
+def _make_deploy_stubs(
+    tmp_path: Path,
+    *,
+    git_status_output: str = "",
+    git_sha: str = "abc1234def5678901234567890123456789012ab",
+    ssh_exit: int = 0,
+    curl_http_code: str = "401",
+    migration_lists_equal: bool = True,
+) -> tuple[Path, Path]:
+    """Create stub programs for deploy.sh tests.
+
+    Returns (bin_dir, calls_log).
+    """
+    bin_dir = _stub_bin_dir(tmp_path)
+    calls_log = tmp_path / "ssh_calls.txt"
+
+    # Stub git
+    _make_executable(
+        bin_dir / "git",
+        textwrap.dedent(
+            f"""\
+            #!/bin/bash
+            echo "git $*" >> "{calls_log}"
+            case "$*" in
+                "status --porcelain --untracked-files=no")
+                    printf '%s' '{git_status_output}'
+                    exit 0
+                    ;;
+                "rev-parse HEAD")
+                    echo "{git_sha}"
+                    exit 0
+                    ;;
+                "archive HEAD")
+                    # Output empty tar stream on stdout
+                    tar c --files-from /dev/null
+                    exit 0
+                    ;;
+            esac
+            exit 0
+            """
+        ),
+    )
+
+    # Migration file lists for rollback tests
+    if migration_lists_equal:
+        mig_list_current = "0001_init.sql\n0002_contacts.sql"
+        mig_list_prev = "0001_init.sql\n0002_contacts.sql"
+    else:
+        mig_list_current = "0001_init.sql\n0002_contacts.sql\n0003_new.sql"
+        mig_list_prev = "0001_init.sql\n0002_contacts.sql"
+
+    # Stub ssh: records the full argument string; simulates VM responses
+    _make_executable(
+        bin_dir / "ssh",
+        textwrap.dedent(
+            f"""\
+            #!/bin/bash
+            echo "ssh $*" >> "{calls_log}"
+
+            # Capture stdin (git archive pipes into ssh)
+            cat > /dev/null
+
+            full_args="$*"
+            case "$full_args" in
+                *"readlink"*"current"*)
+                    echo "{git_sha}"
+                    exit {ssh_exit}
+                    ;;
+                *"ls -1t"*"releases"*)
+                    echo "oldersha111"
+                    exit {ssh_exit}
+                    ;;
+                *"ls"*"current"*"db/migrations"*)
+                    echo "{mig_list_current}"
+                    exit {ssh_exit}
+                    ;;
+                *"ls"*"oldersha111"*"db/migrations"*)
+                    echo "{mig_list_prev}"
+                    exit {ssh_exit}
+                    ;;
+                *"docker compose ps"*)
+                    echo "api (healthy)"
+                    exit {ssh_exit}
+                    ;;
+                *)
+                    exit {ssh_exit}
+                    ;;
+            esac
+            """
+        ),
+    )
+
+    # Stub curl: returns the configured HTTP code
+    _make_executable(
+        bin_dir / "curl",
+        textwrap.dedent(
+            f"""\
+            #!/bin/bash
+            echo "curl $*" >> "{calls_log}"
+            # -w '%{{http_code}}' causes curl to print the code; we simulate that
+            # by printing it to stdout
+            echo -n "{curl_http_code}"
+            exit 0
+            """
+        ),
+    )
+
+    return bin_dir, calls_log
+
+
+def _write_canary_env(tmp_path: Path) -> Path:
+    """Write a .env file with canary values in tmp_path."""
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"APP_ANTHROPIC_API_KEY={_CANARY_KEY}\nPOSTGRES_PASSWORD={_CANARY_PG}\n")
+    return env_file
+
+
+def _run_deploy(
+    tmp_path: Path,
+    bin_dir: Path,
+    extra_args: list[str] | None = None,
+) -> subprocess.CompletedProcess:
+    """Run deploy.sh from tmp_path with stubs on PATH."""
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
+    }
+    args = ["bash", str(DEPLOY_SH)] + (extra_args or [])
+    return subprocess.run(
+        args,
+        env=env,
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+
+
+def test_deploy_missing_domain_stops_with_usage(tmp_path: Path) -> None:
+    """Running deploy.sh without --domain must exit non-zero with a usage message."""
+    bin_dir, _ = _make_deploy_stubs(tmp_path)
+    result = _run_deploy(tmp_path, bin_dir, extra_args=[])
+
+    assert result.returncode != 0, (
+        f"Expected non-zero exit when --domain is missing, got {result.returncode}"
+    )
+    combined = result.stdout + result.stderr
+    assert "usage" in combined.lower() or "--domain" in combined, (
+        f"Expected usage message, got: {combined!r}"
+    )
+
+
+def test_deploy_does_not_read_env_file(tmp_path: Path) -> None:
+    """deploy.sh must not read the local .env; canary values must not appear in output
+    or in ssh's recorded arguments."""
+    canary_env = _write_canary_env(tmp_path)
+
+    bin_dir, calls_log = _make_deploy_stubs(tmp_path)
+    result = _run_deploy(tmp_path, bin_dir, extra_args=["--domain", "tenders.02one.work"])
+
+    combined = result.stdout + result.stderr
+
+    # Read ssh calls log if it exists
+    ssh_args = ""
+    if calls_log.exists():
+        ssh_args = calls_log.read_text()
+
+    assert _CANARY_KEY not in combined, f"Canary API key appeared in output: {combined!r}"
+    assert _CANARY_PG not in combined, f"Canary PG password appeared in output: {combined!r}"
+    assert _CANARY_KEY not in ssh_args, f"Canary API key appeared in ssh args: {ssh_args!r}"
+    assert _CANARY_PG not in ssh_args, f"Canary PG password appeared in ssh args: {ssh_args!r}"
+
+    # The .env file must be untouched (we didn't delete it after test start)
+    assert canary_env.exists(), ".env file was removed by deploy.sh"
+    env_content = canary_env.read_text()
+    assert _CANARY_KEY in env_content, "Canary value missing from .env after deploy"
+
+
+def test_deploy_stops_on_tracked_changes(tmp_path: Path) -> None:
+    """deploy.sh must exit non-zero when there are tracked file changes."""
+    bin_dir, _ = _make_deploy_stubs(tmp_path, git_status_output=" M jobs/daily.py")
+    result = _run_deploy(tmp_path, bin_dir, extra_args=["--domain", "tenders.02one.work"])
+
+    assert result.returncode != 0, (
+        f"Expected non-zero exit on tracked changes, got {result.returncode}\n"
+        f"stdout: {result.stdout}\nstderr: {result.stderr}"
+    )
+
+
+def test_deploy_rollback_stops_when_migration_lists_differ(tmp_path: Path) -> None:
+    """--rollback must exit non-zero when migration lists differ."""
+    bin_dir, _ = _make_deploy_stubs(tmp_path, migration_lists_equal=False)
+    result = _run_deploy(
+        tmp_path, bin_dir, extra_args=["--domain", "tenders.02one.work", "--rollback"]
+    )
+
+    assert result.returncode != 0, (
+        f"Expected non-zero exit when migration lists differ, got {result.returncode}\n"
+        f"stdout: {result.stdout}\nstderr: {result.stderr}"
+    )
+    combined = result.stdout + result.stderr
+    assert "migrat" in combined.lower(), f"Expected message about migrations, got: {combined!r}"
+
+
+def test_deploy_prints_sha_and_no_canary(tmp_path: Path) -> None:
+    """deploy.sh must print the SHA; canary values must not appear anywhere."""
+    _write_canary_env(tmp_path)
+    sha = "deadbeefcafe1234567890abcdef1234567890ab"
+    bin_dir, calls_log = _make_deploy_stubs(tmp_path, git_sha=sha)
+
+    result = _run_deploy(tmp_path, bin_dir, extra_args=["--domain", "tenders.02one.work"])
+
+    combined = result.stdout + result.stderr
+    ssh_args = calls_log.read_text() if calls_log.exists() else ""
+
+    # SHA must appear
+    assert sha in combined or sha[:7] in combined, f"Expected SHA '{sha}' in output: {combined!r}"
+
+    # Canaries must not appear anywhere
+    assert _CANARY_KEY not in combined + ssh_args, (
+        f"Canary API key leaked: combined={combined!r} ssh_args={ssh_args!r}"
+    )
+    assert _CANARY_PG not in combined + ssh_args, (
+        f"Canary PG password leaked: combined={combined!r} ssh_args={ssh_args!r}"
+    )

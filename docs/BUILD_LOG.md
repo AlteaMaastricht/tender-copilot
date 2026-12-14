@@ -680,6 +680,13 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 2434 passed, 181 skipped. ruff clean.
 - Open (low): portal-id link not yet shown (portalId not propagated into the app; plan has a "(confirm)" marker, deferred to C6).
 
+## Entry 18, step V4: Provision, deploy and env-check scripts (14 Dec 2026), PASS after 1 fix round
+- Files: `infra/provision.sh` (new, two phases: base / lock-root; APD24: deploy user deferred, deploys as ubuntu), `infra/deploy.sh` (new; --domain required, tender-ovh alias, never reads .env, 3-release rotation, --rollback migration guard), `infra/env.prod.example` (new, names and comments only), `jobs/check_env.py` (new, checks required vars, password strength, BASIC_AUTH_HASH format, DATABASE_URL host, file mode), `tests/test_check_env.py` (new, 7 tests), `tests/test_infra_scripts.py` (V4 additions: provision.sh bash-n, sshd -t before reload, PermitRootLogin only in lock-root; deploy.sh canary/domain/dirty-tree/rollback tests).
+- Fix round 1: docs/STATUS.md was destroyed by builder (overwritten with literal path); restored from HEAD. Dead code in test_check_env.py removed.
+- Review: PASS (Opus). No remaining findings.
+- Tests: 2498 passed, 181 skipped (all TEST_DATABASE_URL-gated). ruff clean.
+- Open: VM-side steps (V5+) require Arthur's OVH prerequisites (entry 18a hard stop).
+
 ## Entry 18, step V3: Backup, daily-run and restore scripts (14 Dec 2026), PASS
 - Files: `infra/backup.sh` (new), `infra/run_daily.sh` (new), `infra/restore_check.sh` (new), `infra/cron.d/tender-copilot` (new, backup active, run_daily commented for V9), `.github/workflows/ci.yml` (shellcheck step), `tests/test_infra_scripts.py` (10 new V3 tests).
 - Review: PASS (Opus, no fix rounds). No findings.

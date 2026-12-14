@@ -680,6 +680,12 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 2434 passed, 181 skipped. ruff clean.
 - Open (low): portal-id link not yet shown (portalId not propagated into the app; plan has a "(confirm)" marker, deferred to C6).
 
+## Entry 18, step V2: Caddy and compose hardening (14 Dec 2026), PASS after 1 fix round
+- Files: `docker-compose.yml` (caddy service with pinned digest, restart policies, mem_limits on all 5 services, removed db/api public ports), `.github/workflows/ci.yml` (compose config -q + caddy validate checks), `tests/test_infra_compose.py` (Caddyfile and caddy-service tests), `docs/DECISIONS.md` (caddy:2.11.9-alpine@sha256:…, published 2026-11-13). Note: `infra/Caddyfile` and `infra/entrypoint.sh` were pre-committed (23fb2e2).
+- Fix round 1: added `mem_limit: 1g` to `app` service (missed in first pass).
+- Review: PASS (Opus). No open items.
+- Tests: 2645 passed, 1 skipped (embed model). ruff clean.
+
 ## Entry 18, step V1: Compose services, migrate on start (14 Dec 2026), PASS
 - Files: `docker-compose.yml` (name, pinned pgvector digest, worker service, log limits, 127.0.0.1 bindings), `pyproject.toml` + `uv.lock` (pyyaml 6.0.3 in dev extra), `tests/test_infra_compose.py` (new, 7 tests), `tests/test_infra_scripts.py` (new, 3 entrypoint tests), `docs/DECISIONS.md` (pgvector pin: 0.8.7-pg16@sha256:484e8…, published 2026-11-12).
 - Review: PASS (Opus, no fix rounds). Low finding: weak `or "exec" in text` assertion in test_infra_scripts.py:129 — always true; non-blocking.

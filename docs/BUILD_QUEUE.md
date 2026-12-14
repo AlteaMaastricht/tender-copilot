@@ -163,7 +163,7 @@ Approvals: network to TenderNed and TED only, anonymous, 2 s apart. The daily jo
 
 ## 18-cron. Daily job by cron on the VM — todo
 Depends on: 13, 18a.
-Approvals: the cron/daily-job part split out of entry 18: schedule `make ingest` (the daily job of entry 13) by cron on the VM, with its logs kept on the VM. Network: SSH to DEPLOY_HOST only. Reviewer on Opus.
+Approvals: the cron/daily-job part split out of entry 18: schedule `make ingest` (the daily job of entry 13) by cron on the VM, with its logs kept on the VM. Network: SSH to the tender-ovh alias only (APD24). Reviewer on Opus.
 
 ## Anthropic credit
 The Anthropic credit ran out on 8 Dec 2026 (entry 11, P15b). Entries below that make live model calls stay `blocked (needs Anthropic credit)` until Arthur writes here that the credit is topped up.

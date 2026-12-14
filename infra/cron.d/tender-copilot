@@ -1,0 +1,7 @@
+SHELL=/bin/bash
+
+# Nightly backup at 06:00 Amsterdam time (VM timezone is Europe/Amsterdam).
+0 6 * * * deploy /srv/tender-copilot/current/infra/backup.sh 2>&1 | systemd-cat -t tender-copilot-backup
+
+# Daily job + backup via run_daily.sh – enable in V9 (DV9)
+# 0 6 * * * deploy /srv/tender-copilot/current/infra/run_daily.sh

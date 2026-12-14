@@ -104,6 +104,9 @@ jobs:
           EOF
           docker compose config -q
 
+      - name: Shellcheck infra scripts
+        run: shellcheck infra/*.sh
+
       - name: Validate Caddyfile
         # Generate a bcrypt hash for the CI throwaway password, then run caddy validate.
         # Uses the pinned caddy image so the validator version matches what runs in prod.

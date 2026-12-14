@@ -680,6 +680,12 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 2434 passed, 181 skipped. ruff clean.
 - Open (low): portal-id link not yet shown (portalId not propagated into the app; plan has a "(confirm)" marker, deferred to C6).
 
+## Entry 18, step V3: Backup, daily-run and restore scripts (14 Dec 2026), PASS
+- Files: `infra/backup.sh` (new), `infra/run_daily.sh` (new), `infra/restore_check.sh` (new), `infra/cron.d/tender-copilot` (new, backup active, run_daily commented for V9), `.github/workflows/ci.yml` (shellcheck step), `tests/test_infra_scripts.py` (10 new V3 tests).
+- Review: PASS (Opus, no fix rounds). No findings.
+- Tests: 2655 passed, 1 skipped (embed model). ruff clean.
+- Open: VM-side steps (V5+) require Arthur's OVH prerequisites.
+
 ## Entry 18, step V2: Caddy and compose hardening (14 Dec 2026), PASS after 1 fix round
 - Files: `docker-compose.yml` (caddy service with pinned digest, restart policies, mem_limits on all 5 services, removed db/api public ports), `.github/workflows/ci.yml` (compose config -q + caddy validate checks), `tests/test_infra_compose.py` (Caddyfile and caddy-service tests), `docs/DECISIONS.md` (caddy:2.11.9-alpine@sha256:…, published 2026-11-13). Note: `infra/Caddyfile` and `infra/entrypoint.sh` were pre-committed (23fb2e2).
 - Fix round 1: added `mem_limit: 1g` to `app` service (missed in first pass).

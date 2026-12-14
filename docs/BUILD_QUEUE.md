@@ -170,7 +170,7 @@ The Anthropic credit ran out on 8 Dec 2026 (entry 11, P15b). Entries below that 
 
 Anthropic credit topped up: USD 19.95 available (Thu 10 Dec 2026)
 
-## 22-live. Model classifier fallback: live check — blocked (needs Anthropic credit)
+## 22-live. Model classifier fallback: live check — todo
 Depends on: 22.
 Approvals: classify the 28 "other" documents of snapshot v2-kb-2026-12-01 once with Haiku, at most USD 0.50; report the types it gave and the reviewer checks 10 by hand against the file names and first pages.
 

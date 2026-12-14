@@ -136,7 +136,7 @@ Depends on: 12, 16b.
 Needs: HUBSPOT_TOKEN in .env (blocked until present).
 Approvals: crm/hubspot.py as docs/plans/crm.md states; runs only after an approved approvals row; idempotent (one memo, one deal). Token from a free developer or sandbox account. One live test: one approved memo creates one deal, a second run creates none. Reviewer on Opus.
 
-## 18. Deployment files (no VM) — running
+## 18. Deployment files (no VM) — todo (V0–V3 committed; resume at V4)
 Depends on: 12, 16b.
 Approvals: docs/plans/deploy.md, sections V0–V4 only.
 Build: Dockerfile (uv sync --frozen; copies prompts/, kb/, COMPANY.md), .dockerignore, infra/Caddyfile, infra/entrypoint.sh, the compose file, deploy and backup scripts, env.prod.example (names only), jobs/check_env.py, and local tests for each.

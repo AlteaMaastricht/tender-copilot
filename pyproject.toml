@@ -32,6 +32,7 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.3",
     "httpx==0.28.1",
+    "pyyaml==6.0.3",
 ]
 
 # Local embedding stack (SD3). Not installed in CI or the app image: uv sync --extra embed

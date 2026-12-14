@@ -11,12 +11,16 @@ x-logging: &logging
 
 services:
   db:
-    image: pgvector/pgvector:pg16
+    # pgvector/pgvector:0.8.7-pg16 — pinned in docs/DECISIONS.md "Deployment image pins — V1"
+    # Published 2026-11-12, which is 32 days before 2026-12-14 (≥ 14 days required).
+    image: pgvector/pgvector:0.8.7-pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-tender}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-tender}
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -34,6 +38,8 @@ services:
     env_file:
       - path: .env
         required: false
+    ports:
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -46,6 +52,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    logging: *logging
+
+  worker:
+    build:
+      context: .
+      target: worker
+    profiles:
+      - job
+    command: ["python", "-m", "jobs.daily"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - models:/models
+      - ./data/documents:/srv/data/documents
+      - ./data/raw/notices:/srv/data/raw/notices
+    depends_on:
+      - db
     logging: *logging
 
   app:
@@ -99,5 +123,6 @@ services:
 
 volumes:
   pgdata:
+  models:
   caddy_data:
   caddy_config:

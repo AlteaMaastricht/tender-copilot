@@ -600,3 +600,17 @@ Base image pinned in `Dockerfile` for step V0 of `docs/plans/deploy.md`. The bui
 Published date is 2026-11-28, which is 16 days before the step date 2026-12-14 (≥ 14 days, as required by deploy.md section 1).
 
 pgvector and caddy image pins will be recorded in V1 and V2 respectively.
+
+## Deployment image pins — V1 (2026-12-14)
+
+pgvector/pgvector image pinned in `docker-compose.yml` for step V1 of `docs/plans/deploy.md`. The builder fetched tags and digest from Docker Hub (read-only anonymous GETs to hub.docker.com and registry-1.docker.io) on 2026-12-14, as permitted by deploy.md section 1.
+
+Newest 0.8.x-pg16 patch tag published at least 14 days before 2026-12-14 (i.e., by 2026-11-30):
+
+| Image | Tag | Digest (manifest list) | Published |
+|---|---|---|---|
+| `pgvector/pgvector` | `0.8.7-pg16` | `sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f` | 2026-11-12 |
+
+Published date is 2026-11-12, which is 32 days before the step date 2026-12-14 (≥ 14 days required, by 2026-11-30 cutoff). Tag 0.8.7-pg16 is the newest 0.8.x-pg16 tag available. The next newer tag at time of writing is 0.8.7-pg16-trixie (same date, OS-specific variant), which was not chosen: the plain `0.8.7-pg16` tag is the multi-arch manifest list covering both amd64 and arm64.
+
+caddy image pin will be recorded in V2.

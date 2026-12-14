@@ -680,6 +680,12 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Tests: 2434 passed, 181 skipped. ruff clean.
 - Open (low): portal-id link not yet shown (portalId not propagated into the app; plan has a "(confirm)" marker, deferred to C6).
 
+## Entry 18, step V1: Compose services, migrate on start (14 Dec 2026), PASS
+- Files: `docker-compose.yml` (name, pinned pgvector digest, worker service, log limits, 127.0.0.1 bindings), `pyproject.toml` + `uv.lock` (pyyaml 6.0.3 in dev extra), `tests/test_infra_compose.py` (new, 7 tests), `tests/test_infra_scripts.py` (new, 3 entrypoint tests), `docs/DECISIONS.md` (pgvector pin: 0.8.7-pg16@sha256:484e8…, published 2026-11-12).
+- Review: PASS (Opus, no fix rounds). Low finding: weak `or "exec" in text` assertion in test_infra_scripts.py:129 — always true; non-blocking.
+- Tests: 2636 passed, 1 skipped (embed model). ruff clean.
+- Open (low): weaken-or-remove the always-true env-print assertion in test_infra_scripts.py:129.
+
 ## Entry 18, step V0: Image from uv.lock (14 Dec 2026), PASS after 1 fix round
 - Note: Dockerfile, .dockerignore, evals/run.py git_state(), .github/workflows/ci.yml images job, and tests/test_infra_image.py were already in the codebase. This step added the DECISIONS.md image-pin record (reviewer finding).
 - Files: `docs/DECISIONS.md` (Deployment image pins — V0: python:3.12.16-slim-trixie@sha256:5b5fe805…, published 2026-11-28).

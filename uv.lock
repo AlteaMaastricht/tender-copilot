@@ -1274,6 +1274,7 @@ dependencies = [
 dev = [
     { name = "httpx" },
     { name = "pytest" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 embed = [
@@ -1299,6 +1300,7 @@ requires-dist = [
     { name = "pymupdf", specifier = "==1.28.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
     { name = "python-docx", specifier = "==1.2.0" },
+    { name = "pyyaml", marker = "extra == 'dev'", specifier = "==6.0.3" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.3" },
     { name = "sentence-transformers", marker = "extra == 'embed'", specifier = "==6.2.0" },
     { name = "snowballstemmer", specifier = "==3.1.1" },

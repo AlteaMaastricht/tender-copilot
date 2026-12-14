@@ -185,7 +185,7 @@ Acceptance: make test and ruff clean; all 3 tenders produce an extraction.json; 
 Depends on: 11, 23.
 Approvals: rules as APD17: the five tenders of the first eval run, that run's results as the v1 baseline; keep v2 only if its knock-out recall stays within v1's 95% interval and extraction costs less; otherwise keep v1. One live run, at most USD 6. Record the verdict as APD17-result-2.
 
-## 13-live. Daily job: live ingest — blocked (needs Anthropic credit)
+## 13-live. Daily job: live ingest — todo
 Depends on: 13.
 Approvals: network to TenderNed and TED only, anonymous, 2 s apart. One live `make ingest` run limited to 5 new tenders, DAILY_STAGE2_CAP_USD=5 and DAILY_STAGE2_MAX_TENDERS=3 (Q12 interim). Reviewer on Opus.
 

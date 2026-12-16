@@ -38,6 +38,8 @@ services:
     env_file:
       - path: .env
         required: false
+    volumes:
+      - ${SNAPSHOT_HOST_DIR:-./data/snapshot}:/srv/data/snapshot:ro
     depends_on:
       db:
         condition: service_healthy
@@ -67,6 +69,7 @@ services:
       - models:/models
       - ./data/documents:/srv/data/documents
       - ./data/raw/notices:/srv/data/raw/notices
+      - ${SNAPSHOT_HOST_DIR:-./data/snapshot}:/srv/data/snapshot:ro
     depends_on:
       - db
     logging: *logging

@@ -87,6 +87,7 @@ if [ "$ROLLBACK" -eq 1 ]; then
 
     echo "Migration lists match. Rolling back to $PREV_SHA."
     ssh "$SSH_ALIAS" "
+        export SNAPSHOT_HOST_DIR=/srv/tender-copilot/shared/snapshot &&
         cd $RELEASES_DIR/$PREV_SHA &&
         docker compose up -d &&
         ln -sfn $RELEASES_DIR/$PREV_SHA $DEPLOY_DIR/current
@@ -127,6 +128,7 @@ git archive HEAD | ssh "$SSH_ALIAS" "
 echo "Building images on VM..."
 ssh "$SSH_ALIAS" "
     set -euo pipefail
+    export SNAPSHOT_HOST_DIR=/srv/tender-copilot/shared/snapshot
     cd $RELEASES_DIR/$SHA
     docker compose build --build-arg GIT_COMMIT=$SHA
     docker compose up -d

@@ -147,6 +147,7 @@ Depends on: 18.
 Needs: DNS A record tenders.02one.work → 162.19.229.149 (dig confirmed); ssh tender-ovh works; server .env written by hand on the VPS.
 Steps (Arthur runs these, not the loop): deploy.md V5 (first deploy), V6 (index), V7 (backups), and the acceptance checks in deploy.md.
 HARD STOP: the loop does not run this entry.
+Progress: V5 done 16 Dec 2026; V6 and V7 pending.
 
 ## 18b. Hybrid search on the VM — todo
 Depends on: 18a.

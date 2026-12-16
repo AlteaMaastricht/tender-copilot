@@ -142,7 +142,7 @@ Approvals: docs/plans/deploy.md, sections V0–V4 only.
 Build: Dockerfile (uv sync --frozen; copies prompts/, kb/, COMPANY.md), .dockerignore, infra/Caddyfile, infra/entrypoint.sh, the compose file, deploy and backup scripts, env.prod.example (names only), jobs/check_env.py, and local tests for each.
 Network: none. No SSH, no VM, no live model or HubSpot calls. Reviewer on Opus.
 
-## 18a. HARD STOP: Arthur runs first deploy to the VPS — todo
+## 18a. HARD STOP: Arthur runs first deploy to the VPS — manual (Arthur runs V6 and V7; not for the loop)
 Depends on: 18.
 Needs: DNS A record tenders.02one.work → 162.19.229.149 (dig confirmed); ssh tender-ovh works; server .env written by hand on the VPS.
 Steps (Arthur runs these, not the loop): deploy.md V5 (first deploy), V6 (index), V7 (backups), and the acceptance checks in deploy.md.
@@ -171,22 +171,22 @@ The Anthropic credit ran out on 8 Dec 2026 (entry 11, P15b). Entries below that 
 
 Anthropic credit topped up: USD 19.95 available (Thu 10 Dec 2026)
 
-## 22-live. Model classifier fallback: live check — todo
+## 22-live. Model classifier fallback: live check — held (live API spend; Arthur releases when watching)
 Depends on: 22.
 Approvals: classify the 28 "other" documents of snapshot v2-kb-2026-12-01 once with Haiku, at most USD 0.50; report the types it gave and the reviewer checks 10 by hand against the file names and first pages.
 
-## 23. Extraction failures — todo
+## 23. Extraction failures — held (live API spend; Arthur releases when watching)
 Depends on: 9, 11.
 Needs: Anthropic credit for step 4.
 Goal: the 3 tenders that produced no extraction in the first eval run (one provider error, two output cut off at the token limit) extract successfully, so the eval no longer scores them 0.
 Steps: (1) find the exact cause of each from the saved logs and llm_calls records; (2) fix by one targeted change per cause (raise or split max_tokens for the reduce output, or split the reduce input; apply the decided timeout rule, one budgeted retry for a map window then map_failed with a warning, if not in yet); (3) tests with saved fixtures for both failure shapes; (4) live check on those 3 tenders only.
 Acceptance: make test and ruff clean; all 3 tenders produce an extraction.json; the cause and fix are recorded in DECISIONS.md. Live check at most USD 4.
 
-## 11b. Measure extract_map_v2 once — todo
+## 11b. Measure extract_map_v2 once — held (live API spend; Arthur releases when watching)
 Depends on: 11, 23.
 Approvals: rules as APD17: the five tenders of the first eval run, that run's results as the v1 baseline; keep v2 only if its knock-out recall stays within v1's 95% interval and extraction costs less; otherwise keep v1. One live run, at most USD 6. Record the verdict as APD17-result-2.
 
-## 13-live. Daily job: live ingest — todo
+## 13-live. Daily job: live ingest — held (live API spend; Arthur releases when watching)
 Depends on: 13.
 Approvals: network to TenderNed and TED only, anonymous, 2 s apart. One live `make ingest` run limited to 5 new tenders, DAILY_STAGE2_CAP_USD=5 and DAILY_STAGE2_MAX_TENDERS=3 (Q12 interim). Reviewer on Opus.
 

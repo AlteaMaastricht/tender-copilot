@@ -711,3 +711,15 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Fix round 1: added python base image pin record to DECISIONS.md (plan section 1 requirement). Reviewer correctly scoped this to python only; pgvector and caddy will be recorded in V1 and V2 respectively.
 - Review: PASS (Opus). No open items.
 - Tests: 2626 passed, 1 skipped (embed model, expected). ruff clean.
+
+## V5 — first deploy to the OVH VPS (entry 18a, part 1), 16 Dec 2026
+
+- Target: OVH VPS 162.19.229.149 (APD24), reached as `ubuntu` via the `tender-ovh` alias. Host key ED25519 SHA256:oRYyOJrcYHRCP2SZ2ljPRKwe3BOEz51Xk3gsmkrpKA0.
+- VM: 4 vCPU, 7.6 GiB RAM, 72 GB disk (11 GB used). Ubuntu 24.04. Docker 29.10.2, Compose 5.8.1 (Docker CE from Docker's repository).
+- provision.sh base run as root. The docker.io install was skipped because Docker CE was present (commit 1545906). `ubuntu` is in the docker group. Swap, timezone, directories, unattended-upgrades and the sshd drop-in (PasswordAuthentication no, KbdInteractiveAuthentication no) confirmed.
+- deploy.sh --domain tenders.02one.work at commit 1545906. Services db, api, app and caddy running; api healthy; schema_migrations has 2 rows.
+- Server .env written by hand at /srv/tender-copilot/shared/.env, mode 600, owner ubuntu. Values not recorded. check_env reports ok for POSTGRES_PASSWORD, BASIC_AUTH_HASH and DATABASE_URL.
+- Acceptance: ports 5432, 8000 and 8501 closed from the Mac. HTTP returns 308 to HTTPS. HTTPS returns 401 without credentials and 200 with basic auth. Certificate valid (no -k).
+- Browser login from a private window on a phone: basic-auth prompt, login succeeded, Streamlit page loaded, no certificate warning.
+- Not yet run (entry 18a, parts 2 and 3): V6 (BGE-M3 index and hybrid comparison) and V7 (backups live, restore drill). OVH backups (DV4) still to confirm.
+- Deferred per APD24: deploy user, PermitRootLogin no, lock-root phase.

@@ -77,10 +77,15 @@ if [ "$PHASE" = "base" ]; then
         sysctl -p /etc/sysctl.d/99-tender-copilot.conf
     fi
 
-    # 4. Install docker.io and docker-compose-v2
-    echo "Installing docker.io and docker-compose-v2"
-    apt-get update -qq
-    apt-get install -y docker.io docker-compose-v2
+    # 4. Install docker.io and docker-compose-v2, unless docker is already there
+    # (Ubuntu's docker.io conflicts with Docker CE)
+    if command -v docker >/dev/null 2>&1; then
+        echo "docker already installed (ok): $(docker --version)"
+    else
+        echo "Installing docker.io and docker-compose-v2"
+        apt-get update -qq
+        apt-get install -y docker.io docker-compose-v2
+    fi
 
     # Check compose version >= 2.24
     check_compose_version

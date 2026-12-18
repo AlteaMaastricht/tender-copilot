@@ -71,6 +71,7 @@ services:
       - ./data/raw/notices:/srv/data/raw/notices
       - ${SNAPSHOT_HOST_DIR:-./data/snapshot}:/srv/data/snapshot:ro
       - ${EVAL_RESULTS_HOST_DIR:-./data/eval_results}:/srv/evals/results
+      - ${EMBED_CACHE_HOST_DIR:-./data/embeddings}:/srv/data/embeddings
     depends_on:
       - db
     logging: *logging

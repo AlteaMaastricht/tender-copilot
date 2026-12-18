@@ -1,0 +1,414 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-18",
+  "git_commit": "2d93319",
+  "runs": [
+    {
+      "run_id": "77c3e4f5-cba8-4914-97bf-6e75bf35383c",
+      "started_at": "2026-12-18T03:29:22",
+      "finished_at": "2026-12-18T04:00:58",
+      "completed": true,
+      "stop_reason": null,
+      "not_recommended": false,
+      "git_dirty": false,
+      "params": {
+        "stage1_model": "claude-haiku-5-5",
+        "stage1_provider": "anthropic",
+        "stage2_model": "claude-sonnet-5-5",
+        "stage2_provider": "anthropic",
+        "judge_model": null,
+        "max_cost_usd": "0.01",
+        "suites": [
+          "retrieval"
+        ],
+        "limit": null,
+        "publication_ids": null,
+        "min_precision": null,
+        "as_of_rule": "published_plus_1_day",
+        "search_mode": "hybrid",
+        "kb_version": "4a34252e2172db479126ef9c04db6b1d49d73816e334c82ab5b48fe06d2b3dfc",
+        "embedding_model": "bge-m3"
+      },
+      "prompt_versions": {
+        "chat": "v1",
+        "extract_map": "v1",
+        "extract_reduce": "v1",
+        "match": "v2",
+        "memo": "v2",
+        "memo_reason": "v2",
+        "screen": "v1"
+      },
+      "snapshot": {
+        "version": "v2-kb-2026-12-01",
+        "sha256": "3c2f815ad86a21d1934bfa3faf4cc8d8178cdd201283de33e043340b8fa895a2",
+        "tenders": 20
+      },
+      "labels": {
+        "screening.jsonl": {
+          "sha256": "2e8a2a6e7bb3e7553b20015bc8381c3a52ba752bcc1822be2915bf4340a9ea8b",
+          "rows": 20,
+          "meta_sha256": "8e902925fd2e58f904ce676fbac92b8fe03da052661a70eef155827e8a324662",
+          "source": "silver-opus",
+          "labeler": "claude-sonnet-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 10,
+            "missed": null
+          }
+        },
+        "retrieval.jsonl": {
+          "sha256": "30ad9d7282f66dc5c28fa3485e9a6975d4b0bd442b93a357feaaee71abdd4930",
+          "rows": 30,
+          "meta_sha256": "c4b78d6bba0e01fbb00883b426031aeafb1b485b14b8b77526fa11f7039f4b1b",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 0.9,
+            "checked": 10,
+            "missed": null
+          }
+        },
+        "extraction.jsonl": {
+          "sha256": "a008c700bdf8f9cb8e6fe1fe2ed38e36bb35ceea84a44f6a30ae77cfc3c47b5f",
+          "rows": 8,
+          "meta_sha256": "f30ed691105e1f8956db0e029e84a28f4b924ef143de1924b1f555f0c5bfc711",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 8,
+            "missed": null
+          }
+        },
+        "knockout.jsonl": {
+          "sha256": "205986d3c058cb8ecd68f524c9cbf3e45764e5c93bc9317b8d820b5856ae6198",
+          "rows": 717,
+          "meta_sha256": "489ba3d0ea09873f5cd1cd4d859c2b2ce14dc53cd94a971096463eaa43e9ec24",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 10,
+            "missed": 1
+          }
+        },
+        "edge_cases.jsonl": null,
+        "memo_grades.jsonl": null,
+        "memo_rubric.json": null
+      },
+      "suites": {
+        "retrieval": {
+          "status": "ok",
+          "n": 30,
+          "metrics": {
+            "hybrid": {
+              "hit_at_5": {
+                "value": 0.833333,
+                "n": 30,
+                "ci95": [
+                  0.664353,
+                  0.926636
+                ]
+              },
+              "mrr_at_10": 0.708135,
+              "by_language": {
+                "en": {
+                  "hit_at_5": {
+                    "value": 0.6,
+                    "n": 10,
+                    "ci95": [
+                      0.31267,
+                      0.831822
+                    ]
+                  },
+                  "mrr_at_10": 0.441071
+                },
+                "nl": {
+                  "hit_at_5": {
+                    "value": 0.95,
+                    "n": 20,
+                    "ci95": [
+                      0.763864,
+                      0.991119
+                    ]
+                  },
+                  "mrr_at_10": 0.841667
+                }
+              },
+              "latency_ms": {
+                "n": 30,
+                "p50": 208.984866,
+                "p95": 336986.003631
+              },
+              "errors": 0
+            },
+            "vector_only": {
+              "hit_at_5": {
+                "value": 0.9,
+                "n": 30,
+                "ci95": [
+                  0.743786,
+                  0.965401
+                ]
+              },
+              "mrr_at_10": 0.765926,
+              "by_language": {
+                "en": {
+                  "hit_at_5": {
+                    "value": 0.9,
+                    "n": 10,
+                    "ci95": [
+                      0.595844,
+                      0.982124
+                    ]
+                  },
+                  "mrr_at_10": 0.761111
+                },
+                "nl": {
+                  "hit_at_5": {
+                    "value": 0.9,
+                    "n": 20,
+                    "ci95": [
+                      0.698962,
+                      0.972134
+                    ]
+                  },
+                  "mrr_at_10": 0.768333
+                }
+              },
+              "latency_ms": {
+                "n": 30,
+                "p50": 136.232553,
+                "p95": 579.903611
+              },
+              "errors": 0
+            }
+          }
+        }
+      },
+      "overall": {
+        "value": null,
+        "partial": 0.833333,
+        "suites_included": [
+          "retrieval"
+        ],
+        "weights": {
+          "knockout": 0.3,
+          "extraction": 0.2,
+          "screening": 0.2,
+          "retrieval": 0.1,
+          "memo": 0.1,
+          "edge_cases": 0.1
+        },
+        "gate": "not_evaluated",
+        "min_knockout_recall": 0.9,
+        "retrieval_mode": "hybrid"
+      },
+      "cost": {
+        "total_usd": "0.000000",
+        "per_100_screened_usd": null,
+        "screened": 0,
+        "per_memo_usd": null,
+        "memos_produced": 0,
+        "memos_failed": 0,
+        "eval_overhead_usd": "0.000000",
+        "by_stage": {}
+      },
+      "latency_ms": {},
+      "calls": {
+        "total": 0,
+        "by_status": {},
+        "validation_retries": 0,
+        "network_retries": 0
+      }
+    },
+    {
+      "run_id": "0bb56856-7130-4508-addb-08428db5f7c4",
+      "started_at": "2026-12-18T04:07:14",
+      "finished_at": "2026-12-18T04:07:30",
+      "completed": true,
+      "stop_reason": null,
+      "not_recommended": false,
+      "git_dirty": false,
+      "params": {
+        "stage1_model": "claude-haiku-5-5",
+        "stage1_provider": "anthropic",
+        "stage2_model": "claude-sonnet-5-5",
+        "stage2_provider": "anthropic",
+        "judge_model": null,
+        "max_cost_usd": "0.01",
+        "suites": [
+          "retrieval"
+        ],
+        "limit": null,
+        "publication_ids": null,
+        "min_precision": null,
+        "as_of_rule": "published_plus_1_day",
+        "search_mode": "lexical",
+        "kb_version": "4a34252e2172db479126ef9c04db6b1d49d73816e334c82ab5b48fe06d2b3dfc",
+        "embedding_unavailable": "install the embed extra",
+        "retrieval_mode": "lexical",
+        "embedding_model": "bge-m3"
+      },
+      "prompt_versions": {
+        "chat": "v1",
+        "extract_map": "v1",
+        "extract_reduce": "v1",
+        "match": "v2",
+        "memo": "v2",
+        "memo_reason": "v2",
+        "screen": "v1"
+      },
+      "snapshot": {
+        "version": "v2-kb-2026-12-01",
+        "sha256": "3c2f815ad86a21d1934bfa3faf4cc8d8178cdd201283de33e043340b8fa895a2",
+        "tenders": 20
+      },
+      "labels": {
+        "screening.jsonl": {
+          "sha256": "2e8a2a6e7bb3e7553b20015bc8381c3a52ba752bcc1822be2915bf4340a9ea8b",
+          "rows": 20,
+          "meta_sha256": "8e902925fd2e58f904ce676fbac92b8fe03da052661a70eef155827e8a324662",
+          "source": "silver-opus",
+          "labeler": "claude-sonnet-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 10,
+            "missed": null
+          }
+        },
+        "retrieval.jsonl": {
+          "sha256": "30ad9d7282f66dc5c28fa3485e9a6975d4b0bd442b93a357feaaee71abdd4930",
+          "rows": 30,
+          "meta_sha256": "c4b78d6bba0e01fbb00883b426031aeafb1b485b14b8b77526fa11f7039f4b1b",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 0.9,
+            "checked": 10,
+            "missed": null
+          }
+        },
+        "extraction.jsonl": {
+          "sha256": "a008c700bdf8f9cb8e6fe1fe2ed38e36bb35ceea84a44f6a30ae77cfc3c47b5f",
+          "rows": 8,
+          "meta_sha256": "f30ed691105e1f8956db0e029e84a28f4b924ef143de1924b1f555f0c5bfc711",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 8,
+            "missed": null
+          }
+        },
+        "knockout.jsonl": {
+          "sha256": "205986d3c058cb8ecd68f524c9cbf3e45764e5c93bc9317b8d820b5856ae6198",
+          "rows": 717,
+          "meta_sha256": "489ba3d0ea09873f5cd1cd4d859c2b2ce14dc53cd94a971096463eaa43e9ec24",
+          "source": "silver-opus",
+          "labeler": "claude-opus-5-5",
+          "spot_check": {
+            "status": "current",
+            "agreement_rate": 1.0,
+            "checked": 10,
+            "missed": 1
+          }
+        },
+        "edge_cases.jsonl": null,
+        "memo_grades.jsonl": null,
+        "memo_rubric.json": null
+      },
+      "suites": {
+        "retrieval": {
+          "status": "ok",
+          "n": 30,
+          "metrics": {
+            "lexical": {
+              "hit_at_5": {
+                "value": 0.733333,
+                "n": 30,
+                "ci95": [
+                  0.555517,
+                  0.858175
+                ]
+              },
+              "mrr_at_10": 0.645,
+              "by_language": {
+                "en": {
+                  "hit_at_5": {
+                    "value": 0.5,
+                    "n": 10,
+                    "ci95": [
+                      0.23659,
+                      0.76341
+                    ]
+                  },
+                  "mrr_at_10": 0.285
+                },
+                "nl": {
+                  "hit_at_5": {
+                    "value": 0.85,
+                    "n": 20,
+                    "ci95": [
+                      0.639577,
+                      0.947632
+                    ]
+                  },
+                  "mrr_at_10": 0.825
+                }
+              },
+              "latency_ms": {
+                "n": 30,
+                "p50": 9.082661,
+                "p95": 2405.414016
+              },
+              "errors": 0
+            }
+          }
+        }
+      },
+      "overall": {
+        "value": null,
+        "partial": 0.733333,
+        "suites_included": [
+          "retrieval"
+        ],
+        "weights": {
+          "knockout": 0.3,
+          "extraction": 0.2,
+          "screening": 0.2,
+          "retrieval": 0.1,
+          "memo": 0.1,
+          "edge_cases": 0.1
+        },
+        "gate": "not_evaluated",
+        "min_knockout_recall": 0.9,
+        "retrieval_mode": "lexical"
+      },
+      "cost": {
+        "total_usd": "0.000000",
+        "per_100_screened_usd": null,
+        "screened": 0,
+        "per_memo_usd": null,
+        "memos_produced": 0,
+        "memos_failed": 0,
+        "eval_overhead_usd": "0.000000",
+        "by_stage": {}
+      },
+      "latency_ms": {},
+      "calls": {
+        "total": 0,
+        "by_status": {},
+        "validation_retries": 0,
+        "network_retries": 0
+      }
+    }
+  ]
+}

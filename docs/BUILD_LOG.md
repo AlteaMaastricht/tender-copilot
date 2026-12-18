@@ -723,3 +723,17 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Browser login from a private window on a phone: basic-auth prompt, login succeeded, Streamlit page loaded, no certificate warning.
 - Not yet run (entry 18a, parts 2 and 3): V6 (BGE-M3 index and hybrid comparison) and V7 (backups live, restore drill). OVH backups (DV4) still to confirm.
 - Deferred per APD24: deploy user, PermitRootLogin no, lock-root phase.
+
+## V6 — BGE-M3 index and hybrid compared with lexical (entry 18a, part 2), 18 Dec 2026
+
+- Snapshot v2-kb-2026-12-01 copied to /srv/tender-copilot/shared/snapshot, read-only; manifest version matches the Mac.
+- bge-m3 downloaded at the pinned revision 5617a9f61b028005a4858fdac845db406aefb181 (pytorch_model.bin 2,271,145,830 bytes).
+- Fixes needed on the way: models volume ownership (chown to uid 1000), snapshot, eval-results and embeddings mounts (4fc2fe2, 9cce7f7, 39391fd), retrieval errors recorded instead of scored as misses (33bc79b), worker image built with the commit hash (2d93319).
+- Results at commit 2d93319, n = 30 (nl 20, en 10), zero errors, zero model calls, cost USD 0:
+  - vector_only: hit@5 0.900 [0.744, 0.965], MRR@10 0.766 (en 0.90, nl 0.90)
+  - hybrid: hit@5 0.833 [0.664, 0.927], MRR@10 0.708 (en 0.60, nl 0.95)
+  - lexical: hit@5 0.733 [0.556, 0.858], MRR@10 0.645 (en 0.50, nl 0.85), run in api without the embed extra
+- Cold indexing: about 31 minutes for the run; peak worker memory about 3.0 GiB of a 5 GiB limit (below the 6 GB resize threshold, DV1).
+- Results file: evals/results/2026-12-18_2d93319.json.
+- Mode (APD25): the worker's search uses hybrid from V9; chat in the app stays lexical (SD3, DV8), so no image change is needed.
+- Not yet done: a warm rerun for timing. V6 and entry 18b can be closed together once the worker's matching runs hybrid (entry 13, V9).

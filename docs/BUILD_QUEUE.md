@@ -149,7 +149,7 @@ Steps (Arthur runs these, not the loop): deploy.md V5 (first deploy), V6 (index)
 HARD STOP: the loop does not run this entry.
 Progress: V5 done 16 Dec 2026; V6 and V7 pending.
 
-## 18b. Hybrid search on the VM — todo
+## 18b. Hybrid search on the VM — held (needs VM; Arthur releases)
 Depends on: 18a.
 Approvals: on the VM, install the embed extra (torch 2.14.1+cpu), download BAAI/bge-m3 at the pinned revision, build the embedding index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7: hit@5 and MRR@10 per language, Wilson intervals). Switch production search to hybrid if hit@5 does not drop. Record before and after in DECISIONS.md.
 
@@ -162,7 +162,7 @@ Depends on: 12, 21, 22.
 Plans: docs/plans/documents.md D1–D10 (D8 cancellations via isVroegtijdigBeeindigd / isGegund), docs/plans/pipeline.md P13–P14, docs/plans/search.md S6–S8 (lexical until 18b).
 Approvals: network to TenderNed and TED only, anonymous, 2 s apart. The daily job schedules the 30-day purge of stored model payloads (ARCHITECTURE section on privacy: payloads purged after 30 days), with a test. Builds and tests with fakes and saved fixtures only; no live run in this entry. Reviewer on Opus.
 
-## 18-cron. Daily job by cron on the VM — todo
+## 18-cron. Daily job by cron on the VM — held (needs VM; Arthur releases)
 Depends on: 13, 18a.
 Approvals: the cron/daily-job part split out of entry 18: schedule `make ingest` (the daily job of entry 13) by cron on the VM, with its logs kept on the VM. Network: SSH to the tender-ovh alias only (APD24). Reviewer on Opus.
 
@@ -190,7 +190,7 @@ Approvals: rules as APD17: the five tenders of the first eval run, that run's re
 Depends on: 13.
 Approvals: network to TenderNed and TED only, anonymous, 2 s apart. One live `make ingest` run limited to 5 new tenders, DAILY_STAGE2_CAP_USD=5 and DAILY_STAGE2_MAX_TENDERS=3 (Q12 interim). Reviewer on Opus.
 
-## 19b. Final README and STATUS update — todo
+## 19b. Final README and STATUS update — held (needs final results)
 Depends on: 19, 11b, 12, 16b, 17, 18a, 18b. Entry 13 is included if it is done by then.
 Approvals: final README and docs/STATUS.md update after the build entries (12, 16b, 13, 17, 18, 18b, 11b), with the final numbers, what is built, what is not, and a "Roadmap" section that lists the three-model comparison (entry 14) as planned future work and says nothing implying it was run.
 

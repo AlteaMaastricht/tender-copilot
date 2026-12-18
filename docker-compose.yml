@@ -70,6 +70,7 @@ services:
       - ./data/documents:/srv/data/documents
       - ./data/raw/notices:/srv/data/raw/notices
       - ${SNAPSHOT_HOST_DIR:-./data/snapshot}:/srv/data/snapshot:ro
+      - ${EVAL_RESULTS_HOST_DIR:-./data/eval_results}:/srv/evals/results
     depends_on:
       - db
     logging: *logging

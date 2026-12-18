@@ -26,7 +26,7 @@ from evals.run import (
 )
 from evals.suites import SUITE_ORDER, SuiteResult, suite_score
 from evals.targets import WAITING_FOR, Targets, default_targets
-from rag.embed import EmbeddingUnavailable
+from rag.embed import EmbeddingUnavailable, FakeEmbedder
 from tests.evals_stubs import (
     COMMIT,
     CONTACT_CANARY,
@@ -413,6 +413,34 @@ def test_today_every_suite_but_retrieval_is_not_built_and_the_run_still_writes_a
     assert overall["partial"] == pytest.approx(lexical)
     assert {row["suite"] for row in ran.cases()} == {"retrieval"}
     assert not (tmp_path / "e").exists()  # nothing embedded, nothing cached
+
+
+def test_a_search_exception_is_an_error_not_a_miss(tmp_path):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    cache.chmod(0o500)  # read-only: the embedding cache cannot create its model folder
+    try:
+        ran = run(
+            tmp_path,
+            targets=None,
+            embedder_loader=lambda key: FakeEmbedder(),
+            embed_cache_dir=cache,
+            suites=("retrieval",),
+        )
+    finally:
+        cache.chmod(0o700)
+    assert ran.code == 0
+    suite = ran.suite("retrieval")
+    assert suite["status"] == "ok"
+    rows = [row for row in ran.cases() if row["suite"] == "retrieval"]
+    assert rows and {row["error"] for row in rows} == {"PermissionError"}
+    for mode in ("hybrid", "vector_only"):
+        values = suite["metrics"][mode]
+        assert values["errors"] == suite["n"]
+        assert values["hit_at_5"]["n"] == 0  # no failed search is counted as a miss
+        assert values["hit_at_5"]["value"] is None
+        assert values["mrr_at_10"] is None
+        assert values["by_language"] == {}
 
 
 # --- 36: the memo slot ----------------------------------------------------------

@@ -327,6 +327,7 @@ class Runner:
         ranks: dict[str, list[int | None]] = {mode: [] for mode in modes}
         by_language: dict[str, dict[str, list[int | None]]] = {mode: {} for mode in modes}
         latency: dict[str, list[float]] = {mode: [] for mode in modes}
+        errors: dict[str, int] = {mode: 0 for mode in modes}
         count = 0
         for question in self._cases(file.rows):
             count += 1
@@ -347,8 +348,11 @@ class Runner:
                     rank = metrics.first_relevant_rank(chunks, answers)
                 except Exception as exc:
                     error = type(exc).__name__
-                ranks[mode].append(rank)
-                by_language[mode].setdefault(question.language, []).append(rank)
+                if error is None:  # a failed search is an error, not a miss: it is not scored
+                    ranks[mode].append(rank)
+                    by_language[mode].setdefault(question.language, []).append(rank)
+                else:
+                    errors[mode] += 1
                 self._row(
                     "retrieval", question.question_id, question.publication_id,
                     mode=mode, rank=rank, error=error,
@@ -365,6 +369,7 @@ class Runner:
                     for language, found in sorted(by_language[mode].items())
                 },
                 "latency_ms": metrics.p50_p95(latency[mode]),
+                "errors": errors[mode],
             }
             for mode in modes
         }

@@ -325,6 +325,15 @@ DocType = Literal[
     "other",
 ]
 
+ModelDocType = Literal[
+    "guideline", "requirements", "qa", "contract", "pricing", "form", "annex", "other"
+]
+
+
+class DocClassification(BaseModel):
+    doc_type: ModelDocType
+    reason: str = Field(max_length=200)
+
 
 class FitDimension(BaseModel):
     name: FitDimensionName

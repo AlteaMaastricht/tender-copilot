@@ -27,6 +27,7 @@ from pipeline.prompt_specs import (
     ALL,
     CANDIDATES,
     CHAT,
+    DOC_CLASSIFY,
     EXTRACT_MAP,
     EXTRACT_REDUCE,
     MATCH,
@@ -40,6 +41,7 @@ from pipeline.schemas import (
     AwardBasis,
     ChatAnswer,
     CopilotFitName,
+    DocClassification,
     ExclusionFlag,
     ExtractionOutput,
     ExtractionPartial,
@@ -77,6 +79,7 @@ EXAMPLE_COUNT = {
     "memo": 1,
     "memo_reason": 2,
     "chat": 2,
+    "doc_classify": 8,
 }
 MARKER = "UNTRUSTED-MARKER-TEXT"
 
@@ -160,7 +163,7 @@ def test_placeholders_equal_the_declared_variables(spec):
 def test_every_prompt_file_is_registered_a_gateway_block_or_the_smoke_prompt():
     on_disk = {path.name for path in PROMPTS_DIR.glob("*.md")}
     registered = [spec.ref.filename for spec in WITH_CANDIDATES]
-    assert len(set(registered)) == len(registered) == 8
+    assert len(set(registered)) == len(registered) == 9
     assert set(registered) <= on_disk
     for name in on_disk:
         assert re.fullmatch(r"[a-z][a-z0-9_]*_v[0-9]+\.md", name), name
@@ -187,6 +190,7 @@ def test_the_registry_ties_each_prompt_to_its_stage_and_schema():
         "memo": ("v2", "memo", MemoDraft),
         "memo_reason": ("v2", "memo", MemoReason),
         "chat": ("v1", "chat", ChatAnswer),
+        "doc_classify": ("v1", "doc_classify", DocClassification),
     }
     assert all(spec.stage in get_args(Stage) for spec in ALL)
     assert set(EXAMPLE_COUNT) == set(table)
@@ -259,6 +263,7 @@ def test_only_screening_and_the_memo_get_company_sections():
         "memo": (2, 4, 5, 9),
         "memo_reason": (),
         "chat": (),
+        "doc_classify": (),
     }
     for spec in WITH_CANDIDATES:
         assert ("company_profile" in spec.variables) == bool(spec.company_sections)
@@ -306,7 +311,7 @@ def test_the_real_company_profile_passes_the_redactor_unchanged(spec):
 def test_prompts_that_return_citations_carry_the_citation_rules(spec):
     text = raw(spec)
     if not holds_citation(spec):
-        assert spec in (SCREEN, MEMO_REASON)
+        assert spec in (SCREEN, MEMO_REASON, DOC_CLASSIFY)
         return
     for rule in (
         "`document_id`",

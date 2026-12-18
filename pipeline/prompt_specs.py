@@ -22,6 +22,7 @@ from llm.client import Stage
 from llm.prompts import PromptRef
 from pipeline.schemas import (
     ChatAnswer,
+    DocClassification,
     ExtractionOutput,
     ExtractionPartial,
     MemoDraft,
@@ -56,8 +57,18 @@ MEMO_REASON = PromptSpec(
     PromptRef("memo_reason", "v2"), "memo", MemoReason, ("recommendation", "reason_codes")
 )
 CHAT = PromptSpec(PromptRef("chat", "v1"), "chat", ChatAnswer, ("tender_id",))
+DOC_CLASSIFY = PromptSpec(PromptRef("doc_classify", "v1"), "doc_classify", DocClassification)
 
-ALL: tuple[PromptSpec, ...] = (SCREEN, EXTRACT_MAP, EXTRACT_REDUCE, MATCH, MEMO, MEMO_REASON, CHAT)
+ALL: tuple[PromptSpec, ...] = (
+    SCREEN,
+    EXTRACT_MAP,
+    EXTRACT_REDUCE,
+    MATCH,
+    MEMO,
+    MEMO_REASON,
+    CHAT,
+    DOC_CLASSIFY,
+)
 
 # Prompts under measurement (P15, APD17). They are not used until a measured run keeps them;
 # an evals run reaches one with `--prompt NAME=VERSION`.

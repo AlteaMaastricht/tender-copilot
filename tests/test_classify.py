@@ -1,6 +1,23 @@
 import pytest
 
-from ingest.classify import RULES, classify_by_rule
+from ingest.classify import RULES, Classifier, classify_by_rule
+from llm.client import Gateway
+from llm.log import MemoryCallLog
+from llm.redact import Redactor
+from pipeline.env import StepEnv
+from pipeline.prompt_specs import prompt_refs
+from tests.fakes import CONTEXT, HAIKU, FakeProvider, reply
+
+
+def make_env(provider: FakeProvider) -> StepEnv:
+    gw = Gateway({"anthropic": provider}, MemoryCallLog(), secrets=(), sleep=lambda _: None)
+    return StepEnv(
+        gateway=gw,
+        model=HAIKU,
+        prompts=prompt_refs(),
+        context=CONTEXT,
+        redactor=Redactor([]),
+    )
 
 
 @pytest.mark.parametrize(
@@ -133,3 +150,147 @@ def test_leidraad_is_checked_before_the_contract_rule():
 def test_uea_does_not_override_qa_or_contract():
     assert classify_by_rule("Nota van inlichtingen UEA", None, "pdf") == "qa"
     assert classify_by_rule("Overeenkomst UEA", None, "pdf") == "contract"
+
+
+# ---------------------------------------------------------------------------
+# Classifier tests
+# ---------------------------------------------------------------------------
+
+DOC_CLASSIFY_OUTPUT = {"doc_type": "guideline", "reason": "The file describes the procedure."}
+
+
+def test_classifier_rule_match_no_call():
+    """When a rule matches, no gateway call is made."""
+    provider = FakeProvider()
+    env = make_env(provider)
+    classifier = Classifier()
+    doc_type, source = classifier.classify("Leidraad.pdf", None, "pdf", "Some text", env)
+    assert doc_type == "guideline"
+    assert source == "rule"
+    assert len(provider.requests) == 0
+
+
+def test_classifier_fallback_calls_gateway():
+    """No rule match with text and env → one gateway call with stage doc_classify."""
+    provider = FakeProvider(reply(DOC_CLASSIFY_OUTPUT))
+    env = make_env(provider)
+    classifier = Classifier()
+    doc_type, source = classifier.classify(
+        "Zorgplan.pdf", None, "pdf", "Dit is een zorgplan voor de opdracht.", env
+    )
+    assert doc_type == "guideline"
+    assert source == "model"
+    assert len(provider.requests) == 1
+    # Check the stage is doc_classify (logged in call log)
+    log = env.gateway._log  # type: ignore[attr-defined]
+    assert log.records[0].stage == "doc_classify"
+
+
+def test_classifier_fallback_contact_redacted():
+    """The planted contact name must not appear in what is sent to the gateway."""
+    from agent.fakes import PLANTED_CONTACT
+
+    contact_name = PLANTED_CONTACT["contact_name"]
+    first_page = f"Contact: {contact_name}. Dit document beschrijft de technische vereisten."
+
+    redactor = Redactor([contact_name])
+    provider = FakeProvider(reply({"doc_type": "requirements", "reason": "Requirements document."}))
+    gw = Gateway({"anthropic": provider}, MemoryCallLog(), secrets=(), sleep=lambda _: None)
+    env = StepEnv(
+        gateway=gw,
+        model=HAIKU,
+        prompts=prompt_refs(),
+        context=CONTEXT,
+        redactor=redactor,
+    )
+    classifier = Classifier()
+    doc_type, source = classifier.classify("Specificaties.pdf", None, "pdf", first_page, env)
+    assert doc_type == "requirements"
+    assert source == "model"
+    assert contact_name not in provider.sent_text()
+
+
+def test_classifier_fallback_invalid_output_twice_gives_default():
+    """Two invalid outputs → SchemaValidationError → ('other', 'default')."""
+    # 'notice' is not in ModelDocType, so this will fail schema validation
+    bad_reply = reply({"doc_type": "notice", "reason": "Invalid type."})
+    provider = FakeProvider(bad_reply, bad_reply)
+    env = make_env(provider)
+    classifier = Classifier()
+    doc_type, source = classifier.classify(
+        "Zorgplan.pdf", None, "pdf", "Some first page text.", env
+    )
+    assert doc_type == "other"
+    assert source == "default"
+
+
+def test_classifier_no_text_no_call():
+    """No first page text → ('other', 'default') without any gateway call."""
+    provider = FakeProvider()
+    env = make_env(provider)
+    classifier = Classifier()
+    doc_type, source = classifier.classify("Zorgplan.pdf", None, "pdf", None, env)
+    assert doc_type == "other"
+    assert source == "default"
+    assert len(provider.requests) == 0
+
+
+def test_classifier_no_env_no_call():
+    """env=None → ('other', 'default') without any call."""
+    classifier = Classifier()
+    doc_type, source = classifier.classify("Zorgplan.pdf", None, "pdf", "Some page text.", None)
+    assert doc_type == "other"
+    assert source == "default"
+
+
+def test_classifier_model_share_report(capsys):
+    """On 40 synthetic names, print how many reach the model (no rule match)."""
+    names = [
+        # Rule matches (should be classified by rule)
+        "Leidraad aanbesteding.pdf",
+        "Nota van Inlichtingen 1.pdf",
+        "Programma van Eisen.pdf",
+        "Conceptovereenkomst.pdf",
+        "Tarieven.pdf",
+        "Eigen verklaring.pdf",
+        "Bijlage 1.pdf",
+        "Aankondiging opdracht.pdf",
+        "Inschrijvingsleidraad.pdf",
+        "Selectieleidraad.pdf",
+        "Vragen en antwoorden.pdf",
+        "Nota van inlichtingen 2.pdf",
+        "PvE definitief.docx",
+        "Bijlage 1 - Programma van eisen.pdf",
+        "NvI 3.pdf",
+        "Tarieven 2026.pdf",
+        "Prijs opgave.pdf",
+        "Formulier inschrijving.pdf",
+        "Bijlage 4 referentie.pdf",
+        "Serviceovereenkomst SLA.pdf",  # "overeenkomst" → rule 6
+        # No rule match (should reach the model)
+        "Zorgplan.pdf",
+        "Jaarverslag.pdf",
+        "Overzicht.pdf",
+        "Rapport analyse.docx",
+        "Achtergrond informatieblad.pdf",
+        "Marktconsultatie uitkomsten.pdf",
+        "Gebruikershandleiding.pdf",
+        "Technisch ontwerp v3.pdf",
+        "Projectplan.pdf",
+        "Specificatie omgevingsbeleid.pdf",
+        "Reglement.pdf",
+        "Handleiding inschrijfsysteem.pdf",
+        "Informatiebijeenkomst slides.pptx",
+        "Datamodel overzicht.pdf",
+        "Functioneel ontwerp.pdf",
+        "Systeemdocumentatie.pdf",
+        "Kwaliteitsplan.pdf",
+        "Communicatieplan.pdf",
+        "Testplan.pdf",
+        "Document ANK.pdf",  # name alone gives no rule match; category "ANK" tested separately
+    ]
+    assert len(names) == 40
+    no_rule = sum(1 for n in names if classify_by_rule(n, None, "pdf") is None)
+    print(f"Model reach: {no_rule}/{len(names)} ({100 * no_rule // len(names)}%)")
+    captured = capsys.readouterr()
+    assert "Model reach:" in captured.out

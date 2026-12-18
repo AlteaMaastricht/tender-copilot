@@ -190,21 +190,29 @@ One small EU VM, docker compose with three services: `db` (Postgres 16 + pgvecto
 - Files inside an archive take the archive's `datumPublicatie`.
 - `search_tender_docs` searches current versions plus all `qa` versions. Superseded versions stay in the database for audit.
 
-**Classification by rule, before any model call**
+**Classification by rule, then model fallback**
 
-Matching is case-insensitive on the normalised `documentNaam`. Rules are tried in this order and the first match wins.
+Matching is case-insensitive on the normalised `documentNaam`. Rules are tried in this order and the first match wins (DD5; amendments 25 Nov 2026).
 
-| Order | Condition | `doc_type` |
-|---|---|---|
-| 1 | `publicatieCategorie.code` is `ANK` (a copy of the notice, such as the EF16 PDFs) | `notice` |
-| 2 | Name contains "Nota van inlichtingen" or "Toelichting beantwoording" | `qa` |
-| 3 | Name contains "Programma van eisen" or "Bijlage 1 - Programma" | `requirements` |
-| 4 | Name contains "Inschrijvingsleidraad" or "Selectieleidraad" | `guideline` |
+| Order | Condition | `doc_type` | `doc_type_source` |
+|---|---|---|---|
+| 1 | `publicatieCategorie.code` is `ANK` (a copy of the notice, such as the EF16 PDFs) | `notice` | `rule` |
+| 2 | Name starts with "aankondiging", or matches `\befe? ?\d{1,2}\b` | `notice` | `rule` |
+| 5a | Name contains any of: "inschrijvingsleidraad", "selectieleidraad", "aanbestedingsleidraad", "leidraad" | `guideline` | `rule` |
+| 6 | Name contains any of: "overeenkomst", "contract", "algemene voorwaarden", "inkoopvoorwaarden", "arvodi", "arbit", "ariv", "uav-gc", "verwerkersovereenkomst" | `contract` | `rule` |
+| 7 | Name contains any of: "prijs", "prijzen", "tarief", "tarieven", "kostenblad", "inschrijfstaat"; or format is `xlsx` and name contains "inschrijf" | `pricing` | `rule` |
+| 3 | Name contains any of: "nota van inlichtingen", "toelichting beantwoording", `\bnvi\b`, "vragen en antwoorden", "vraag en antwoord" | `qa` | `rule` |
+| 4 | Name contains any of: "programma van eisen", "bijlage 1 - programma", `\bpve\b`, "eisen en wensen", "vraagspecificatie", "bestek" | `requirements` | `rule` |
+| 8a | Name matches `\buea\b` or contains "uniform europees" | `form` | `rule` |
+| 5b | Name contains any of: "offerteaanvraag", "uitnodiging tot inschrijving", "beschrijvend document", "aanbestedingsdocument", "selectiedocument" | `guideline` | `rule` |
+| 8b | Name contains any of: "eigen verklaring", "formulier", "verklaring", "gedragsverklaring", "machtiging" | `form` | `rule` |
+| 9 | Name contains any of: "bijlage", "annex", "appendix" | `annex` | `rule` |
 
 - A rule match sets `doc_type_source = 'rule'`.
-- Only documents that match no rule go to the model (stage `doc_classify`, through the gateway, with the file name and the redacted first page). Those get `doc_type_source = 'model'`.
-- `notice` documents are stored but never chunked, read or searched, so the extraction eval is not circular (section 6).
-- Archive rows are not classified.
+- Documents the rules leave as `other` (no rule matched) go to the model fallback when readable text is available (stage `doc_classify`, through the gateway, with the file name and the redacted first page of text). Those get `doc_type_source = 'model'`.
+- When no env is available or the document has no readable text, `doc_type = 'other'` and `doc_type_source = 'default'`. A gateway failure also gives `'default'`. This keeps `'default'` distinct from `'model'` (the model gave a result) and from `'rule'` (a rule decided).
+- `notice` documents are stored but never chunked, read or searched, so the extraction eval is not circular (section 6). `notice` is handled by rules and never reaches the model.
+- Archive rows are not classified (`doc_type` and `doc_type_source` are null for archives).
 
 ## 3. Postgres schema
 
@@ -668,6 +676,20 @@ Level = Literal["high", "medium", "low"]
 
 - `Citation.verified` is always overwritten by the citation check (`pipeline/citations.py`). A value set by a model has no effect: the gateway sets the flag to null on every model output (`reset_verified` in `llm/verified.py`, which clears any field named `verified`), and `recommend` in `pipeline/memo.py` runs the check on every citation before the rules read it (decision R1).
 - `KbEvidence` quotes are not verified yet. They will be checked against `company_kb.content` later.
+
+### 5.0 Document classification
+
+Used by the model fallback in `ingest/classify.py` (stage `doc_classify`). `notice` is excluded from `ModelDocType` because notice documents are always handled by rules (see 2.10).
+
+```python
+ModelDocType = Literal["guideline", "requirements", "qa", "contract", "pricing", "form", "annex", "other"]
+
+class DocClassification(BaseModel):
+    doc_type: ModelDocType
+    reason: str = Field(max_length=200)
+```
+
+Registered in `pipeline/prompt_specs.py` as `DOC_CLASSIFY = PromptSpec(PromptRef("doc_classify", "v1"), "doc_classify", DocClassification)`. No variables and no company sections: the prompt receives only the file name and the redacted first page of text as untrusted data.
 
 ### 5.1 Screening output
 

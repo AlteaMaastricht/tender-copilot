@@ -153,7 +153,7 @@ Progress: V5 done 16 Dec 2026; V6 and V7 pending.
 Depends on: 18a.
 Approvals: on the VM, install the embed extra (torch 2.14.1+cpu), download BAAI/bge-m3 at the pinned revision, build the embedding index for the snapshot, run the retrieval eval in hybrid mode and compare with lexical (SD7: hit@5 and MRR@10 per language, Wilson intervals). Switch production search to hybrid if hit@5 does not drop. Record before and after in DECISIONS.md.
 
-## 22. Model classifier fallback (D7, DD6) — todo
+## 22. Model classifier fallback (D7, DD6) — running
 Plan: docs/plans/documents.md D7.
 Approvals: prompts/doc_classify_v1.md, a DocClassification schema, doc_type_source values rule / model / default. The model runs only for documents the rules leave as other. Builds and tests with fakes only; no live call in this entry.
 

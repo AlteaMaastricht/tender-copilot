@@ -737,3 +737,10 @@ One entry per plan step that passed review. Written by the /build supervisor.
 - Results file: evals/results/2026-12-18_2d93319.json.
 - Mode (APD25): the worker's search uses hybrid from V9; chat in the app stays lexical (SD3, DV8), so no image change is needed.
 - Not yet done: a warm rerun for timing. V6 and entry 18b can be closed together once the worker's matching runs hybrid (entry 13, V9).
+
+## Entry 22: Document classifier fallback D7 (18 Dec 2026), PASS
+- Files: `ingest/classify.py` (Classifier class + CLASSIFY_FIRST_PAGE_CHARS), `pipeline/schemas.py` (ModelDocType, DocClassification), `pipeline/prompt_specs.py` (DOC_CLASSIFY, added to ALL), `prompts/doc_classify_v1.md` (new), `tests/test_classify.py` (Classifier tests + model-share report), `tests/test_prompts.py` (DOC_CLASSIFY covered automatically via ALL), `tests/test_evals_run.py` (prompt_refs update), `docs/ARCHITECTURE.md` (sections 2.10 rule table with model/default rows and section 5 DocClassification entry).
+- Approvals from queue entry 22: prompts/doc_classify_v1.md, DocClassification schema, doc_type_source values rule/model/default; model runs only for documents classify_by_rule returns None; fakes only, no live call.
+- Review: PASS (no fix rounds). Three low findings fixed by supervisor: unused import removed (ingest/classify.py), architecture doc regex corrected (\bef → \befe?), test section comments corrected (Document ANK.pdf moved to no-rule section, Serviceovereenkomst SLA.pdf to rule section).
+- Tests: make test 2518 passed, 181 skipped (db/model); lint clean. No network, no live model calls, no new dependencies.
+- Open: nothing for this step.

@@ -89,6 +89,7 @@ if [ "$ROLLBACK" -eq 1 ]; then
     ssh "$SSH_ALIAS" "
         export SNAPSHOT_HOST_DIR=/srv/tender-copilot/shared/snapshot &&
         export EVAL_RESULTS_HOST_DIR=/srv/tender-copilot/shared/eval_results &&
+        export EMBED_CACHE_HOST_DIR=/srv/tender-copilot/shared/embeddings &&
         cd $RELEASES_DIR/$PREV_SHA &&
         docker compose up -d &&
         ln -sfn $RELEASES_DIR/$PREV_SHA $DEPLOY_DIR/current
@@ -131,8 +132,9 @@ ssh "$SSH_ALIAS" "
     set -euo pipefail
     export SNAPSHOT_HOST_DIR=/srv/tender-copilot/shared/snapshot
     export EVAL_RESULTS_HOST_DIR=/srv/tender-copilot/shared/eval_results
+    export EMBED_CACHE_HOST_DIR=/srv/tender-copilot/shared/embeddings
     cd $RELEASES_DIR/$SHA
-    docker compose build --build-arg GIT_COMMIT=$SHA
+    docker compose --profile job build --build-arg GIT_COMMIT=$SHA
     docker compose up -d
     ln -sfn $RELEASES_DIR/$SHA $DEPLOY_DIR/current
 "
